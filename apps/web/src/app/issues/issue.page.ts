@@ -29,6 +29,7 @@ import { Router, RouterLink } from '@angular/router';
 import { type Observable, debounceTime, map, merge } from 'rxjs';
 import {
   TuiButton,
+  TuiDropdown,
   TuiError,
   TuiIcon,
   TuiInput,
@@ -37,7 +38,13 @@ import {
   TuiNotification,
   TuiTextfield,
 } from '@taiga-ui/core';
-import { TuiButtonLoading, TuiTextarea } from '@taiga-ui/kit';
+import {
+  TuiButtonLoading,
+  TuiChevron,
+  TuiDataListWrapper,
+  TuiSelect,
+  TuiTextarea,
+} from '@taiga-ui/kit';
 import {
   ISSUE_DESCRIPTION_MAX_LENGTH,
   ISSUE_PRIORITIES,
@@ -94,12 +101,16 @@ export const PICK_DELAY_MS = 300;
     RouterLink,
     TuiButton,
     TuiButtonLoading,
+    TuiChevron,
+    TuiDataListWrapper,
+    TuiDropdown,
     TuiError,
     TuiIcon,
     TuiInput,
     TuiLabel,
     TuiLink,
     TuiNotification,
+    TuiSelect,
     TuiTextarea,
     TuiTextfield,
     VecMarkdown,
@@ -151,6 +162,10 @@ export class IssuePage {
   /** The field being saved; only that control shows progress (docs/ux.md §2). */
   protected readonly saving = signal<Field | null>(null);
   protected readonly saveError = signal<string | null>(null);
+  /** The picker whose list is open (`S`, `P`, `A` open them). */
+  protected readonly openPicker = signal<
+    'status' | 'priority' | 'assignee' | null
+  >(null);
   protected readonly conflictOpen = signal(false);
   /** Announced politely: saved changes. */
   protected readonly announcement = signal('');
@@ -487,16 +502,12 @@ export class IssuePage {
   }
 
   private focusPicker(field: 'status' | 'priority' | 'assignee'): void {
-    const select = this.host.nativeElement.querySelector<HTMLSelectElement>(
-      `select[formcontrolname="${field}"]`,
+    const picker = this.host.nativeElement.querySelector<HTMLInputElement>(
+      `input[formcontrolname="${field}"]`,
     );
-    if (!select) return;
-    select.focus();
-    try {
-      select.showPicker();
-    } catch {
-      // Not every browser opens a select from script; focus is enough to pick with the arrows.
-    }
+    if (!picker) return;
+    picker.focus();
+    this.openPicker.set(field);
   }
 
   private focusAfterRender(selector: string): void {

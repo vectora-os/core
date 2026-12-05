@@ -9,21 +9,24 @@ import {
   withComponentInputBinding,
 } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import type { FormGroup } from '@angular/forms';
 import { provideTaiga } from '@taiga-ui/core';
-import type {
-  CurrentUser,
-  Issue,
-  IssueHistoryEntry,
-  ProjectMember,
-  ProjectSummary,
-  UpdateIssueRequest,
+import {
+  ISSUE_PRIORITY_LABEL,
+  ISSUE_STATUS_LABEL,
+  type CurrentUser,
+  type Issue,
+  type IssueHistoryEntry,
+  type ProjectMember,
+  type ProjectSummary,
+  type UpdateIssueRequest,
 } from '@vectora-os/contracts';
 import { AuthService } from '../auth/auth.service';
 import { PageCommands } from '../command-palette/page-commands';
 import { LastProject } from '../projects/last-project';
 import { ProjectsApi } from '../projects/projects.api';
 import { IssueConflictDialog } from './conflict-dialog';
-import { IssuePage, PICK_DELAY_MS } from './issue.page';
+import { IssuePage, PICK_DELAY_MS, UNASSIGNED } from './issue.page';
 import { IssuesApi } from './issues.api';
 
 /** The dialog's inputs and outputs without Taiga's portal, which needs `tui-root`. */
@@ -142,6 +145,7 @@ async function open(url = '/issues/VX-12') {
   await harness.fixture.whenStable();
   harness.detectChanges();
   const root = harness.routeNativeElement as HTMLElement;
+  page = harness.routeDebugElement?.componentInstance as typeof page;
   const dialog = () =>
     harness.fixture.debugElement.query(By.directive(StubConflict))
       .componentInstance as StubConflict;
@@ -154,16 +158,29 @@ async function settle(harness: RouterTestingHarness) {
   harness.detectChanges();
 }
 
-function pick(root: HTMLElement, field: string, label: string) {
-  const select = root.querySelector<HTMLSelectElement>(
-    `select[formcontrolname="${field}"]`,
-  );
-  if (!select) throw new Error(`no ${field} picker`);
-  select.selectedIndex = [...select.options].findIndex(
-    (o) => o.textContent?.trim() === label,
-  );
-  select.dispatchEvent(new Event('change'));
+/** The page on screen, for choosing in its pickers (their lists open in Taiga's portal). */
+let page: { properties: FormGroup } | undefined;
+
+/** Chooses a value in a picker by its label, as a click on the option does. */
+function pick(_root: HTMLElement, field: string, label: string) {
+  const values: Record<string, string> = {
+    ...Object.fromEntries(
+      Object.entries(ISSUE_STATUS_LABEL).map(([v, l]) => [l, v]),
+    ),
+    ...Object.fromEntries(
+      Object.entries(ISSUE_PRIORITY_LABEL).map(([v, l]) => [l, v]),
+    ),
+    [ANA.email]: ANA.id,
+    [ME.email]: ME.id,
+    Unassigned: UNASSIGNED,
+  };
+  page?.properties.get(field)?.setValue(values[label]);
 }
+
+/** What a picker shows. */
+const shown = (root: HTMLElement, field: string) =>
+  root.querySelector<HTMLInputElement>(`input[formcontrolname="${field}"]`)
+    ?.value;
 
 describe('IssuePage', () => {
   it('shows the issue: key and title, Markdown description, properties and status history', async () => {
@@ -179,15 +196,8 @@ describe('IssuePage', () => {
     expect(history[0]).toContain(ANA.email);
     expect(history[1]).toContain('Backlog → Todo');
     expect(history[1]).toContain(ME.email);
-    const status = root.querySelector<HTMLSelectElement>(
-      'select[formcontrolname="status"]',
-    );
-    expect(status?.selectedOptions[0]?.textContent?.trim()).toBe('Todo');
-    expect(
-      root
-        .querySelector<HTMLSelectElement>('select[formcontrolname="assignee"]')
-        ?.selectedOptions[0]?.textContent?.trim(),
-    ).toBe('Unassigned');
+    expect(shown(root, 'status')).toBe('Todo');
+    expect(shown(root, 'assignee')).toBe('Unassigned');
     expect(lastProject.set).toHaveBeenCalledWith('VX');
   });
 
@@ -322,11 +332,8 @@ describe('IssuePage', () => {
     await harness.fixture.whenStable();
     harness.detectChanges();
     expect(issues.update).toHaveBeenCalledOnce();
-    expect(
-      root
-        .querySelector<HTMLSelectElement>('select[formcontrolname="priority"]')
-        ?.selectedOptions[0]?.textContent?.trim(),
-    ).toBe('Urgent');
+    harness.detectChanges();
+    expect(shown(root, 'priority')).toBe('Urgent');
   });
 
   it('goes to status, priority, assignee and a new relation with S, P, A and R, and offers them in the palette', async () => {
@@ -342,14 +349,16 @@ describe('IssuePage', () => {
         new KeyboardEvent('keydown', { code, bubbles: true }),
       );
       expect(document.activeElement).toBe(
-        root.querySelector(`select[formcontrolname="${field}"]`),
+        root.querySelector(`input[formcontrolname="${field}"]`),
       );
     }
     (document.activeElement as HTMLElement | null)?.blur();
     document.body.dispatchEvent(
       new KeyboardEvent('keydown', { code: 'KeyR', bubbles: true }),
     );
-    expect(document.activeElement).toBe(root.querySelector('#relation-target'));
+    expect(document.activeElement).toBe(
+      root.querySelector('input[formcontrolname="target"]'),
+    );
     expect(
       TestBed.inject(PageCommands)
         .commands()

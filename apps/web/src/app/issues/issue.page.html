@@ -183,54 +183,64 @@
     <h2 class="section-title" id="properties-title">Properties</h2>
     @if (canEdit()) {
     <form class="pickers" [formGroup]="properties">
-      <div class="field picker">
-        <label class="picker-label" for="issue-status"
-          >Status <kbd aria-hidden="true">S</kbd></label
+      <label class="field" tuiLabel>
+        <span class="picker-label">Status <kbd aria-hidden="true">S</kbd></span>
+        <tui-textfield
+          tuiChevron
+          [stringify]="statusName"
+          [tuiTextfieldCleaner]="false"
+          [open]="openPicker() === 'status'"
+          (openChange)="openPicker.set($event ? 'status' : null)"
         >
-        <select
-          aria-keyshortcuts="s"
-          class="native-select"
-          formControlName="status"
-          id="issue-status"
-          [attr.aria-busy]="saving() === 'status'"
+          <input
+            aria-keyshortcuts="s"
+            formControlName="status"
+            tuiSelect
+            [attr.aria-busy]="saving() === 'status'"
+          />
+          <tui-data-list-wrapper *tuiDropdown [items]="statuses" />
+        </tui-textfield>
+      </label>
+      <label class="field" tuiLabel>
+        <span class="picker-label"
+          >Priority <kbd aria-hidden="true">P</kbd></span
         >
-          @for (item of statuses; track item) {
-          <option [ngValue]="item">{{ statusName(item) }}</option>
-          }
-        </select>
-      </div>
-      <div class="field picker">
-        <label class="picker-label" for="issue-priority"
-          >Priority <kbd aria-hidden="true">P</kbd></label
+        <tui-textfield
+          tuiChevron
+          [stringify]="priorityName"
+          [tuiTextfieldCleaner]="false"
+          [open]="openPicker() === 'priority'"
+          (openChange)="openPicker.set($event ? 'priority' : null)"
         >
-        <select
-          aria-keyshortcuts="p"
-          class="native-select"
-          formControlName="priority"
-          id="issue-priority"
-          [attr.aria-busy]="saving() === 'priority'"
+          <input
+            aria-keyshortcuts="p"
+            formControlName="priority"
+            tuiSelect
+            [attr.aria-busy]="saving() === 'priority'"
+          />
+          <tui-data-list-wrapper *tuiDropdown [items]="priorities" />
+        </tui-textfield>
+      </label>
+      <label class="field" tuiLabel>
+        <span class="picker-label"
+          >Assignee <kbd aria-hidden="true">A</kbd></span
         >
-          @for (item of priorities; track item) {
-          <option [ngValue]="item">{{ priorityName(item) }}</option>
-          }
-        </select>
-      </div>
-      <div class="field picker">
-        <label class="picker-label" for="issue-assignee"
-          >Assignee <kbd aria-hidden="true">A</kbd></label
+        <tui-textfield
+          tuiChevron
+          [stringify]="assigneeName"
+          [tuiTextfieldCleaner]="false"
+          [open]="openPicker() === 'assignee'"
+          (openChange)="openPicker.set($event ? 'assignee' : null)"
         >
-        <select
-          aria-keyshortcuts="a"
-          class="native-select"
-          formControlName="assignee"
-          id="issue-assignee"
-          [attr.aria-busy]="saving() === 'assignee'"
-        >
-          @for (item of assignees(); track item) {
-          <option [ngValue]="item">{{ assigneeName(item) }}</option>
-          }
-        </select>
-      </div>
+          <input
+            aria-keyshortcuts="a"
+            formControlName="assignee"
+            tuiSelect
+            [attr.aria-busy]="saving() === 'assignee'"
+          />
+          <tui-data-list-wrapper *tuiDropdown [items]="assignees()" />
+        </tui-textfield>
+      </label>
     </form>
     } @else {
     <dl class="facts">

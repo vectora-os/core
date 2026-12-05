@@ -50,21 +50,30 @@ function setup() {
 const dialog = () => document.querySelector('tui-dialog') as HTMLElement;
 
 function fill(selector: string, value: string) {
-  const field = dialog().querySelector<
-    HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
-  >(selector);
-  if (!field) throw new Error(`no field ${selector}`);
-  if (field instanceof HTMLSelectElement) {
-    // Options carry Angular's own values: pick by the visible label.
-    field.selectedIndex = [...field.options].findIndex(
-      (o) => o.textContent?.trim() === value,
-    );
-  } else {
-    field.value = value;
-  }
-  field.dispatchEvent(
-    new Event(field instanceof HTMLSelectElement ? 'change' : 'input'),
+  const field = dialog().querySelector<HTMLInputElement | HTMLTextAreaElement>(
+    selector,
   );
+  if (!field) throw new Error(`no field ${selector}`);
+  field.value = value;
+  field.dispatchEvent(new Event('input'));
+}
+
+/** Opens a Taiga select and clicks the option with this label. */
+async function choose(
+  fixture: { whenStable: () => Promise<unknown> },
+  control: string,
+  label: string,
+) {
+  dialog()
+    .querySelector<HTMLInputElement>(`input[formcontrolname="${control}"]`)
+    ?.click();
+  await fixture.whenStable();
+  const option = [
+    ...document.querySelectorAll<HTMLButtonElement>('[tuiOption]'),
+  ].find((o) => o.textContent?.trim() === label);
+  if (!option) throw new Error(`no option ${label}`);
+  option.click();
+  await fixture.whenStable();
 }
 
 const submit = () =>
@@ -76,8 +85,8 @@ describe('NewIssueDialog', () => {
     await fixture.whenStable();
     fill('input[formcontrolname="title"]', '  Write the docs  ');
     fill('textarea', 'Start with the API');
-    fill('select[formcontrolname="status"]', 'Todo');
-    fill('select[formcontrolname="priority"]', 'High');
+    await choose(fixture, 'status', 'Todo');
+    await choose(fixture, 'priority', 'High');
     submit();
     await fixture.whenStable();
     expect(api.create).toHaveBeenCalledWith(

@@ -2,11 +2,14 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import type { FormGroup } from '@angular/forms';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { provideTaiga } from '@taiga-ui/core';
-import type {
-  CreateIssueRelationRequest,
-  IssueRelation,
+import {
+  ISSUE_RELATION_LABEL,
+  type CreateIssueRelationRequest,
+  type IssueRelation,
 } from '@vectora-os/contracts';
 import { IssueRelations } from './issue-relations';
 import { IssuesApi } from './issues.api';
@@ -80,6 +83,10 @@ async function render(canEdit = true) {
   const fixture = TestBed.createComponent(Host);
   fixture.componentInstance.canEdit.set(canEdit);
   await fixture.whenStable();
+  form = (
+    fixture.debugElement.query(By.directive(IssueRelations))
+      ?.componentInstance as { form: FormGroup } | undefined
+  )?.form;
   return { fixture, root: fixture.nativeElement as HTMLElement };
 }
 
@@ -89,18 +96,23 @@ async function add(
   type: string,
   target: string,
 ) {
-  const select = root.querySelector<HTMLSelectElement>('#relation-type');
-  const input = root.querySelector<HTMLInputElement>('#relation-target');
-  if (!select || !input) throw new Error('no relation form');
-  select.selectedIndex = [...select.options].findIndex(
-    (o) => o.textContent?.trim() === type,
+  const input = root.querySelector<HTMLInputElement>(
+    'input[formcontrolname="target"]',
   );
-  select.dispatchEvent(new Event('change'));
+  if (!input) throw new Error('no relation form');
+  // The type list opens in Taiga's portal: choose through the form, as a click on the option does.
+  const value = Object.entries(ISSUE_RELATION_LABEL).find(
+    ([, label]) => label === type,
+  )?.[0];
+  form?.get('type')?.setValue(value);
   input.value = target;
   input.dispatchEvent(new Event('input'));
   root.querySelector<HTMLButtonElement>('form button[type="submit"]')?.click();
   await fixture.whenStable();
 }
+
+/** The relation form of the block on screen. */
+let form: FormGroup | undefined;
 
 describe('IssueRelations', () => {
   it('groups relations by type, each with status, key, title and a link', async () => {
@@ -149,14 +161,15 @@ describe('IssueRelations', () => {
     expect(text(root)).toContain('Blocked by VX-3 added');
     expect(root.querySelectorAll('.relation')).toHaveLength(1);
     expect(
-      root.querySelector<HTMLInputElement>('#relation-target')?.value,
+      root.querySelector<HTMLInputElement>('input[formcontrolname="target"]')
+        ?.value,
     ).toBe('');
   });
 
   it('turns refusals into plain sentences tied to the field', async () => {
     const { api } = setup([]);
     const { fixture, root } = await render();
-    const input = () => root.querySelector('#relation-target');
+    const input = () => root.querySelector('input[formcontrolname="target"]');
     const error = () => text(root.querySelector('#relation-error'));
     for (const [failure, message] of [
       [httpError(422, 'RELATION_CYCLE'), 'block each other'],

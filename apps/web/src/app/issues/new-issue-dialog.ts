@@ -20,13 +20,20 @@ import { TuiAutoFocus } from '@taiga-ui/cdk';
 import {
   TuiButton,
   TuiDialog,
+  TuiDropdown,
   TuiError,
   TuiInput,
   TuiLabel,
   TuiNotification,
   TuiTextfield,
 } from '@taiga-ui/core';
-import { TuiButtonLoading, TuiTextarea } from '@taiga-ui/kit';
+import {
+  TuiButtonLoading,
+  TuiChevron,
+  TuiDataListWrapper,
+  TuiSelect,
+  TuiTextarea,
+} from '@taiga-ui/kit';
 import {
   ISSUE_DESCRIPTION_MAX_LENGTH,
   ISSUE_PRIORITIES,
@@ -56,11 +63,15 @@ import { IssuesApi } from './issues.api';
     TuiAutoFocus,
     TuiButton,
     TuiButtonLoading,
+    TuiChevron,
+    TuiDataListWrapper,
     TuiDialog,
+    TuiDropdown,
     TuiError,
     TuiInput,
     TuiLabel,
     TuiNotification,
+    TuiSelect,
     TuiTextarea,
     TuiTextfield,
   ],
@@ -116,32 +127,28 @@ import { IssuesApi } from './issues.api';
         </label>
         <tui-error formControlName="description" id="issue-description-error" />
         <div class="pickers">
-          <div class="field">
-            <label class="picker-label" for="new-issue-status">Status</label>
-            <select
-              class="native-select"
-              formControlName="status"
-              id="new-issue-status"
+          <label class="field" tuiLabel>
+            Status
+            <tui-textfield
+              tuiChevron
+              [stringify]="statusLabel"
+              [tuiTextfieldCleaner]="false"
             >
-              @for (item of statuses; track item) {
-                <option [ngValue]="item">{{ statusLabel(item) }}</option>
-              }
-            </select>
-          </div>
-          <div class="field">
-            <label class="picker-label" for="new-issue-priority"
-              >Priority</label
+              <input formControlName="status" tuiSelect />
+              <tui-data-list-wrapper *tuiDropdown [items]="statuses" />
+            </tui-textfield>
+          </label>
+          <label class="field" tuiLabel>
+            Priority
+            <tui-textfield
+              tuiChevron
+              [stringify]="priorityLabel"
+              [tuiTextfieldCleaner]="false"
             >
-            <select
-              class="native-select"
-              formControlName="priority"
-              id="new-issue-priority"
-            >
-              @for (item of priorities; track item) {
-                <option [ngValue]="item">{{ priorityLabel(item) }}</option>
-              }
-            </select>
-          </div>
+              <input formControlName="priority" tuiSelect />
+              <tui-data-list-wrapper *tuiDropdown [items]="priorities" />
+            </tui-textfield>
+          </label>
         </div>
         <div class="actions">
           <button size="m" tuiButton type="submit" [loading]="saving()">

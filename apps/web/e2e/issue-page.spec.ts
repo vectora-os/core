@@ -3,6 +3,14 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { measureContrast, settle } from './a11y';
 import { ADMIN } from './global-setup';
 
+/** Opens a Taiga select, unless it is open, and clicks the option with this label. */
+async function choose(field: Locator, label: string): Promise<void> {
+  const option = field.page().getByRole('option', { name: label, exact: true });
+  // A shortcut (S, P, A) may have opened the list already; a click would close it.
+  if (!(await option.isVisible())) await field.click();
+  await option.click();
+}
+
 /** A key no earlier run has taken: the stack keeps its data between runs. */
 function freshKey(): string {
   const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
@@ -131,7 +139,7 @@ test('status, priority and assignee change from the keyboard and stay after a re
     await page.keyboard.press(shortcut);
     await expect(picker(name)).toBeFocused();
     const reply = saved();
-    await picker(name).selectOption({ label });
+    await choose(picker(name), label);
     expect((await reply).status(), name).toBe(200);
   }
   await expect(
@@ -139,15 +147,9 @@ test('status, priority and assignee change from the keyboard and stay after a re
   ).toContainText('Backlog → In progress');
 
   await page.reload();
-  await expect(picker('Status').locator('option:checked')).toHaveText(
-    'In progress',
-  );
-  await expect(picker('Priority').locator('option:checked')).toHaveText(
-    'Urgent',
-  );
-  await expect(picker('Assignee').locator('option:checked')).toHaveText(
-    ADMIN.email,
-  );
+  await expect(picker('Status')).toHaveValue('In progress');
+  await expect(picker('Priority')).toHaveValue('Urgent');
+  await expect(picker('Assignee')).toHaveValue(ADMIN.email);
 });
 
 test('E edits title and description; Escape cancels and focus returns', async ({
@@ -199,7 +201,7 @@ test('a change made meanwhile by someone else is not overwritten silently', asyn
     title: 'Renamed elsewhere',
     expectedVersion: 1,
   });
-  await priority.selectOption({ label: 'High' });
+  await choose(priority, 'High');
   const dialog = page.getByRole('dialog', { name: `Someone changed ${key}` });
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: 'Apply my change' }).click();
@@ -209,7 +211,7 @@ test('a change made meanwhile by someone else is not overwritten silently', asyn
     page.getByRole('heading', { level: 1, name: `${key} Renamed elsewhere` }),
   ).toBeVisible();
   await page.reload();
-  await expect(priority.locator('option:checked')).toHaveText('High');
+  await expect(priority).toHaveValue('High');
 });
 
 test('an old address of the issue opens it under its key; an unknown one says not found', async ({
@@ -281,7 +283,7 @@ for (const family of THEME_FAMILIES) {
         ['history', page.locator('.history-text').first()],
         ['history meta', page.locator('.history-meta').first()],
         ['picker label', page.locator('.picker-label').first()],
-        ['picker value', page.locator('.native-select').first()],
+        ['picker value', properties(page).getByRole('combobox').first()],
         ['meta', page.locator('.facts_meta dd').first()],
       ];
       for (const [what, target] of checks) {
