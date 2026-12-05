@@ -1,0 +1,80 @@
+# UX principles
+
+> Status: VX-96, the bar every screen of `apps/web` and every component of `packages/ui` is built and reviewed against. The shell, the command palette and the project screens predate it; gaps are listed in [Not yet](#not-yet).
+
+Vectora OS is used all day by developers who also run coding agents. The interface has to be fast to read, fast to drive from the keyboard, and honest about what agents did. The reference for speed and calm is Linear; the reasons and the competitor review live in the product notes in Notion, not here.
+
+Order of precedence when rules disagree: [accessibility](#accessibility) → this document → the `ui-design` skill → taste.
+
+## 1. Keyboard first
+
+- Every action a page offers can be done without a pointer: through a shortcut, or through the [command palette](glossary.md) (`Ctrl K` / `⌘ K`).
+- Shortcuts are matched by physical key (`KeyboardEvent.code`), so they work on any layout, including Cyrillic. They never fire while focus is in a text field, except `Esc` and the palette shortcut.
+- A shortcut is discoverable: shown in the tooltip of its button and next to its command in the palette. `?` opens the list of all shortcuts on the current page.
+- Sequences follow one pattern: `g` + letter to go somewhere (`g p` — projects, `g i` — issues), a single letter to act on the focused item (`c` — create, `e` — edit, `a` — assign).
+- Focus is always visible and never lost: closing a dialog or panel returns focus to the element that opened it.
+
+## 2. Instant response
+
+- A user's change appears at once. The request carries an `Idempotency-Key` created on the client and the record's `expectedVersion` ([Projects](projects.md#changing-data-safely)).
+- On a network error the change rolls back visibly, and retrying reuses the same key, so nothing is created twice.
+- On `409 VERSION_CONFLICT` nothing is overwritten silently: the user sees that someone else changed the record and chooses — reload theirs, or reapply their change on top of the latest version.
+- Nothing blocks the whole page while saving; only the control being saved shows progress.
+- Lists and pages load with skeletons in the shape of the content, not with a centred spinner. A request that takes longer than ~10 seconds says so and offers to retry.
+
+## 3. Density and calm
+
+- Show more rows, less chrome: compact rows in lists, secondary data in muted text, no cards inside cards.
+- Colour carries meaning (status, priority, danger, agent activity), not decoration. The accent is used for the one primary action per section and for focus.
+- One type family (system UI fonts, [VX-74](../apps/web/src/styles.less)), few type levels. Numbers that are compared line up (tabular figures).
+- Light and dark themes are equal; neither is an afterthought. Values come only from design tokens in `packages/ui` (VX-97), never from raw hex or pixel values in a page.
+- Motion is short (≤ 200 ms), only shows where something came from or went, and stops under `prefers-reduced-motion`.
+
+## 4. Lists, peek and detail
+
+- A list is navigable with arrows and `j` / `k`; `Enter` opens the item; `x` selects it, `Shift` extends the selection, and a bar with bulk actions appears while anything is selected.
+- `Space` opens a [peek panel](glossary.md) with the focused item beside the list; `Esc` closes it. The open item is in the URL, so the view can be shared and reloaded.
+- Filters and sorting are part of the URL too.
+
+## 5. Empty, loading and error states
+
+- An empty state says what belongs here and offers the next step (a button and its shortcut), not just "No data".
+- An error says what failed and what the user can do; it never shows a stack trace, an internal id or document content. Codes from the API map to plain sentences.
+- A page the user has no access to reads like a page that does not exist (the API answers `404`); the UI does not hint otherwise.
+
+## 6. Humans and agents
+
+- Who did what is always visible: every change shows its author, and an agent is labelled as an agent, with the human it works for.
+- An agent never owns work. A task's assignee is a human; an agent is its [delegate](glossary.md) and works on their behalf.
+- Work created by an agent (issues, documents, decision proposals) first lands in [triage](glossary.md), where a human accepts, edits or rejects it.
+- Content written by agents or taken from indexed documents is rendered as data: Markdown is sanitised, links show their destination, nothing in it can run code or trigger an action.
+- An approval button is never shown to an agent principal, and is never pre-focused, so it cannot be hit by accident.
+
+## Accessibility
+
+WCAG 2.2 AA is the floor, not a goal:
+
+- semantic HTML first, ARIA only where HTML has no element for it; every control has an accessible name;
+- text contrast ≥ 4.5:1, non-text contrast (borders of fields, focus rings, icons that carry meaning) ≥ 3:1, in both themes;
+- colour is never the only cue: status also has an icon or a word;
+- pointer targets ≥ 24 × 24 px; content reflows at 320 px width and 200 % zoom;
+- live updates (agent activity, saved changes) use a polite live region and do not move focus.
+
+Every screen is checked with the keyboard alone and with axe before review.
+
+## Checklist for a UI change
+
+- [ ] Every new action has a shortcut or a palette command, shown in the UI.
+- [ ] Mutations are optimistic, carry an idempotency key and `expectedVersion`, and handle `409 VERSION_CONFLICT`.
+- [ ] Loading uses a skeleton; the empty state offers the next step; errors are plain sentences.
+- [ ] Only design tokens, no raw colours or sizes.
+- [ ] Works in light and dark themes, with the keyboard alone, at 320 px and 200 % zoom.
+- [ ] Agent-authored content is rendered as data and labelled with its author.
+
+## Not yet
+
+- Design tokens in `packages/ui` — VX-97; until then pages use Taiga UI variables directly.
+- The shortcut registry and `?` help — VX-98; today only `Ctrl K` exists.
+- The list component with `j` / `k` and selection — VX-99; the project list is a plain list.
+- Optimistic updates — VX-101; the project page waits for the server and offers a reload on a version conflict.
+- Skeletons; the project screens still show a loader.

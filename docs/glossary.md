@@ -17,11 +17,13 @@ Project terms. A new term is added here first and only then used in documents, c
 | Brain entry | A typed, dated, owned knowledge record in `project-brain/` (pattern, anti-pattern, lesson, incident, report, release, design note, context). | [Project Brain](../project-brain/README.md#entry-format) |
 | Canonical document | The single document where a fact, number or rule lives; all others link to it. | [documentation standard](../vectora-kit/standards/documentation.md) |
 | Catalog | The generated roster of agents, roles and skills in `vectora-kit/docs/catalog/`; never edited by hand. | [Agent catalog](../vectora-kit/docs/catalog/agents.md) |
+| Command palette | The `Ctrl K` / `⌘ K` dialog in the web UI that finds pages and runs any action the current page offers; every action is reachable from it. | [UX principles](ux.md#1-keyboard-first) |
 | Consensus record | The council's output: tally, recommendation, conditions, vetoes, dissent and an empty human decision line. | [Template](../vectora-kit/templates/council-record.md) |
 | Council | A chartered group of agents that recommends on a class of major decisions after blind positions, critique and a tally. | [Councils](../vectora-kit/docs/organization/councils.md) |
 | Debate mode | Structured rounds between agents with opposing positions to expose the crux of a disagreement. | [Debate and consensus](../vectora-kit/docs/organization/debate-and-consensus.md) |
 | Decision agent | A read-only agent that compares alternatives on a standard matrix and recommends with a confidence score; never writes code. | [Decision board](../vectora-kit/docs/catalog/agents.md#decision-board) |
 | Decision record | A structured comparison of options with weights, scores, recommendation, confidence and reversal conditions. | [Template](../vectora-kit/templates/decision-record.md) |
+| Delegate | An agent principal working on an issue on behalf of its assignee; the assignee is always a human who stays responsible. | [UX principles](ux.md#6-humans-and-agents) |
 | Department | A group of agents with a shared mission and a core lead. | [Structure](../vectora-kit/docs/organization/structure.md#departments) |
 | Edition | One of the ways Vectora is offered: Kit (MIT, in any repository), Core (open source, self-hosted), Cloud (hosted by us), Enterprise (in the customer's infrastructure). | [Product](../PRODUCT.md#editions) |
 | Eval case | A reference task with input, expected result and rubric that proves an agent or skill works. | [Evals](../vectora-kit/evals/README.md) |
@@ -33,6 +35,7 @@ Project terms. A new term is added here first and only then used in documents, c
 | Major decision | A decision classified in the approval matrix as requiring a council recommendation and a human approver. | [Approval matrix](../policies/approval-matrix.md) |
 | Managed file | A framework file that `vectora-kit update` refreshes unless the project changed it. | [Installation](../vectora-kit/docs/installation.md#what-gets-installed) |
 | MCP | Model Context Protocol — the protocol for connecting tools to agents; none are connected by default; the product may build or connect servers via an ADR. | [MCP](../vectora-kit/integrations/mcp.md) |
+| Peek panel | A side panel that shows the focused item of a list without leaving the list; its state is in the URL. | [UX principles](ux.md#4-lists-peek-and-detail) |
 | Playbook | Step-by-step response to an operational situation; humans act, agents assist. | [Playbooks](../vectora-kit/playbooks/README.md) |
 | Project Brain | The persistent project knowledge: one search entry point over canonical documents plus typed entries. | [Project Brain](../project-brain/README.md) |
 | Project configuration | `vectora-kit.yml` — the project, its stack, profile, memory, quality strictness and runtimes; injected into agents as Project context. | [Installation](../vectora-kit/docs/installation.md#project-configuration-vectora-kityml) |
@@ -44,6 +47,7 @@ Project terms. A new term is added here first and only then used in documents, c
 | Standard | A normative engineering rule set (naming, testing, logging…). | [Standards](../vectora-kit/standards/README.md) |
 | Task card | The contract for one piece of work: owner, allowed files, input contract, acceptance criteria. | [Template](../vectora-kit/templates/task-card.md) |
 | Tier | `core` (generalist, active by default) or `extended` (specialist with a fallback). | [Structure](../vectora-kit/docs/organization/structure.md#activation-profiles) |
+| Triage | The queue where work created by agents waits until a human accepts, edits or rejects it. | [UX principles](ux.md#6-humans-and-agents) |
 | Workflow | A multi-agent process with actors, sequence, parallel groups, checkpoints, gates, escalation and artifacts. | [Workflows](../vectora-kit/workflows/README.md) |
 
 ## Deprecated synonyms

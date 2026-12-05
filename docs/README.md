@@ -12,6 +12,7 @@
 - [Architecture decisions (ADR)](adr/README.md) — this project's decisions.
 - [RFCs](rfc/README.md) — open questions before decisions.
 - [Glossary](glossary.md) — project terms.
+- [UX principles](ux.md) — keyboard first, instant response, density, states, humans and agents, accessibility; the bar for every UI change.
 
 ## Operations
 
