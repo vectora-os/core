@@ -1,0 +1,286 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { measureContrast, settle } from './a11y';
+
+/** A key no earlier run has taken: the stack keeps its data between runs. */
+function freshKey(): string {
+  const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  let key = 'I';
+  for (let i = 0; i < 7; i++) key += letters[Math.floor(Math.random() * 26)];
+  return key;
+}
+
+/** A project of the admin's, through the API (the project screens have their own spec). */
+async function createProject(page: Page, name: string): Promise<string> {
+  const key = freshKey();
+  await page.goto('/projects');
+  const reply = await page.request.post('/api/projects', {
+    data: { key, name, description: '' },
+    headers: {
+      'Idempotency-Key': crypto.randomUUID(),
+      'X-XSRF-TOKEN': await xsrf(page),
+    },
+  });
+  expect(reply.status()).toBe(201);
+  return key;
+}
+
+async function createIssue(
+  page: Page,
+  key: string,
+  issue: { title: string; status?: string; priority?: string },
+): Promise<void> {
+  const reply = await page.request.post(`/api/projects/${key}/issues`, {
+    data: issue,
+    headers: {
+      'Idempotency-Key': crypto.randomUUID(),
+      'X-XSRF-TOKEN': await xsrf(page),
+    },
+  });
+  expect(reply.status()).toBe(201);
+}
+
+async function xsrf(page: Page): Promise<string> {
+  const cookie = (await page.context().cookies()).find(
+    (c) => c.name === 'XSRF-TOKEN',
+  );
+  if (!cookie) throw new Error('no XSRF-TOKEN cookie');
+  return cookie.value;
+}
+
+const rows = (page: Page) =>
+  page.getByRole('list', { name: 'Issues' }).getByRole('listitem');
+
+test('a member creates issues from the keyboard, the button and the palette', async ({
+  page,
+}) => {
+  const key = await createProject(page, 'Create flow');
+  await page.goto(`/projects/${key}`);
+  await page.getByRole('link', { name: 'Issues', exact: true }).last().click();
+  await expect(page).toHaveURL(new RegExp(`/projects/${key}/issues$`));
+  await expect(page).toHaveTitle(`${key} issues · Vectora OS`);
+  await expect(
+    page.getByRole('heading', { name: 'No issues yet' }),
+  ).toBeVisible();
+  // The sidebar files the page under Issues.
+  await expect(
+    page
+      .getByRole('navigation', { name: 'Main' })
+      .getByRole('link', { name: 'Issues' }),
+  ).toHaveAttribute('aria-current', 'page');
+
+  // C opens the dialog with the title focused; Ctrl+Enter creates.
+  await page.locator('main').click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press('c');
+  const dialog = page.getByRole('dialog', { name: 'New issue' });
+  const title = dialog.getByRole('textbox', { name: 'Title' });
+  await expect(title).toBeFocused();
+  await title.fill('Write the onboarding guide');
+  await dialog.getByRole('combobox', { name: 'Status' }).selectOption('Todo');
+  await dialog.getByRole('combobox', { name: 'Priority' }).selectOption('High');
+  await title.press('Control+Enter');
+  await expect(dialog).toBeHidden();
+
+  const first = rows(page).filter({ hasText: `${key}-1` });
+  await expect(first).toContainText('Todo');
+  await expect(first).toContainText('High');
+  await expect(first).toContainText('Unassigned');
+  // Focus lands on the new issue, so the list keys act on it at once.
+  await expect(
+    first.getByRole('link', { name: 'Write the onboarding guide' }),
+  ).toBeFocused();
+
+  // An empty title is refused in place, with the message tied to the field.
+  const button = page.getByRole('button', { name: /^New issue/ });
+  await button.click();
+  await dialog.getByRole('button', { name: 'Create issue' }).click();
+  await expect(title).toBeFocused();
+  await expect(title).toHaveAttribute('aria-invalid', 'true');
+  await expect(title).toHaveAccessibleDescription(/Required/);
+  // Escape closes it and focus goes back to the button.
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(button).toBeFocused();
+
+  // The palette offers the same action, with its key.
+  await page.keyboard.press('Control+k');
+  const palette = page.getByRole('dialog', { name: 'Command palette' });
+  await palette.getByLabel('Type a command').fill('new issue');
+  await expect(palette.getByRole('option').first()).toContainText(
+    `New issue in ${key}`,
+  );
+  await page.keyboard.press('Enter');
+  await expect(title).toBeFocused();
+  await title.fill('Second issue');
+  await page.keyboard.press('Enter');
+  await expect(dialog).toBeHidden();
+  await expect(rows(page)).toHaveCount(2);
+  await expect(rows(page).first()).toContainText(`${key}-2`);
+  await expect(rows(page).first()).toContainText('Backlog');
+});
+
+test('the status filter lives in the URL and survives a reload', async ({
+  page,
+}) => {
+  const key = await createProject(page, 'Filter');
+  await createIssue(page, key, { title: 'Planned', status: 'todo' });
+  await createIssue(page, key, { title: 'Shipped', status: 'done' });
+  await createIssue(page, key, { title: 'Someday' });
+  await page.goto(`/projects/${key}/issues`);
+  await expect(rows(page)).toHaveCount(3);
+
+  const filters = page.getByRole('group', { name: 'Filter by status' });
+  await filters.getByRole('button', { name: 'Todo' }).click();
+  await expect(page).toHaveURL(
+    new RegExp(`/projects/${key}/issues\\?status=todo$`),
+  );
+  await expect(rows(page)).toHaveCount(1);
+  await filters.getByRole('button', { name: 'Done' }).click();
+  await expect(page).toHaveURL(/status=todo%2Cdone$|status=todo,done$/);
+  await expect(rows(page)).toHaveCount(2);
+  await expect(filters.getByRole('button', { name: 'Done' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+
+  await page.reload();
+  await expect(rows(page)).toHaveCount(2);
+  await expect(rows(page)).toContainText(['Shipped', 'Planned']);
+
+  await page.goBack();
+  await expect(rows(page)).toHaveCount(1);
+
+  await filters.getByRole('button', { name: 'Canceled' }).click();
+  await filters.getByRole('button', { name: 'Todo' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'No issues with this status' }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Show all issues' }).click();
+  await expect(page).toHaveURL(new RegExp(`/projects/${key}/issues$`));
+  await expect(rows(page)).toHaveCount(3);
+});
+
+test('Issues in the sidebar opens the last project; the list works from the keyboard', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const key = await createProject(page, 'Keyboard list');
+  for (const title of ['One', 'Two', 'Three']) {
+    await createIssue(page, key, { title });
+  }
+  await page.goto(`/projects/${key}`);
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(key);
+
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Issues' })
+    .click();
+  await expect(page).toHaveURL(new RegExp(`/projects/${key}/issues$`));
+
+  const links = page.getByRole('list', { name: 'Issues' }).getByRole('link');
+  await links.first().focus();
+  await page.keyboard.press('j');
+  await expect(links.nth(1)).toBeFocused();
+  await page.keyboard.press('x');
+  await page.keyboard.press('Shift+j');
+  const bar = page.getByRole('region', { name: 'Selection' });
+  await expect(bar).toContainText('2 selected');
+  await bar.getByRole('button', { name: 'Copy keys' }).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    `${key}-2, ${key}-1`,
+  );
+  await page.keyboard.press('Escape');
+  await expect(bar).toBeHidden();
+});
+
+test('the issues screen reflows at 320 px without horizontal scrolling', async ({
+  page,
+}) => {
+  const key = await createProject(page, 'Narrow');
+  await createIssue(page, key, {
+    title: 'A rather long title that has to wrap on a narrow phone screen',
+    priority: 'urgent',
+  });
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto(`/projects/${key}/issues`);
+  await expect(rows(page)).toHaveCount(1);
+  const overflow = await page.evaluate(
+    () =>
+      document.documentElement.scrollWidth -
+      document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+});
+
+/** Theme families of packages/ui (`THEME_FAMILIES`), each checked in both modes. */
+const THEME_FAMILIES = ['aqua', 'luminous', 'meadow', 'orchid'] as const;
+
+for (const family of THEME_FAMILIES) {
+  for (const mode of ['light', 'dark'] as const) {
+    test(`the issues list meets WCAG AA in the ${family}-${mode} theme`, async ({
+      page,
+    }) => {
+      const key = await createProject(page, 'Contrast check');
+      await createIssue(page, key, {
+        title: 'In progress, urgent',
+        status: 'in_progress',
+        priority: 'urgent',
+      });
+      await page.evaluate(
+        ([f, dark]) => {
+          localStorage.setItem('vecThemeFamily', f);
+          localStorage.setItem('tuiDark', String(dark));
+        },
+        [family, mode === 'dark'] as const,
+      );
+      await page.goto(`/projects/${key}/issues?status=in_progress`);
+      await expect(page.locator('html')).toHaveAttribute(
+        'data-theme',
+        `${family}-${mode}`,
+      );
+      const row = rows(page).first();
+      await expect(row).toBeVisible();
+      await page.mouse.move(5, 600);
+      await settle(page);
+
+      const filters = page.getByRole('group', { name: 'Filter by status' });
+      const text: [string, Locator][] = [
+        ['key', row.locator('.issue-key')],
+        ['status', row.locator('.status-label')],
+        ['title', row.getByRole('link')],
+        ['priority', row.locator('.priority-label')],
+        ['assignee', row.locator('.assignee')],
+        ['updated', row.locator('.updated')],
+        ['filter', filters.getByRole('button', { name: 'Todo' })],
+        [
+          'pressed filter',
+          filters.getByRole('button', { name: 'In progress' }),
+        ],
+        ['project link', page.locator('.eyebrow-link')],
+      ];
+      for (const [what, target] of text) {
+        const ratio = await target.evaluate(measureContrast);
+        expect(ratio, what).toBeGreaterThanOrEqual(4.5);
+      }
+      // Icons that carry meaning: 3:1 against the row (WCAG 1.4.11). An icon is a mask painted in
+      // its colour, so a text probe in that colour stands in for it.
+      for (const [what, icon] of [
+        ['status icon', row.locator('.status tui-icon')],
+        ['priority icon', row.locator('.priority tui-icon')],
+      ] as const) {
+        await icon.evaluate((el) => {
+          const probe = document.createElement('span');
+          probe.className = 'e2e-probe';
+          probe.textContent = 'x';
+          probe.style.color = getComputedStyle(el).color;
+          el.parentElement?.append(probe);
+        });
+        const probe = row.locator('.e2e-probe');
+        const ratio = await probe.evaluate(measureContrast);
+        await probe.evaluate((el) => el.remove());
+        expect(ratio, what).toBeGreaterThanOrEqual(3);
+      }
+    });
+  }
+}

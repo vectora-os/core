@@ -43,6 +43,7 @@ import { AuthService } from '../auth/auth.service';
 import { errorCode, errorMessage } from '../auth/error-message';
 import { revealErrors } from '../auth/form-a11y';
 import { relativeTime } from '../format/relative-time';
+import { LastProject } from './last-project';
 import { IdempotentAttempt, ProjectsApi } from './projects.api';
 import { projectValidationErrors } from './validation-errors';
 
@@ -125,18 +126,29 @@ const ROLE_LABEL: Record<ProjectMember['role'], string> = {
                 }
               }
             </div>
-            @if (canEdit() && !editing()) {
-              <button
+            <div class="header-actions">
+              <a
                 appearance="secondary"
-                iconStart="@tui.pencil"
+                iconStart="@tui.list-todo"
                 size="m"
                 tuiButton
-                type="button"
-                (click)="edit()"
+                [routerLink]="['/projects', p.key, 'issues']"
               >
-                Edit
-              </button>
-            }
+                Issues
+              </a>
+              @if (canEdit() && !editing()) {
+                <button
+                  appearance="secondary"
+                  iconStart="@tui.pencil"
+                  size="m"
+                  tuiButton
+                  type="button"
+                  (click)="edit()"
+                >
+                  Edit
+                </button>
+              }
+            </div>
           </header>
           @if (saved()) {
             <div
@@ -316,6 +328,7 @@ export class ProjectPage {
   private readonly attempt = new IdempotentAttempt();
 
   private readonly router = inject(Router);
+  private readonly lastProject = inject(LastProject);
 
   /** Bound from the route parameter (withComponentInputBinding): the key, or a UUID from old links. */
   readonly projectId = input.required<string>();
@@ -375,6 +388,7 @@ export class ProjectPage {
       this.show(project);
       this.members.set(members);
       this.state.set('ready');
+      this.lastProject.set(project.key);
       // Old links name the project by UUID: show its key in the address instead (VX-ADR-34).
       if (id !== project.key) {
         void this.router

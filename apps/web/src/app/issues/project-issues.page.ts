@@ -1,0 +1,393 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { DOCUMENT } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  PendingTasks,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { Title } from '@angular/platform-browser';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { TuiButton, TuiIcon, TuiLink, TuiNotification } from '@taiga-ui/core';
+import {
+  ISSUE_PRIORITY_LABEL,
+  ISSUE_STATUSES,
+  ISSUE_STATUS_LABEL,
+  type Issue,
+  type IssueStatus,
+  type ProjectMember,
+  type ProjectSummary,
+} from '@vectora-os/contracts';
+import {
+  VecBulkBar,
+  VecList,
+  VecListPrimary,
+  VecListRow,
+  isTypingTarget,
+} from '@vectora-os/ui';
+import { map } from 'rxjs';
+import { AuthService } from '../auth/auth.service';
+import { errorMessage } from '../auth/error-message';
+import { PageCommands } from '../command-palette/page-commands';
+import { relativeTime } from '../format/relative-time';
+import { LastProject } from '../projects/last-project';
+import { ProjectsApi } from '../projects/projects.api';
+import { dialogsClosed } from './dialog-focus';
+import { PRIORITY_ICON, STATUS_ICON } from './issue-display';
+import { IssuesApi } from './issues.api';
+import { NewIssueDialog } from './new-issue-dialog';
+
+type State = 'loading' | 'not-found' | 'error' | 'ready';
+
+/** `?status=todo,in_progress` → the known statuses, in workflow order, without repeats. */
+export function parseStatusFilter(value: string | null): IssueStatus[] {
+  const asked = new Set((value ?? '').split(','));
+  return ISSUE_STATUSES.filter((s) => asked.has(s));
+}
+
+/**
+ * `/projects/:projectId/issues` (VX-123): a project's issues as a dense keyboard list (VX-99) with a
+ * status filter in the URL and the "New issue" dialog (button, `C`, or the command palette).
+ */
+@Component({
+  selector: 'vec-project-issues-page',
+  imports: [
+    NewIssueDialog,
+    RouterLink,
+    TuiButton,
+    TuiIcon,
+    TuiLink,
+    TuiNotification,
+    VecBulkBar,
+    VecList,
+    VecListPrimary,
+    VecListRow,
+  ],
+  host: { '(document:keydown)': 'onDocumentKeydown($event)' },
+  templateUrl: './project-issues.page.html',
+  styleUrls: ['../projects/projects.less', './issues.less'],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class ProjectIssuesPage {
+  private readonly projects = inject(ProjectsApi);
+  private readonly issuesApi = inject(IssuesApi);
+  /** Loads count as pending work, so the app (and its tests) are stable only once data is in. */
+  private readonly pending = inject(PendingTasks);
+  private readonly auth = inject(AuthService);
+  private readonly title = inject(Title);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+  private readonly document = inject(DOCUMENT);
+  private readonly lastProject = inject(LastProject);
+  private readonly list = viewChild(VecList);
+
+  /** Bound from the route parameter (withComponentInputBinding): the key, or a UUID from old links. */
+  readonly projectId = input.required<string>();
+
+  /** The status filter, from the URL (`?status=todo,in_progress`). */
+  protected readonly statuses = toSignal(
+    this.route.queryParamMap.pipe(
+      map((params) => parseStatusFilter(params.get('status'))),
+    ),
+    { initialValue: [] as IssueStatus[] },
+  );
+
+  protected readonly allStatuses = ISSUE_STATUSES;
+  protected readonly statusLabel = ISSUE_STATUS_LABEL;
+  protected readonly statusIcon = STATUS_ICON;
+  protected readonly priorityLabel = ISSUE_PRIORITY_LABEL;
+  protected readonly priorityIcon = PRIORITY_ICON;
+  protected readonly updated = (iso: string) => relativeTime(iso);
+  protected readonly skeletonRows = [1, 2, 3, 4, 5];
+
+  protected readonly state = signal<State>('loading');
+  protected readonly loadError = signal('');
+  protected readonly project = signal<ProjectSummary | null>(null);
+  protected readonly members = signal<ProjectMember[]>([]);
+  protected readonly issues = signal<Issue[]>([]);
+  protected readonly nextBefore = signal<number | null>(null);
+  /** The list is being refetched for a new filter: rows stay, the list is marked busy. */
+  protected readonly refreshing = signal(false);
+  protected readonly loadingMore = signal(false);
+  protected readonly moreError = signal<string | null>(null);
+  protected readonly creating = signal(false);
+  /** Announced in a polite live region: creations and copies. */
+  protected readonly announcement = signal('');
+  /** The last created issue, when the filter hides it. */
+  protected readonly hiddenCreated = signal<string | null>(null);
+
+  private readonly emails = computed(
+    () => new Map(this.members().map((m) => [m.userId, m.email])),
+  );
+
+  /** Members and above create issues; a viewer only reads (VX-ADR-31). The server checks it again. */
+  protected readonly canCreate = computed(() => {
+    const me = this.auth.user()?.id;
+    const role = this.members().find((m) => m.userId === me)?.role;
+    return role !== undefined && role !== 'viewer';
+  });
+
+  private loadedProject: string | null = null;
+  private sequence = 0;
+  private returnFocus: HTMLElement | null = null;
+  /** The issue just created in the dialog, to focus once the dialog has gone. */
+  private createdKey: string | null = null;
+  private destroyed = false;
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => (this.destroyed = true));
+    effect(() => {
+      const id = this.projectId();
+      const statuses = this.statuses();
+      untracked(() => {
+        // After the redirect from a UUID to the key, the project is the same one.
+        const loaded =
+          this.state() === 'ready' &&
+          (id === this.loadedProject || id === this.project()?.key);
+        if (loaded) {
+          this.pending.run(() => this.runLoadIssues(statuses));
+        } else {
+          this.load();
+        }
+      });
+    });
+    inject(PageCommands).register(
+      computed(() => {
+        const p = this.project();
+        if (!p || !this.canCreate()) return [];
+        return [
+          {
+            id: 'issue:new',
+            label: `New issue in ${p.key}`,
+            icon: '@tui.plus',
+            shortcut: 'C',
+            run: () => this.openCreate(),
+          },
+        ];
+      }),
+    );
+  }
+
+  protected assignee(issue: Issue): string | null {
+    if (issue.assigneeId === null) return null;
+    return this.emails().get(issue.assigneeId) ?? 'Former member';
+  }
+
+  protected isFiltered(status: IssueStatus): boolean {
+    return this.statuses().includes(status);
+  }
+
+  /** Shows one more status, or one fewer; the URL carries the result. */
+  protected toggleStatus(status: IssueStatus): void {
+    const current = this.statuses();
+    const next = current.includes(status)
+      ? current.filter((s) => s !== status)
+      : [...current, status];
+    this.setFilter(parseStatusFilter(next.join(',')));
+  }
+
+  protected setFilter(statuses: readonly IssueStatus[]): void {
+    this.hiddenCreated.set(null);
+    void this.router
+      .navigate([], {
+        relativeTo: this.route,
+        queryParams: { status: statuses.length ? statuses.join(',') : null },
+        queryParamsHandling: 'merge',
+      })
+      .catch(() => undefined);
+  }
+
+  protected load(): void {
+    this.pending.run(() => this.runLoad());
+  }
+
+  private async runLoad(): Promise<void> {
+    const id = this.projectId();
+    const statuses = this.statuses();
+    const seq = ++this.sequence;
+    this.state.set('loading');
+    try {
+      const [project, members, page] = await Promise.all([
+        this.projects.get(id),
+        this.projects.members(id),
+        this.issuesApi.list(id, { statuses }),
+      ]);
+      if (seq !== this.sequence) return;
+      this.project.set(project);
+      this.members.set(members);
+      this.issues.set(page.issues);
+      this.nextBefore.set(page.nextBefore);
+      this.loadedProject = id;
+      this.state.set('ready');
+      this.title.setTitle(`${project.key} issues · Vectora OS`);
+      this.lastProject.set(project.key);
+      // Old links name the project by UUID or in lower case: show its key in the address instead.
+      if (id !== project.key) {
+        void this.router
+          .navigate(['/projects', project.key, 'issues'], {
+            replaceUrl: true,
+            queryParamsHandling: 'preserve',
+          })
+          .catch(() => undefined);
+      }
+    } catch (error) {
+      if (seq !== this.sequence) return;
+      if (error instanceof HttpErrorResponse && error.status === 404) {
+        this.title.setTitle('Project not found · Vectora OS');
+        this.state.set('not-found');
+        return;
+      }
+      this.loadError.set(errorMessage(error, 'Could not load the issues.'));
+      this.state.set('error');
+    }
+  }
+
+  private async runLoadIssues(statuses: IssueStatus[]): Promise<void> {
+    const seq = ++this.sequence;
+    this.refreshing.set(true);
+    this.moreError.set(null);
+    try {
+      const page = await this.issuesApi.list(this.projectId(), { statuses });
+      if (seq !== this.sequence) return;
+      this.issues.set(page.issues);
+      this.nextBefore.set(page.nextBefore);
+    } catch (error) {
+      if (seq !== this.sequence) return;
+      this.loadError.set(errorMessage(error, 'Could not load the issues.'));
+      this.state.set('error');
+    } finally {
+      if (seq === this.sequence) this.refreshing.set(false);
+    }
+  }
+
+  protected loadMore(): void {
+    this.pending.run(() => this.runLoadMore());
+  }
+
+  private async runLoadMore(): Promise<void> {
+    const before = this.nextBefore();
+    if (before === null || this.loadingMore()) return;
+    const seq = this.sequence;
+    this.loadingMore.set(true);
+    this.moreError.set(null);
+    try {
+      const page = await this.issuesApi.list(this.projectId(), {
+        statuses: this.statuses(),
+        before,
+      });
+      if (seq !== this.sequence) return;
+      const known = new Set(this.issues().map((i) => i.id));
+      this.issues.update((all) => [
+        ...all,
+        ...page.issues.filter((i) => !known.has(i.id)),
+      ]);
+      this.nextBefore.set(page.nextBefore);
+    } catch (error) {
+      this.moreError.set(errorMessage(error, 'Could not load more issues.'));
+    } finally {
+      this.loadingMore.set(false);
+    }
+  }
+
+  protected openCreate(): void {
+    if (!this.canCreate() || this.creating()) return;
+    const active = this.document.activeElement;
+    this.returnFocus =
+      active instanceof HTMLElement &&
+      active !== this.document.body &&
+      !active.closest('tui-dialog')
+        ? active
+        : null;
+    this.creating.set(true);
+  }
+
+  /** The dialog closed without creating: focus goes back where it was (docs/ux.md §1). */
+  protected onCreateOpenChange(open: boolean): void {
+    this.creating.set(open);
+    if (open) return;
+    const target = this.returnFocus;
+    const created = this.createdKey;
+    this.createdKey = null;
+    void dialogsClosed(this.document).then(() => {
+      if (this.destroyed) return;
+      // A new issue takes focus, so the next key acts on it; otherwise focus goes back.
+      const row =
+        created &&
+        this.document.querySelector<HTMLElement>(
+          `[data-issue="${CSS.escape(created)}"] [vecListPrimary]`,
+        );
+      if (row) {
+        row.focus();
+        return;
+      }
+      const active = this.document.activeElement;
+      if (!active || active === this.document.body) {
+        if (target?.isConnected) target.focus();
+        else this.list()?.focusActive();
+      }
+    });
+  }
+
+  protected onCreated(issue: Issue): void {
+    const statuses = this.statuses();
+    if (statuses.length && !statuses.includes(issue.status)) {
+      this.hiddenCreated.set(issue.key);
+      this.announcement.set(
+        `${issue.key} created. The status filter hides it.`,
+      );
+      return;
+    }
+    this.hiddenCreated.set(null);
+    this.issues.update((all) => [
+      issue,
+      ...all.filter((i) => i.id !== issue.id),
+    ]);
+    this.announcement.set(`${issue.key} created`);
+    // The dialog closes right after this; its close handler moves focus to the new row.
+    this.createdKey = issue.key;
+  }
+
+  /** Puts the keys of the selected issues on the clipboard, in list order: "VX-3, VX-1". */
+  protected async copyKeys(ids: readonly string[]): Promise<void> {
+    const byId = new Map(this.issues().map((i) => [i.id, i.key]));
+    const keys = ids.map((id) => byId.get(id)).filter(Boolean);
+    try {
+      await navigator.clipboard.writeText(keys.join(', '));
+      this.announcement.set(
+        `Copied ${keys.length} ${keys.length === 1 ? 'key' : 'keys'}`,
+      );
+    } catch {
+      this.announcement.set('Could not copy: the browser did not allow it.');
+    }
+  }
+
+  /** `C` creates an issue (docs/ux.md §1), unless focus is in a field or a dialog is open. */
+  protected onDocumentKeydown(event: KeyboardEvent): void {
+    if (
+      event.code !== 'KeyC' ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.altKey ||
+      event.shiftKey ||
+      event.repeat ||
+      event.defaultPrevented ||
+      isTypingTarget(event.target) ||
+      this.state() !== 'ready' ||
+      !this.canCreate() ||
+      this.document.querySelector('tui-dialog')
+    ) {
+      return;
+    }
+    event.preventDefault();
+    this.openCreate();
+  }
+}

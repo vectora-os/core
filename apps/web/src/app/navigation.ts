@@ -54,8 +54,15 @@ export const NAV_ITEMS: readonly NavItem[] = NAV_GROUPS.flatMap(
   (group) => group.items,
 );
 
-/** The section a URL belongs to, by its first path segment. */
+/**
+ * The section a URL belongs to, by its first path segment. A project's issues
+ * (`/projects/VX/issues`) belong to Issues, where the sidebar entry leads (VX-123).
+ */
 export function sectionOf(url: string): NavItem | undefined {
-  const first = url.split(/[?#]/)[0].split('/').filter(Boolean)[0];
-  return NAV_ITEMS.find((item) => item.path === first);
+  const segments = url.split(/[?#]/)[0].split('/').filter(Boolean);
+  const path =
+    segments[0] === 'projects' && segments[2] === 'issues'
+      ? 'issues'
+      : segments[0];
+  return NAV_ITEMS.find((item) => item.path === path);
 }

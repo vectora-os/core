@@ -10,6 +10,7 @@ const placeholder = () =>
 const MODULES: Readonly<Record<string, Route['loadChildren']>> = {
   projects: () =>
     import('./projects/projects.routes').then((m) => m.projectsRoutes),
+  issues: () => import('./issues/issues.routes').then((m) => m.issuesRoutes),
 };
 
 /** Route data for screens shown without the shell (header, sidebar). */

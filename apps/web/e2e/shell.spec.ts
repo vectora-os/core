@@ -29,7 +29,10 @@ test('the root lands on Projects inside the shell', async ({ page }) => {
 });
 
 test('the header shows the Vectora logo, linking home', async ({ page }) => {
-  await page.getByRole('link', { name: 'Issues' }).click();
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Issues' })
+    .click();
   const home = page.getByRole('link', { name: 'Vectora OS' });
   const logo = home.getByRole('img', { name: 'Vectora OS' });
   await expect(logo).toBeVisible();
@@ -211,7 +214,7 @@ test('the command palette works from the keyboard', async ({ page }) => {
 test('an unknown address shows the not-found page in the shell', async ({
   page,
 }) => {
-  await page.goto('/issues/1');
+  await page.goto('/decisions/1');
   await expect(page).toHaveTitle('Not found · Vectora OS');
   await expect(
     page.getByRole('heading', { level: 1, name: 'Page not found' }),

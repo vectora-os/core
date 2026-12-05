@@ -32,4 +32,11 @@ export const projectsRoutes: Route[] = [
     title: 'Project · Vectora OS',
     loadComponent: () => import('./project.page').then((m) => m.ProjectPage),
   },
+  {
+    // The page sets the title to the project's key once it loads (VX-123).
+    path: ':projectId/issues',
+    title: 'Issues · Vectora OS',
+    loadComponent: () =>
+      import('../issues/project-issues.page').then((m) => m.ProjectIssuesPage),
+  },
 ];

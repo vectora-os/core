@@ -28,12 +28,12 @@
           >
             @for (item of group.items; track item.path) {
             <li>
+              <!-- Active by section, not by URL prefix: /projects/VX/issues is under Issues. -->
               <a
-                #rla="routerLinkActive"
                 class="nav-link"
-                routerLinkActive="nav-link_active"
+                [class.nav-link_active]="section()?.item === item"
                 [routerLink]="['/', item.path]"
-                [attr.aria-current]="rla.isActive ? 'page' : null"
+                [attr.aria-current]="section()?.item === item ? 'page' : null"
               >
                 <tui-icon class="nav-icon" [icon]="item.icon" />
                 {{ item.label }}

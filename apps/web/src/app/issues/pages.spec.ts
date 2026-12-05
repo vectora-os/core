@@ -1,0 +1,357 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, input, model, output, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { By, Title } from '@angular/platform-browser';
+import {
+  Router,
+  provideRouter,
+  withComponentInputBinding,
+} from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { provideTaiga } from '@taiga-ui/core';
+import type {
+  CurrentUser,
+  Issue,
+  ProjectMember,
+  ProjectSummary,
+} from '@vectora-os/contracts';
+import { AuthService } from '../auth/auth.service';
+import { PageCommands } from '../command-palette/page-commands';
+import { LastProject } from '../projects/last-project';
+import { ProjectsApi } from '../projects/projects.api';
+import { IssuesHomePage } from './issues-home.page';
+import { IssuesApi, type IssueListOptions } from './issues.api';
+import { NewIssueDialog } from './new-issue-dialog';
+import { ProjectIssuesPage, parseStatusFilter } from './project-issues.page';
+
+/** The dialog's inputs and outputs without Taiga's portal, which needs `tui-root`. */
+@Component({ selector: 'vec-new-issue-dialog', template: '' })
+class StubDialog {
+  readonly open = model(false);
+  readonly projectKey = input.required<string>();
+  readonly created = output<Issue>();
+}
+
+const ME: CurrentUser = {
+  id: '7d3f8a52-1c3e-4b8f-9a4e-2f6d1c0b5e91',
+  email: 'dev@example.test',
+  instanceAdmin: false,
+};
+const OTHER = {
+  id: '1a2b3c4d-1c3e-4b8f-9a4e-2f6d1c0b5e91',
+  email: 'ana@example.test',
+};
+
+const PROJECT: ProjectSummary = {
+  id: '0b6f3c1e-7a52-4d8e-9f1a-3c5e7b9d1f20',
+  key: 'VX',
+  name: 'Vectora',
+  description: '',
+  version: 1,
+  updatedAt: '2026-12-04T09:00:00.000Z',
+};
+
+const issue = (n: number, extra: Partial<Issue> = {}): Issue => ({
+  id: `5e1c7a2b-3d4f-4a6b-8c9d-${String(n).padStart(12, '0')}`,
+  key: `VX-${n}`,
+  projectId: PROJECT.id,
+  projectKey: 'VX',
+  number: n,
+  title: `Issue ${n}`,
+  description: '',
+  status: 'todo',
+  priority: 'none',
+  assigneeId: null,
+  createdBy: ME.id,
+  version: 1,
+  createdAt: '2026-12-04T09:00:00.000Z',
+  updatedAt: '2026-12-04T09:00:00.000Z',
+  ...extra,
+});
+
+const member = (
+  userId: string,
+  email: string,
+  role: ProjectMember['role'],
+): ProjectMember => ({ userId, email, role, version: 1 });
+
+const text = (root: Element) => root.textContent?.replace(/\s+/g, ' ').trim();
+
+function setup(role: ProjectMember['role'] = 'member') {
+  const projects = {
+    list: vi.fn(async (): Promise<ProjectSummary[]> => [PROJECT]),
+    get: vi.fn(async (): Promise<ProjectSummary> => PROJECT),
+    members: vi.fn(async (): Promise<ProjectMember[]> => [
+      member(ME.id, ME.email, role),
+      member(OTHER.id, OTHER.email, 'member'),
+    ]),
+  };
+  const issues = {
+    list: vi.fn(async (..._args: [string, IssueListOptions?]) => ({
+      issues: [
+        issue(2, {
+          status: 'in_progress',
+          priority: 'urgent',
+          assigneeId: OTHER.id,
+        }),
+        issue(1),
+      ],
+      nextBefore: null as number | null,
+    })),
+    create: vi.fn(),
+  };
+  const lastProject = { get: vi.fn(() => null as string | null), set: vi.fn() };
+  TestBed.overrideComponent(ProjectIssuesPage, {
+    remove: { imports: [NewIssueDialog] },
+    add: { imports: [StubDialog] },
+  });
+  TestBed.configureTestingModule({
+    providers: [
+      provideTaiga(),
+      provideRouter(
+        [
+          { path: 'issues', component: IssuesHomePage },
+          { path: 'projects/:projectId/issues', component: ProjectIssuesPage },
+          { path: '**', children: [] },
+        ],
+        withComponentInputBinding({ queryParams: false }),
+      ),
+      { provide: ProjectsApi, useValue: projects },
+      { provide: IssuesApi, useValue: issues },
+      { provide: LastProject, useValue: lastProject },
+      { provide: AuthService, useValue: { user: signal(ME) } },
+    ],
+  });
+  return { projects, issues, lastProject };
+}
+
+async function open(url: string) {
+  const harness = await RouterTestingHarness.create();
+  await harness.navigateByUrl(url);
+  await harness.fixture.whenStable();
+  harness.detectChanges();
+  return { harness, root: harness.routeNativeElement as HTMLElement };
+}
+
+describe('parseStatusFilter', () => {
+  it('keeps known statuses in workflow order, once each', () => {
+    expect(parseStatusFilter('done,todo,todo,nonsense')).toEqual([
+      'todo',
+      'done',
+    ]);
+    expect(parseStatusFilter(null)).toEqual([]);
+    expect(parseStatusFilter('')).toEqual([]);
+  });
+});
+
+describe('ProjectIssuesPage', () => {
+  it('lists issues with key, status and priority as icon and word, assignee and age', async () => {
+    const { lastProject } = setup();
+    const { root } = await open('/projects/VX/issues');
+    const rows = root.querySelectorAll('li.issue');
+    expect(rows).toHaveLength(2);
+    expect(text(rows[0])).toContain('VX-2');
+    expect(text(rows[0])).toContain('In progress');
+    expect(text(rows[0])).toContain('Urgent');
+    expect(text(rows[0])).toContain(OTHER.email);
+    expect(text(rows[1])).toContain('No priority');
+    expect(text(rows[1])).toContain('Unassigned');
+    expect(rows[0].querySelector('.status tui-icon')).not.toBeNull();
+    const link = rows[0].querySelector('a');
+    expect(link?.textContent).toBe('Issue 2');
+    expect(link?.getAttribute('href')).toBe('/issues/VX-2');
+    expect(TestBed.inject(Title).getTitle()).toBe('VX issues · Vectora OS');
+    expect(lastProject.set).toHaveBeenCalledWith('VX');
+  });
+
+  it('reads the status filter from the URL and asks the server for it', async () => {
+    const { issues } = setup();
+    const { root } = await open('/projects/VX/issues?status=done,todo');
+    expect(issues.list).toHaveBeenCalledWith('VX', {
+      statuses: ['todo', 'done'],
+    });
+    const pressed = [
+      ...root.querySelectorAll('.filters button[aria-pressed="true"]'),
+    ].map((b) => text(b));
+    expect(pressed).toEqual(['Todo', 'Done']);
+  });
+
+  it('puts a toggled status into the URL and reloads only the issues', async () => {
+    const { issues, projects } = setup();
+    const { harness, root } = await open('/projects/VX/issues');
+    const button = [
+      ...root.querySelectorAll<HTMLButtonElement>('.filters button'),
+    ].find((b) => text(b) === 'In review');
+    button?.click();
+    await harness.fixture.whenStable();
+    expect(TestBed.inject(Router).url).toBe(
+      '/projects/VX/issues?status=in_review',
+    );
+    expect(issues.list).toHaveBeenLastCalledWith('VX', {
+      statuses: ['in_review'],
+    });
+    expect(projects.get).toHaveBeenCalledTimes(1);
+
+    [...root.querySelectorAll<HTMLButtonElement>('.filters button')]
+      .find((b) => text(b) === 'All')
+      ?.click();
+    await harness.fixture.whenStable();
+    expect(TestBed.inject(Router).url).toBe('/projects/VX/issues');
+  });
+
+  it('says when the filter matches nothing and offers to show all', async () => {
+    const { issues } = setup();
+    issues.list.mockResolvedValue({ issues: [], nextBefore: null });
+    const { root } = await open('/projects/VX/issues?status=canceled');
+    expect(text(root)).toContain('No issues with this status');
+    expect(text(root)).toContain('Show all issues');
+  });
+
+  it('offers a member the first issue, and tells a viewer who creates them', async () => {
+    const { issues } = setup();
+    issues.list.mockResolvedValue({ issues: [], nextBefore: null });
+    let { root } = await open('/projects/VX/issues');
+    expect(text(root)).toContain('No issues yet');
+    expect(
+      [...root.querySelectorAll('button')].some((b) => text(b) === 'New issue'),
+    ).toBe(true);
+
+    TestBed.resetTestingModule();
+    const viewer = setup('viewer');
+    viewer.issues.list.mockResolvedValue({ issues: [], nextBefore: null });
+    ({ root } = await open('/projects/VX/issues'));
+    expect(text(root)).toContain('Members of the project create issues');
+    expect(text(root)).not.toContain('New issue');
+    expect(TestBed.inject(PageCommands).commands()).toEqual([]);
+  });
+
+  it('opens "New issue" with C, from the button and from the palette, but not while typing', async () => {
+    setup();
+    const { harness, root } = await open('/projects/VX/issues');
+    const dialog = harness.fixture.debugElement.query(By.directive(StubDialog))
+      .componentInstance as StubDialog;
+    const press = (target: EventTarget, init: KeyboardEventInit) =>
+      target.dispatchEvent(
+        new KeyboardEvent('keydown', { bubbles: true, ...init }),
+      );
+
+    const field = document.createElement('input');
+    root.append(field);
+    press(field, { code: 'KeyC', key: 'c' });
+    expect(dialog.open()).toBe(false);
+    press(document.body, { code: 'KeyC', key: 'c', ctrlKey: true });
+    expect(dialog.open()).toBe(false);
+
+    // By physical key: С on a Cyrillic layout is the same key.
+    press(document.body, { code: 'KeyC', key: 'с' });
+    harness.detectChanges();
+    expect(dialog.open()).toBe(true);
+    dialog.open.set(false);
+    harness.detectChanges();
+
+    const [command] = TestBed.inject(PageCommands).commands();
+    expect(command).toMatchObject({
+      label: 'New issue in VX',
+      shortcut: 'C',
+    });
+    command.run();
+    harness.detectChanges();
+    expect(dialog.open()).toBe(true);
+  });
+
+  it('puts a created issue on top, or says that the filter hides it', async () => {
+    setup();
+    const { harness, root } = await open('/projects/VX/issues');
+    const dialog = harness.fixture.debugElement.query(By.directive(StubDialog))
+      .componentInstance as StubDialog;
+    dialog.created.emit(issue(3, { status: 'backlog' }));
+    harness.detectChanges();
+    expect(text(root.querySelector('li.issue') as Element)).toContain('VX-3');
+    expect(text(root)).toContain('VX-3 created');
+
+    TestBed.resetTestingModule();
+    setup();
+    const filtered = await open('/projects/VX/issues?status=todo');
+    const hidden = filtered.harness.fixture.debugElement.query(
+      By.directive(StubDialog),
+    ).componentInstance as StubDialog;
+    hidden.created.emit(issue(4, { status: 'backlog' }));
+    filtered.harness.detectChanges();
+    expect(
+      [...filtered.root.querySelectorAll('li.issue')].map((r) =>
+        r.getAttribute('data-issue'),
+      ),
+    ).not.toContain('VX-4');
+    expect(text(filtered.root)).toContain(
+      'VX-4 created. The status filter hides it.',
+    );
+  });
+
+  it('loads the next page below the last number', async () => {
+    const { issues } = setup();
+    issues.list.mockResolvedValueOnce({ issues: [issue(2)], nextBefore: 2 });
+    issues.list.mockResolvedValueOnce({ issues: [issue(1)], nextBefore: null });
+    const { harness, root } = await open('/projects/VX/issues');
+    [...root.querySelectorAll<HTMLButtonElement>('button')]
+      .find((b) => text(b) === 'Show more')
+      ?.click();
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    expect(issues.list).toHaveBeenLastCalledWith('VX', {
+      statuses: [],
+      before: 2,
+    });
+    expect(root.querySelectorAll('li.issue')).toHaveLength(2);
+    expect(text(root)).not.toContain('Show more');
+  });
+
+  it('reads a project without a role like one that does not exist', async () => {
+    const { projects } = setup();
+    projects.get.mockRejectedValue(new HttpErrorResponse({ status: 404 }));
+    const { root } = await open('/projects/NOPE/issues');
+    expect(root.querySelector('h1')?.textContent).toBe('Project not found');
+  });
+
+  it('moves an old link with the UUID to the key, keeping the filter', async () => {
+    setup();
+    await open(`/projects/${PROJECT.id}/issues?status=todo`);
+    await TestBed.inject(Router).navigated;
+    await new Promise((r) => setTimeout(r));
+    expect(TestBed.inject(Router).url).toBe('/projects/VX/issues?status=todo');
+  });
+});
+
+describe('IssuesHomePage', () => {
+  it('opens the issues of the last project the user opened', async () => {
+    const { projects, lastProject } = setup();
+    projects.list.mockResolvedValue([
+      { ...PROJECT, id: 'f1a2b3c4-0000-4000-8000-000000000002', key: 'CORE' },
+      PROJECT,
+    ]);
+    lastProject.get.mockReturnValue('VX');
+    await open('/issues');
+    expect(TestBed.inject(Router).url).toBe('/projects/VX/issues');
+  });
+
+  it('opens the only project, and asks which one when there are several', async () => {
+    setup();
+    await open('/issues');
+    expect(TestBed.inject(Router).url).toBe('/projects/VX/issues');
+
+    TestBed.resetTestingModule();
+    const { projects, lastProject } = setup();
+    projects.list.mockResolvedValue([
+      { ...PROJECT, id: 'f1a2b3c4-0000-4000-8000-000000000002', key: 'CORE' },
+      PROJECT,
+    ]);
+    // A project the user no longer has a role in is ignored.
+    lastProject.get.mockReturnValue('GONE');
+    const { root } = await open('/issues');
+    expect(TestBed.inject(Router).url).toBe('/issues');
+    const links = [...root.querySelectorAll('li a')].map((a) =>
+      a.getAttribute('href'),
+    );
+    expect(links).toEqual(['/projects/CORE/issues', '/projects/VX/issues']);
+  });
+});

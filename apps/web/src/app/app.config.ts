@@ -14,6 +14,7 @@ import { provideTaiga } from '@taiga-ui/core';
 import { CSRF_COOKIE, CSRF_HEADER } from '@vectora-os/contracts';
 import { appRoutes } from './app.routes';
 import { sessionInterceptor } from './auth/session.interceptor';
+import { appValidationErrors } from './validation-errors';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -31,5 +32,6 @@ export const appConfig: ApplicationConfig = {
       withInterceptors([sessionInterceptor]),
     ),
     provideTaiga(),
+    appValidationErrors,
   ],
 };

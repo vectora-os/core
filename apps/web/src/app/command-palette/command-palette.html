@@ -17,9 +17,16 @@
   </tui-textfield>
   <tui-data-list #list aria-label="Commands" size="l" [emptyContent]="empty">
     @for (command of matches(); track command.id) {
-    <button tuiOption type="button" (click)="run(command)">
+    <button
+      tuiOption
+      type="button"
+      [attr.aria-keyshortcuts]="command.shortcut?.toLowerCase() ?? null"
+      (click)="run(command)"
+    >
       <tui-icon [icon]="command.icon" />
-      {{ command.label }}
+      {{ command.label }} @if (command.shortcut) {
+      <kbd class="shortcut" aria-hidden="true">{{ command.shortcut }}</kbd>
+      }
     </button>
     }
   </tui-data-list>

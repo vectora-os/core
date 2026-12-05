@@ -6,6 +6,8 @@ export interface PaletteCommand {
   readonly label: string;
   /** Taiga UI icon name (`@tui.<lucide name>`). */
   readonly icon: string;
+  /** The page's own shortcut for the same action, shown next to the label (`C`). */
+  readonly shortcut?: string;
   readonly run: () => void;
 }
 

@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { provideHttpClient } from '@angular/common/http';
+import {
+  HttpTestingController,
+  provideHttpClientTesting,
+} from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { IDEMPOTENCY_KEY_HEADER, type Issue } from '@vectora-os/contracts';
+import { IssuesApi, issue } from './issues.api';
+
+const ISSUE: Issue = {
+  id: '5e1c7a2b-3d4f-4a6b-8c9d-0e1f2a3b4c5d',
+  key: 'VX-12',
+  projectId: '0b6f3c1e-7a52-4d8e-9f1a-3c5e7b9d1f20',
+  projectKey: 'VX',
+  number: 12,
+  title: 'Fix the login timing',
+  description: '',
+  status: 'todo',
+  priority: 'high',
+  assigneeId: null,
+  createdBy: '7d3f8a52-1c3e-4b8f-9a4e-2f6d1c0b5e91',
+  version: 1,
+  createdAt: '2026-12-04T09:00:00.000Z',
+  updatedAt: '2026-12-04T09:00:00.000Z',
+};
+
+describe('issue shape', () => {
+  it('copies every field of the contract type and nothing else', () => {
+    // A field added to the contract fails this line until it is copied here too.
+    const fields: Record<keyof Issue, true> = {
+      id: true,
+      key: true,
+      projectId: true,
+      projectKey: true,
+      number: true,
+      title: true,
+      description: true,
+      status: true,
+      priority: true,
+      assigneeId: true,
+      createdBy: true,
+      version: true,
+      createdAt: true,
+      updatedAt: true,
+    };
+    expect(Object.keys(issue({ ...ISSUE, extra: 1 })).sort()).toEqual(
+      Object.keys(fields).sort(),
+    );
+  });
+
+  it('refuses an issue of another shape', () => {
+    expect(() => issue(null)).toThrow();
+    expect(() => issue({ ...ISSUE, status: 'triage' })).toThrow();
+    expect(() => issue({ ...ISSUE, priority: 'p0' })).toThrow();
+    expect(() => issue({ ...ISSUE, number: 0 })).toThrow();
+    expect(() => issue({ ...ISSUE, assigneeId: 7 })).toThrow();
+  });
+});
+
+describe('IssuesApi', () => {
+  let api: IssuesApi;
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    api = TestBed.inject(IssuesApi);
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => http.verify());
+
+  it('lists a page of issues, filtered by status and continued below a number', async () => {
+    const page = api.list('VX', { statuses: ['todo', 'done'], before: 40 });
+    const request = http.expectOne((r) => r.url === '/api/projects/VX/issues');
+    expect(request.request.params.get('status')).toBe('todo,done');
+    expect(request.request.params.get('before')).toBe('40');
+    request.flush({ issues: [ISSUE], nextBefore: 12 });
+    expect(await page).toEqual({ issues: [ISSUE], nextBefore: 12 });
+  });
+
+  it('sends no filter when none is set', async () => {
+    const page = api.list('VX');
+    const request = http.expectOne('/api/projects/VX/issues');
+    expect(request.request.params.keys()).toEqual([]);
+    request.flush({ issues: [], nextBefore: null });
+    expect(await page).toEqual({ issues: [], nextBefore: null });
+  });
+
+  it('refuses a list of another shape', async () => {
+    const page = api.list('VX');
+    http.expectOne('/api/projects/VX/issues').flush({ issues: [] });
+    await expect(page).rejects.toThrow('Unexpected issues response');
+  });
+
+  it('creates an issue with the idempotency key, escaping the project in the path', async () => {
+    const created = api.create(
+      '../auth',
+      { title: 'T', description: '', status: 'backlog', priority: 'none' },
+      'key-1',
+    );
+    const post = http.expectOne('/api/projects/..%2Fauth/issues');
+    expect(post.request.method).toBe('POST');
+    expect(post.request.headers.get(IDEMPOTENCY_KEY_HEADER)).toBe('key-1');
+    post.flush({ issue: ISSUE }, { status: 201, statusText: 'Created' });
+    expect(await created).toEqual(ISSUE);
+  });
+});

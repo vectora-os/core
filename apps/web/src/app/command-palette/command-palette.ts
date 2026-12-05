@@ -31,6 +31,7 @@ import {
   ThemeService,
 } from '../theme';
 import { filterCommands, type PaletteCommand } from './commands';
+import { PageCommands } from './page-commands';
 
 /**
  * A dialog that filters commands as you type. Enter runs the first match, the arrow keys move through
@@ -56,7 +57,10 @@ export class CommandPalette {
   readonly open = model(false);
   protected readonly query = signal('');
 
+  private readonly pageCommands = inject(PageCommands);
+
   private readonly commands = computed<readonly PaletteCommand[]>(() => [
+    ...this.pageCommands.commands(),
     ...NAV_ITEMS.map((item) => ({
       id: `go:${item.path}`,
       label: `Go to ${item.label}`,

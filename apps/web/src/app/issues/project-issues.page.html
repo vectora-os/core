@@ -1,0 +1,261 @@
+@switch (state()) { @case ('loading') {
+<header class="page-header">
+  <div class="page-heading">
+    <span class="skeleton skeleton_key" aria-hidden="true"></span>
+    <h1 class="title">Issues</h1>
+  </div>
+</header>
+<div class="panel" role="status">
+  <span class="visually-hidden">Loading issues</span>
+  @for (row of skeletonRows; track row) {
+  <div class="row row_skeleton" aria-hidden="true">
+    <span class="skeleton skeleton_key"></span>
+    <span class="skeleton skeleton_status"></span>
+    <span class="skeleton skeleton_text"></span>
+  </div>
+  }
+</div>
+} @case ('not-found') {
+<h1 class="title">Project not found</h1>
+<p class="text">
+  It does not exist or you have no role in it.
+  <a routerLink="/projects" tuiLink>Back to Projects</a>
+</p>
+} @case ('error') {
+<h1 class="title">Issues</h1>
+<div appearance="negative" class="alert" role="alert" size="m" tuiNotification>
+  {{ loadError() }}
+</div>
+<button
+  appearance="secondary"
+  size="m"
+  tuiButton
+  type="button"
+  (click)="load()"
+>
+  Try again
+</button>
+} @default { @if (project(); as p) {
+<header class="page-header">
+  <div class="page-heading">
+    <p class="eyebrow">
+      <a class="eyebrow-link" [routerLink]="['/projects', p.key]"
+        ><span class="key key_inline">{{ p.key }}</span>&ngsp;{{ p.name }}</a
+      >
+    </p>
+    <div class="title-row">
+      <h1 class="title">Issues</h1>
+    </div>
+  </div>
+  @if (canCreate()) {
+  <button
+    appearance="primary"
+    aria-keyshortcuts="c"
+    iconStart="@tui.plus"
+    size="m"
+    title="New issue (C)"
+    tuiButton
+    type="button"
+    (click)="openCreate()"
+  >
+    New issue <kbd class="button-kbd" aria-hidden="true">C</kbd>
+  </button>
+  }
+</header>
+
+<div class="filters" role="group" aria-label="Filter by status">
+  <button
+    class="chip"
+    type="button"
+    [attr.aria-pressed]="statuses().length === 0"
+    (click)="setFilter([])"
+  >
+    All
+  </button>
+  @for (status of allStatuses; track status) {
+  <button
+    class="chip"
+    type="button"
+    [attr.aria-pressed]="isFiltered(status)"
+    (click)="toggleStatus(status)"
+  >
+    <tui-icon
+      class="status-icon"
+      [class]="'status_' + status"
+      [icon]="statusIcon[status]"
+    />
+    {{ statusLabel[status] }}
+  </button>
+  }
+</div>
+
+@if (hiddenCreated(); as key) {
+<div appearance="info" class="alert" role="status" size="m" tuiNotification>
+  {{ key }} created. The status filter hides it.
+  <button
+    appearance="secondary"
+    size="s"
+    tuiButton
+    type="button"
+    (click)="setFilter([])"
+  >
+    Show all
+  </button>
+</div>
+} @if (issues().length === 0) {
+<div class="empty">
+  <tui-icon class="empty-icon" icon="@tui.list-todo" />
+  @if (statuses().length) {
+  <h2 class="empty-title">No issues with this status</h2>
+  <p class="text">Change the filter to see the rest.</p>
+  <button
+    appearance="secondary"
+    size="m"
+    tuiButton
+    type="button"
+    (click)="setFilter([])"
+  >
+    Show all issues
+  </button>
+  } @else {
+  <h2 class="empty-title">No issues yet</h2>
+  @if (canCreate()) {
+  <p class="text">
+    Issues hold the work of the project, for people and agents alike. Create the
+    first one, or press <kbd>C</kbd>.
+  </p>
+  <button
+    appearance="primary"
+    aria-keyshortcuts="c"
+    iconStart="@tui.plus"
+    size="m"
+    tuiButton
+    type="button"
+    (click)="openCreate()"
+  >
+    New issue
+  </button>
+  } @else {
+  <p class="text">
+    Members of the project create issues; with your role you can read them.
+  </p>
+  } }
+</div>
+} @else {
+<ul
+  aria-label="Issues"
+  class="panel list issues"
+  vecList
+  #list="vecList"
+  [attr.aria-busy]="refreshing()"
+  [class.list_busy]="refreshing()"
+>
+  @for (issue of issues(); track issue.id) {
+  <li
+    class="row item issue"
+    [attr.data-issue]="issue.key"
+    [class.item_selected]="list.isSelected(issue.id)"
+    [vecListRow]="issue.id"
+  >
+    <!-- Out of the tab order: x selects from the keyboard (hint below the list). -->
+    <label class="select-target">
+      <input
+        class="select"
+        tabindex="-1"
+        type="checkbox"
+        [attr.aria-label]="'Select ' + issue.key"
+        [checked]="list.isSelected(issue.id)"
+        (click)="list.toggle(issue.id, $event.shiftKey)"
+      />
+    </label>
+    <span class="key issue-key">{{ issue.key }}</span>
+    <span class="status">
+      <tui-icon
+        class="status-icon"
+        [class]="'status_' + issue.status"
+        [icon]="statusIcon[issue.status]"
+      />
+      <span class="status-label">{{ statusLabel[issue.status] }}</span>
+    </span>
+    <a
+      class="row-link issue-title"
+      vecListPrimary
+      [routerLink]="['/issues', issue.key]"
+      >{{ issue.title }}</a
+    >
+    <span class="meta">
+      <span class="priority" [class.priority_none]="issue.priority === 'none'">
+        <tui-icon
+          class="priority-icon"
+          [class]="'priority_' + issue.priority"
+          [icon]="priorityIcon[issue.priority]"
+        />
+        <span class="priority-label">{{ priorityLabel[issue.priority] }}</span>
+      </span>
+      @if (assignee(issue); as email) {
+      <span class="assignee" [title]="email">
+        <span class="avatar avatar_s" aria-hidden="true"
+          >{{ email.charAt(0).toUpperCase() }}</span
+        >
+        <span class="assignee-email">{{ email }}</span>
+      </span>
+      } @else {
+      <span class="assignee assignee_none">Unassigned</span>
+      }
+      <time class="updated" [attr.datetime]="issue.updatedAt">
+        {{ updated(issue.updatedAt) }}
+      </time>
+    </span>
+  </li>
+  }
+</ul>
+@if (nextBefore() !== null) {
+<div class="more">
+  @if (moreError(); as message) {
+  <p class="more-error" role="alert">{{ message }}</p>
+  }
+  <button
+    appearance="secondary"
+    size="s"
+    tuiButton
+    type="button"
+    [disabled]="loadingMore()"
+    (click)="loadMore()"
+  >
+    {{ loadingMore() ? 'Loading…' : 'Show more' }}
+  </button>
+</div>
+}
+<p class="list-hint">
+  <span><kbd>J</kbd><kbd>K</kbd>move</span>
+  <span><kbd>X</kbd>select</span>
+  <span><kbd>Enter</kbd>open</span>
+  @if (canCreate()) {
+  <span><kbd>C</kbd>new issue</span>
+  }
+</p>
+<vec-bulk-bar
+  [count]="list.selected().length"
+  (cleared)="list.clear(); list.focusActive()"
+>
+  <button
+    appearance="secondary-grayscale"
+    class="bulk-action"
+    iconStart="@tui.copy"
+    size="xs"
+    tuiButton
+    type="button"
+    (click)="copyKeys(list.selected())"
+  >
+    Copy keys
+  </button>
+</vec-bulk-bar>
+}
+<span class="visually-hidden" aria-live="polite">{{ announcement() }}</span>
+<vec-new-issue-dialog
+  [open]="creating()"
+  [projectKey]="p.key"
+  (openChange)="onCreateOpenChange($event)"
+  (created)="onCreated($event)"
+/>
+} } }
