@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { CreateIssueRequest, IssueListQuery } from './issues.js';
+import {
+  CreateIssueRequest,
+  IssueListQuery,
+  UpdateIssueRequest,
+} from './issues.js';
 
 describe('issue contracts', () => {
   it('defaults a new issue to backlog without priority and trims it', () => {
@@ -38,5 +42,26 @@ describe('issue contracts', () => {
       false,
     );
     expect(IssueListQuery.safeParse({ limit: '500' }).success).toBe(false);
+  });
+
+  it('updates need something to change and the version seen', () => {
+    expect(
+      UpdateIssueRequest.parse({ status: 'done', expectedVersion: 2 }),
+    ).toEqual({ status: 'done', expectedVersion: 2 });
+    expect(
+      UpdateIssueRequest.parse({ assigneeId: null, expectedVersion: 1 }),
+    ).toEqual({ assigneeId: null, expectedVersion: 1 });
+    for (const body of [
+      { expectedVersion: 1 },
+      { title: 'x' },
+      { title: ' ', expectedVersion: 1 },
+      { assigneeId: 'someone', expectedVersion: 1 },
+      { status: 'triage', expectedVersion: 1 },
+    ]) {
+      expect(
+        UpdateIssueRequest.safeParse(body).success,
+        JSON.stringify(body),
+      ).toBe(false);
+    }
   });
 });

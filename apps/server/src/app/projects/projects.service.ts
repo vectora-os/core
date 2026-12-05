@@ -166,6 +166,25 @@ export class ProjectsService {
     return row ? toSummary(row) : undefined;
   }
 
+  /**
+   * For other modules: whether a user has any role in the project. No authorization here; the caller
+   * has authorized its own action (e.g. Issues checks an assignee is in the issue's project).
+   */
+  async isMember(projectId: string, userId: string): Promise<boolean> {
+    if (!isUuid(projectId) || !isUuid(userId)) return false;
+    const [row] = await this.db
+      .select({ userId: projectMember.userId })
+      .from(projectMember)
+      .where(
+        and(
+          eq(projectMember.projectId, projectId),
+          eq(projectMember.userId, userId),
+        ),
+      )
+      .limit(1);
+    return row !== undefined;
+  }
+
   async create(
     tx: Tx,
     principal: UserPrincipal,
