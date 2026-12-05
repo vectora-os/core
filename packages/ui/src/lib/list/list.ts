@@ -32,8 +32,8 @@ export class VecListRow {
   }
 }
 
-/** Focus is inside a field the user types into: list shortcuts must not fire there. */
-function isTyping(target: EventTarget | null): boolean {
+/** Focus is inside a field the user types into: single-key shortcuts must not fire there. */
+export function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   if (target.isContentEditable) return true;
   if (
@@ -136,7 +136,7 @@ export class VecList {
       event.ctrlKey ||
       event.metaKey ||
       event.altKey ||
-      isTyping(event.target)
+      isTypingTarget(event.target)
     ) {
       return;
     }

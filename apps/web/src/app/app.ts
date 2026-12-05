@@ -15,7 +15,6 @@ import {
   NavigationEnd,
   Router,
   RouterLink,
-  RouterLinkActive,
   RouterOutlet,
 } from '@angular/router';
 import { filter, map } from 'rxjs';
@@ -42,7 +41,6 @@ const CLOSE_TIMEOUT_MS = 2000;
   imports: [
     CommandPalette,
     RouterLink,
-    RouterLinkActive,
     RouterOutlet,
     ThemeMenu,
     TuiButton,

@@ -1,0 +1,246 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  PendingTasks,
+  inject,
+  input,
+  model,
+  output,
+  signal,
+} from '@angular/core';
+import {
+  FormControl,
+  FormGroup,
+  ReactiveFormsModule,
+  Validators,
+} from '@angular/forms';
+import { TuiAutoFocus } from '@taiga-ui/cdk';
+import {
+  TuiButton,
+  TuiDialog,
+  TuiError,
+  TuiInput,
+  TuiLabel,
+  TuiNotification,
+  TuiTextfield,
+} from '@taiga-ui/core';
+import {
+  TuiButtonLoading,
+  TuiChevron,
+  TuiSelect,
+  TuiTextarea,
+} from '@taiga-ui/kit';
+import {
+  ISSUE_DESCRIPTION_MAX_LENGTH,
+  ISSUE_PRIORITIES,
+  ISSUE_PRIORITY_LABEL,
+  ISSUE_STATUSES,
+  ISSUE_STATUS_LABEL,
+  ISSUE_TITLE_MAX_LENGTH,
+  type CreateIssueRequest,
+  type Issue,
+  type IssuePriority,
+  type IssueStatus,
+} from '@vectora-os/contracts';
+import { errorMessage } from '../auth/error-message';
+import { revealErrors } from '../auth/form-a11y';
+import { IdempotentAttempt } from '../projects/projects.api';
+import { IssuesApi } from './issues.api';
+
+/**
+ * "New issue" (VX-123): title, description, status and priority. Enter in the title or Ctrl/Cmd+Enter
+ * anywhere creates it; Escape closes the dialog and keeps the draft. A retry after a lost answer
+ * reuses the idempotency key, so the issue is created once.
+ */
+@Component({
+  selector: 'vec-new-issue-dialog',
+  imports: [
+    ReactiveFormsModule,
+    TuiAutoFocus,
+    TuiButton,
+    TuiButtonLoading,
+    TuiChevron,
+    TuiDialog,
+    TuiError,
+    TuiInput,
+    TuiLabel,
+    TuiNotification,
+    TuiSelect,
+    TuiTextarea,
+    TuiTextfield,
+  ],
+  template: `
+    <ng-template
+      [tuiDialogOptions]="{ label: 'New issue', size: 'm' }"
+      [(tuiDialog)]="open"
+    >
+      @if (error(); as message) {
+        <div
+          appearance="negative"
+          class="alert"
+          role="alert"
+          size="m"
+          tuiNotification
+        >
+          {{ message }}
+        </div>
+      }
+      <form
+        class="form"
+        novalidate
+        [formGroup]="form"
+        (keydown.control.enter)="submit()"
+        (keydown.meta.enter)="submit()"
+        (ngSubmit)="submit()"
+      >
+        <p class="project">
+          In project <span class="key">{{ projectKey() }}</span>
+        </p>
+        <label class="field" tuiLabel>
+          Title
+          <tui-textfield>
+            <input
+              aria-describedby="issue-title-error"
+              autocomplete="off"
+              formControlName="title"
+              tuiAutoFocus
+              tuiInput
+            />
+          </tui-textfield>
+        </label>
+        <tui-error formControlName="title" id="issue-title-error" />
+        <label class="field" tuiLabel>
+          Description
+          <tui-textfield>
+            <textarea
+              aria-describedby="issue-description-error"
+              formControlName="description"
+              tuiTextarea
+            ></textarea>
+          </tui-textfield>
+        </label>
+        <tui-error formControlName="description" id="issue-description-error" />
+        <div class="pickers">
+          <label class="field" tuiLabel>
+            Status
+            <tui-textfield tuiChevron [stringify]="statusLabel">
+              <select
+                formControlName="status"
+                tuiSelect
+                [items]="statuses"
+              ></select>
+            </tui-textfield>
+          </label>
+          <label class="field" tuiLabel>
+            Priority
+            <tui-textfield tuiChevron [stringify]="priorityLabel">
+              <select
+                formControlName="priority"
+                tuiSelect
+                [items]="priorities"
+              ></select>
+            </tui-textfield>
+          </label>
+        </div>
+        <div class="actions">
+          <button size="m" tuiButton type="submit" [loading]="saving()">
+            Create issue
+          </button>
+          <button
+            appearance="secondary"
+            size="m"
+            tuiButton
+            type="button"
+            (click)="open.set(false)"
+          >
+            Cancel
+          </button>
+          <span class="hint" aria-hidden="true"
+            ><kbd>Ctrl</kbd><kbd>Enter</kbd>create</span
+          >
+        </div>
+      </form>
+    </ng-template>
+  `,
+  styleUrl: './new-issue-dialog.less',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class NewIssueDialog {
+  private readonly api = inject(IssuesApi);
+  private readonly pending = inject(PendingTasks);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly attempt = new IdempotentAttempt();
+
+  readonly open = model(false);
+  /** The project's key or UUID, as the page has it. */
+  readonly projectKey = input.required<string>();
+  readonly created = output<Issue>();
+
+  protected readonly statuses = ISSUE_STATUSES;
+  protected readonly priorities = ISSUE_PRIORITIES;
+  protected readonly statusLabel = (s: IssueStatus) => ISSUE_STATUS_LABEL[s];
+  protected readonly priorityLabel = (p: IssuePriority) =>
+    ISSUE_PRIORITY_LABEL[p];
+  protected readonly saving = signal(false);
+  protected readonly error = signal<string | null>(null);
+
+  protected readonly form = new FormGroup({
+    title: new FormControl('', {
+      nonNullable: true,
+      validators: [
+        Validators.required,
+        Validators.maxLength(ISSUE_TITLE_MAX_LENGTH),
+      ],
+    }),
+    description: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.maxLength(ISSUE_DESCRIPTION_MAX_LENGTH)],
+    }),
+    status: new FormControl<IssueStatus>('backlog', { nonNullable: true }),
+    priority: new FormControl<IssuePriority>('none', { nonNullable: true }),
+  });
+
+  protected submit(): void {
+    this.pending.run(() => this.runSubmit());
+  }
+
+  private async runSubmit(): Promise<void> {
+    if (this.saving()) return;
+    const title = this.form.controls.title.value.trim();
+    const description = this.form.controls.description.value.trim();
+    this.form.patchValue({ title, description });
+    if (this.form.invalid) {
+      // The dialog content is rendered in Taiga's portal, outside this host.
+      const dialog = this.host.nativeElement.ownerDocument.querySelector(
+        'tui-dialog',
+      ) as HTMLElement | null;
+      revealErrors(this.form, dialog ?? this.host.nativeElement);
+      return;
+    }
+    const request: CreateIssueRequest = {
+      title,
+      description,
+      status: this.form.controls.status.value,
+      priority: this.form.controls.priority.value,
+    };
+    this.saving.set(true);
+    this.error.set(null);
+    try {
+      const issue = await this.api.create(
+        this.projectKey(),
+        request,
+        this.attempt.keyFor(request),
+      );
+      this.attempt.done();
+      this.form.reset();
+      this.created.emit(issue);
+      this.open.set(false);
+    } catch (error) {
+      this.error.set(errorMessage(error, 'Could not create the issue.'));
+    } finally {
+      this.saving.set(false);
+    }
+  }
+}

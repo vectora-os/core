@@ -1,6 +1,6 @@
 # Issues
 
-> Status: VX-121, VX-122 — model, creation, list, reading, changes, assignment and status history over REST. Screens (VX-123, VX-124), relations (VX-125), board (VX-126) and MCP tools (VX-127) come with their own tasks.
+> Status: VX-121, VX-122 — model, creation, list, reading, changes, assignment and status history over REST; VX-123 — the project issues screen. The issue page (VX-124), relations (VX-125), board (VX-126) and MCP tools (VX-127) come with their own tasks.
 
 An issue belongs to a project and is known by its [object key](projects.md#object-keys): `VX-12` is issue 12 of project `VX`. Its UUID stays the internal id. Decisions: VX-ADR-34 (keys), VX-ADR-33 (idempotency and versions), VX-ADR-31 (roles).
 
@@ -45,3 +45,11 @@ An issue in the answers carries both `id` and `key` (`VX-12`), with `projectId`,
 - `assigneeId` must be a person with a role in the issue's project (`422 ASSIGNEE_NOT_MEMBER` otherwise); `null` unassigns.
 - A new status is recorded in the history in the same transaction as the change; other fields are not (the audit log, VX-30, will cover them).
 - Logs name issues by id only; titles and descriptions never reach them.
+
+## Screens
+
+- `/projects/VX/issues` — the issues of project VX, newest first, as a dense list: key, status (icon and word), title, priority, assignee, last change. The list follows [docs/ux.md §4](ux.md#4-lists-peek-and-detail): `J` / `K` move, `X` selects, `Enter` opens; selected keys can be copied.
+- The status filter is part of the address (`?status=todo,in_progress`), so a filtered view can be shared and reloaded; unknown values are ignored.
+- **New issue** (member and above): the button, `C` anywhere on the page, or *New issue in VX* in the command palette. The dialog asks for title, description, status and priority; `Enter` in the title or `Ctrl` / `⌘` + `Enter` creates. A retry after a lost answer reuses the idempotency key, so one issue is created. A viewer sees no create actions.
+- `/issues` in the sidebar opens the issues of the project last opened in this browser, or of the only project; otherwise it asks which project. The last project is kept per user in the browser's local storage and checked against the user's projects.
+- An issue key links to `/issues/VX-12`; the issue page itself comes with VX-124.
