@@ -1,0 +1,358 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, input, model, output, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { By, Title } from '@angular/platform-browser';
+import {
+  Router,
+  provideRouter,
+  withComponentInputBinding,
+} from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { provideTaiga } from '@taiga-ui/core';
+import type {
+  CurrentUser,
+  Issue,
+  IssueHistoryEntry,
+  ProjectMember,
+  ProjectSummary,
+  UpdateIssueRequest,
+} from '@vectora-os/contracts';
+import { AuthService } from '../auth/auth.service';
+import { PageCommands } from '../command-palette/page-commands';
+import { LastProject } from '../projects/last-project';
+import { ProjectsApi } from '../projects/projects.api';
+import { IssueConflictDialog } from './conflict-dialog';
+import { IssuePage, PICK_DELAY_MS } from './issue.page';
+import { IssuesApi } from './issues.api';
+
+/** The dialog's inputs and outputs without Taiga's portal, which needs `tui-root`. */
+@Component({ selector: 'vec-issue-conflict-dialog', template: '' })
+class StubConflict {
+  readonly open = model(false);
+  readonly issueKey = input.required<string>();
+  readonly reapply = output();
+  readonly discard = output();
+}
+
+const ME: CurrentUser = {
+  id: '7d3f8a52-1c3e-4b8f-9a4e-2f6d1c0b5e91',
+  email: 'dev@example.test',
+  instanceAdmin: false,
+};
+const ANA = {
+  id: '1a2b3c4d-1c3e-4b8f-9a4e-2f6d1c0b5e91',
+  email: 'ana@example.test',
+};
+
+const PROJECT: ProjectSummary = {
+  id: '0b6f3c1e-7a52-4d8e-9f1a-3c5e7b9d1f20',
+  key: 'VX',
+  name: 'Vectora',
+  description: '',
+  version: 1,
+  updatedAt: '2026-12-04T09:00:00.000Z',
+};
+
+const ISSUE: Issue = {
+  id: '5e1c7a2b-3d4f-4a6b-8c9d-0e1f2a3b4c5d',
+  key: 'VX-12',
+  projectId: PROJECT.id,
+  projectKey: 'VX',
+  number: 12,
+  title: 'Fix the login timing',
+  description: 'Steps:\n\n1. **Open** sign-in',
+  status: 'todo',
+  priority: 'high',
+  assigneeId: null,
+  createdBy: ANA.id,
+  version: 1,
+  createdAt: '2026-12-04T09:00:00.000Z',
+  updatedAt: '2026-12-04T09:00:00.000Z',
+};
+
+const HISTORY: IssueHistoryEntry[] = [
+  {
+    fromStatus: null,
+    toStatus: 'backlog',
+    changedBy: ANA.id,
+    changedAt: '2026-12-04T09:00:00.000Z',
+  },
+  {
+    fromStatus: 'backlog',
+    toStatus: 'todo',
+    changedBy: ME.id,
+    changedAt: '2026-12-04T10:00:00.000Z',
+  },
+];
+
+const conflict = () =>
+  new HttpErrorResponse({
+    status: 409,
+    error: { statusCode: 409, code: 'VERSION_CONFLICT', currentVersion: 2 },
+  });
+
+const text = (root: Element | null) =>
+  root?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+
+function setup(role: ProjectMember['role'] = 'member') {
+  const issues = {
+    get: vi.fn<(ref: string) => Promise<Issue>>(async () => ISSUE),
+    history: vi.fn(async (): Promise<IssueHistoryEntry[]> => HISTORY),
+    update: vi.fn<
+      (ref: string, request: UpdateIssueRequest, key: string) => Promise<Issue>
+    >(async (_, request) => ({
+      ...ISSUE,
+      ...request,
+      version: request.expectedVersion + 1,
+    })),
+  };
+  const projects = {
+    get: vi.fn(async (): Promise<ProjectSummary> => PROJECT),
+    members: vi.fn(async (): Promise<ProjectMember[]> => [
+      { userId: ME.id, email: ME.email, role, version: 1 },
+      { userId: ANA.id, email: ANA.email, role: 'owner', version: 1 },
+    ]),
+  };
+  const lastProject = { get: vi.fn(() => null), set: vi.fn() };
+  TestBed.overrideComponent(IssuePage, {
+    remove: { imports: [IssueConflictDialog] },
+    add: { imports: [StubConflict] },
+  });
+  TestBed.configureTestingModule({
+    providers: [
+      provideTaiga(),
+      provideRouter(
+        [{ path: 'issues/:issueRef', component: IssuePage }],
+        withComponentInputBinding({ queryParams: false }),
+      ),
+      { provide: IssuesApi, useValue: issues },
+      { provide: ProjectsApi, useValue: projects },
+      { provide: LastProject, useValue: lastProject },
+      { provide: AuthService, useValue: { user: signal(ME) } },
+    ],
+  });
+  return { issues, projects, lastProject };
+}
+
+async function open(url = '/issues/VX-12') {
+  const harness = await RouterTestingHarness.create();
+  await harness.navigateByUrl(url);
+  await harness.fixture.whenStable();
+  harness.detectChanges();
+  const root = harness.routeNativeElement as HTMLElement;
+  const dialog = () =>
+    harness.fixture.debugElement.query(By.directive(StubConflict))
+      .componentInstance as StubConflict;
+  return { harness, root, dialog };
+}
+
+async function settle(harness: RouterTestingHarness) {
+  await new Promise((r) => setTimeout(r, PICK_DELAY_MS + 50));
+  await harness.fixture.whenStable();
+  harness.detectChanges();
+}
+
+function pick(root: HTMLElement, field: string, label: string) {
+  const select = root.querySelector<HTMLSelectElement>(
+    `select[formcontrolname="${field}"]`,
+  );
+  if (!select) throw new Error(`no ${field} picker`);
+  select.selectedIndex = [...select.options].findIndex(
+    (o) => o.textContent?.trim() === label,
+  );
+  select.dispatchEvent(new Event('change'));
+}
+
+describe('IssuePage', () => {
+  it('shows the issue: key and title, Markdown description, properties and status history', async () => {
+    const { lastProject } = setup();
+    const { root } = await open();
+    expect(text(root.querySelector('h1'))).toBe('VX-12 Fix the login timing');
+    expect(TestBed.inject(Title).getTitle()).toBe(
+      'VX-12 Fix the login timing · Vectora OS',
+    );
+    expect(root.querySelector('vec-markdown strong')?.textContent).toBe('Open');
+    const history = [...root.querySelectorAll('.history-entry')].map(text);
+    expect(history[0]).toContain('Created in Backlog');
+    expect(history[0]).toContain(ANA.email);
+    expect(history[1]).toContain('Backlog → Todo');
+    expect(history[1]).toContain(ME.email);
+    const status = root.querySelector<HTMLSelectElement>(
+      'select[formcontrolname="status"]',
+    );
+    expect(status?.selectedOptions[0]?.textContent?.trim()).toBe('Todo');
+    expect(
+      root
+        .querySelector<HTMLSelectElement>('select[formcontrolname="assignee"]')
+        ?.selectedOptions[0]?.textContent?.trim(),
+    ).toBe('Unassigned');
+    expect(lastProject.set).toHaveBeenCalledWith('VX');
+  });
+
+  it('shows a viewer the properties as text, with no way to change them', async () => {
+    setup('viewer');
+    const { root } = await open();
+    expect(root.querySelector('select')).toBeNull();
+    expect(text(root)).not.toContain('Edit');
+    expect(text(root.querySelector('.properties'))).toContain('Todo');
+    expect(text(root.querySelector('.properties'))).toContain('High');
+    expect(TestBed.inject(PageCommands).commands()).toEqual([]);
+  });
+
+  it('opens an old key, a UUID or another case under the current key, loading once', async () => {
+    const { issues } = setup();
+    await open('/issues/old-7');
+    await new Promise((r) => setTimeout(r));
+    expect(TestBed.inject(Router).url).toBe('/issues/VX-12');
+    expect(issues.get).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads an issue without a role like one that does not exist', async () => {
+    const { issues } = setup();
+    issues.get.mockRejectedValue(new HttpErrorResponse({ status: 404 }));
+    const { root } = await open('/issues/VX-99');
+    expect(text(root.querySelector('h1'))).toBe('Issue not found');
+  });
+
+  it('saves a new status at the version seen and refreshes the history', async () => {
+    const { issues } = setup();
+    const { harness, root } = await open();
+    pick(root, 'status', 'Done');
+    await settle(harness);
+    expect(issues.update).toHaveBeenCalledOnce();
+    const [ref, request, key] = issues.update.mock.calls[0];
+    expect(ref).toBe(ISSUE.id);
+    expect(request).toEqual({ status: 'done', expectedVersion: 1 });
+    expect(key).toMatch(/^[0-9a-f-]{36}$/);
+    expect(issues.history).toHaveBeenCalledTimes(2);
+    expect(text(root)).toContain('VX-12 saved');
+  });
+
+  it('saves once after quick arrow presses, with the last choice', async () => {
+    const { issues } = setup();
+    const { harness, root } = await open();
+    pick(root, 'priority', 'Medium');
+    pick(root, 'priority', 'Low');
+    pick(root, 'priority', 'Urgent');
+    await settle(harness);
+    expect(issues.update).toHaveBeenCalledOnce();
+    expect(issues.update.mock.calls[0][1]).toEqual({
+      priority: 'urgent',
+      expectedVersion: 1,
+    });
+  });
+
+  it('assigns a member and unassigns', async () => {
+    const { issues } = setup();
+    const { harness, root } = await open();
+    pick(root, 'assignee', ANA.email);
+    await settle(harness);
+    expect(issues.update.mock.calls[0][1]).toEqual({
+      assigneeId: ANA.id,
+      expectedVersion: 1,
+    });
+    pick(root, 'assignee', 'Unassigned');
+    await settle(harness);
+    expect(issues.update.mock.calls[1][1]).toEqual({
+      assigneeId: null,
+      expectedVersion: 2,
+    });
+  });
+
+  it('edits title and description with E and saves only what changed', async () => {
+    const { issues } = setup();
+    const { harness, root } = await open();
+    document.body.dispatchEvent(
+      new KeyboardEvent('keydown', { code: 'KeyE', key: 'e', bubbles: true }),
+    );
+    await harness.fixture.whenStable();
+    const title = root.querySelector<HTMLInputElement>(
+      'input[formcontrolname="title"]',
+    );
+    expect(title?.value).toBe(ISSUE.title);
+    if (!title) return;
+    title.value = 'Fix the sign-in timing';
+    title.dispatchEvent(new Event('input'));
+    root.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    expect(issues.update.mock.calls[0][1]).toEqual({
+      title: 'Fix the sign-in timing',
+      expectedVersion: 1,
+    });
+    expect(text(root.querySelector('h1'))).toBe('VX-12 Fix the sign-in timing');
+    expect(root.querySelector('input[formcontrolname="title"]')).toBeNull();
+  });
+
+  it('on a version conflict saves nothing and offers to apply the change on top of the latest', async () => {
+    const { issues } = setup();
+    issues.update.mockRejectedValueOnce(conflict());
+    const latest = { ...ISSUE, version: 2, title: 'Changed by Ana' };
+    const { harness, root, dialog } = await open();
+    pick(root, 'status', 'In review');
+    await settle(harness);
+    expect(dialog().open()).toBe(true);
+
+    issues.get.mockResolvedValue(latest);
+    dialog().reapply.emit();
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    expect(issues.update).toHaveBeenCalledTimes(2);
+    expect(issues.update.mock.calls[1][1]).toEqual({
+      status: 'in_review',
+      expectedVersion: 2,
+    });
+    // A new body means a new key: the first attempt was refused, not lost.
+    expect(issues.update.mock.calls[1][2]).not.toBe(
+      issues.update.mock.calls[0][2],
+    );
+    expect(dialog().open()).toBe(false);
+  });
+
+  it('can drop the change and show the latest version instead', async () => {
+    const { issues } = setup();
+    issues.update.mockRejectedValueOnce(conflict());
+    const { harness, root, dialog } = await open();
+    pick(root, 'priority', 'Low');
+    await settle(harness);
+    issues.get.mockResolvedValue({ ...ISSUE, version: 2, priority: 'urgent' });
+    dialog().discard.emit();
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    expect(issues.update).toHaveBeenCalledOnce();
+    expect(
+      root
+        .querySelector<HTMLSelectElement>('select[formcontrolname="priority"]')
+        ?.selectedOptions[0]?.textContent?.trim(),
+    ).toBe('Urgent');
+  });
+
+  it('goes to status, priority and assignee with S, P and A, and offers them in the palette', async () => {
+    setup();
+    const { root } = await open();
+    for (const [code, field] of [
+      ['KeyS', 'status'],
+      ['KeyP', 'priority'],
+      ['KeyA', 'assignee'],
+    ]) {
+      (document.activeElement as HTMLElement | null)?.blur();
+      document.body.dispatchEvent(
+        new KeyboardEvent('keydown', { code, bubbles: true }),
+      );
+      expect(document.activeElement).toBe(
+        root.querySelector(`select[formcontrolname="${field}"]`),
+      );
+    }
+    expect(
+      TestBed.inject(PageCommands)
+        .commands()
+        .map((c) => [c.label, c.shortcut]),
+    ).toEqual([
+      ['Edit VX-12', 'E'],
+      ['Change status of VX-12', 'S'],
+      ['Change priority of VX-12', 'P'],
+      ['Assign VX-12', 'A'],
+    ]);
+  });
+});

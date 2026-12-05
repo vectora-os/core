@@ -6,7 +6,7 @@ import {
 } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { IDEMPOTENCY_KEY_HEADER, type Issue } from '@vectora-os/contracts';
-import { IssuesApi, issue } from './issues.api';
+import { IssuesApi, historyEntry, issue } from './issues.api';
 
 const ISSUE: Issue = {
   id: '5e1c7a2b-3d4f-4a6b-8c9d-0e1f2a3b4c5d',
@@ -58,6 +58,20 @@ describe('issue shape', () => {
   });
 });
 
+describe('history entry shape', () => {
+  it('accepts the first entry without a previous status and refuses other shapes', () => {
+    const entry = {
+      fromStatus: null,
+      toStatus: 'backlog',
+      changedBy: null,
+      changedAt: '2026-12-04T09:00:00.000Z',
+    };
+    expect(historyEntry({ ...entry, extra: 1 })).toEqual(entry);
+    expect(() => historyEntry({ ...entry, toStatus: 'triage' })).toThrow();
+    expect(() => historyEntry({ ...entry, changedAt: 1 })).toThrow();
+  });
+});
+
 describe('IssuesApi', () => {
   let api: IssuesApi;
   let http: HttpTestingController;
@@ -106,5 +120,38 @@ describe('IssuesApi', () => {
     expect(post.request.headers.get(IDEMPOTENCY_KEY_HEADER)).toBe('key-1');
     post.flush({ issue: ISSUE }, { status: 201, statusText: 'Created' });
     expect(await created).toEqual(ISSUE);
+  });
+
+  it('reads an issue and its history, escaping the reference', async () => {
+    const got = api.get('../projects');
+    http.expectOne('/api/issues/..%2Fprojects').flush({ issue: ISSUE });
+    expect(await got).toEqual(ISSUE);
+
+    const history = api.history('VX-12');
+    http.expectOne('/api/issues/VX-12/history').flush({
+      history: [
+        {
+          fromStatus: null,
+          toStatus: 'todo',
+          changedBy: null,
+          changedAt: '2026-12-04T09:00:00.000Z',
+        },
+      ],
+    });
+    expect((await history)[0]?.toStatus).toBe('todo');
+  });
+
+  it('sends a change with its version and idempotency key', async () => {
+    const updated = api.update(
+      'VX-12',
+      { status: 'done', expectedVersion: 1 },
+      'key-2',
+    );
+    const patch = http.expectOne('/api/issues/VX-12');
+    expect(patch.request.method).toBe('PATCH');
+    expect(patch.request.body).toEqual({ status: 'done', expectedVersion: 1 });
+    expect(patch.request.headers.get(IDEMPOTENCY_KEY_HEADER)).toBe('key-2');
+    patch.flush({ issue: { ...ISSUE, status: 'done', version: 2 } });
+    expect((await updated).version).toBe(2);
   });
 });

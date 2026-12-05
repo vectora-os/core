@@ -1,0 +1,516 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { DOCUMENT } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  ElementRef,
+  Injector,
+  PendingTasks,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+  untracked,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import {
+  FormControl,
+  FormGroup,
+  ReactiveFormsModule,
+  Validators,
+} from '@angular/forms';
+import { Title } from '@angular/platform-browser';
+import { Router, RouterLink } from '@angular/router';
+import { type Observable, debounceTime, map, merge } from 'rxjs';
+import {
+  TuiButton,
+  TuiError,
+  TuiIcon,
+  TuiInput,
+  TuiLabel,
+  TuiLink,
+  TuiNotification,
+  TuiTextfield,
+} from '@taiga-ui/core';
+import { TuiButtonLoading, TuiTextarea } from '@taiga-ui/kit';
+import {
+  ISSUE_DESCRIPTION_MAX_LENGTH,
+  ISSUE_PRIORITIES,
+  ISSUE_PRIORITY_LABEL,
+  ISSUE_STATUSES,
+  ISSUE_STATUS_LABEL,
+  ISSUE_TITLE_MAX_LENGTH,
+  type Issue,
+  type IssueHistoryEntry,
+  type IssuePriority,
+  type IssueStatus,
+  type ProjectMember,
+  type ProjectSummary,
+  type UpdateIssueRequest,
+} from '@vectora-os/contracts';
+import { isTypingTarget } from '@vectora-os/ui';
+import { AuthService } from '../auth/auth.service';
+import { errorCode, errorMessage } from '../auth/error-message';
+import { revealErrors } from '../auth/form-a11y';
+import { PageCommands } from '../command-palette/page-commands';
+import { relativeTime } from '../format/relative-time';
+import { VecMarkdown } from '../markdown/markdown';
+import { LastProject } from '../projects/last-project';
+import { IdempotentAttempt, ProjectsApi } from '../projects/projects.api';
+import { IssueConflictDialog } from './conflict-dialog';
+import { PRIORITY_ICON, STATUS_ICON } from './issue-display';
+import { IssuesApi } from './issues.api';
+
+type State = 'loading' | 'not-found' | 'error' | 'ready';
+type Field = 'status' | 'priority' | 'assignee' | 'text';
+/** The fields of a change, without the version it was made at. */
+type Change = Omit<UpdateIssueRequest, 'expectedVersion'>;
+
+/** "Unassigned" in the assignee picker: the native select needs a value for it. */
+export const UNASSIGNED = 'none';
+
+/** How long a picker waits for more arrow presses before it saves. */
+export const PICK_DELAY_MS = 300;
+
+/**
+ * `/issues/:issueRef` (VX-124): an issue by key, any case, UUID or old key. Title and description
+ * (Markdown, VX-ADR-36) are edited in place (`E`); status, priority and assignee are changed from
+ * the side panel (`S`, `P`, `A`) and saved at once. Every change carries the version it was made at;
+ * if someone changed the issue meanwhile, a dialog offers the latest version or the change on top.
+ */
+@Component({
+  selector: 'vec-issue-page',
+  imports: [
+    IssueConflictDialog,
+    ReactiveFormsModule,
+    RouterLink,
+    TuiButton,
+    TuiButtonLoading,
+    TuiError,
+    TuiIcon,
+    TuiInput,
+    TuiLabel,
+    TuiLink,
+    TuiNotification,
+    TuiTextarea,
+    TuiTextfield,
+    VecMarkdown,
+  ],
+  host: { '(document:keydown)': 'onDocumentKeydown($event)' },
+  templateUrl: './issue.page.html',
+  styleUrls: [
+    '../projects/projects.less',
+    './issues.less',
+    './issue.page.less',
+  ],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class IssuePage {
+  private readonly api = inject(IssuesApi);
+  private readonly projects = inject(ProjectsApi);
+  private readonly pending = inject(PendingTasks);
+  private readonly auth = inject(AuthService);
+  private readonly title = inject(Title);
+  private readonly router = inject(Router);
+  private readonly document = inject(DOCUMENT);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+  private readonly lastProject = inject(LastProject);
+  private readonly attempt = new IdempotentAttempt();
+
+  /** Bound from the route parameter (withComponentInputBinding). */
+  readonly issueRef = input.required<string>();
+
+  protected readonly statuses = ISSUE_STATUSES;
+  protected readonly priorities = ISSUE_PRIORITIES;
+  protected readonly statusLabel = ISSUE_STATUS_LABEL;
+  protected readonly priorityLabel = ISSUE_PRIORITY_LABEL;
+  protected readonly statusIcon = STATUS_ICON;
+  protected readonly priorityIcon = PRIORITY_ICON;
+  protected readonly statusName = (s: IssueStatus) => ISSUE_STATUS_LABEL[s];
+  protected readonly priorityName = (p: IssuePriority) =>
+    ISSUE_PRIORITY_LABEL[p];
+  protected readonly ago = (iso: string) => relativeTime(iso);
+
+  protected readonly state = signal<State>('loading');
+  protected readonly loadError = signal('');
+  protected readonly issue = signal<Issue | null>(null);
+  protected readonly project = signal<ProjectSummary | null>(null);
+  protected readonly members = signal<ProjectMember[]>([]);
+  protected readonly history = signal<IssueHistoryEntry[]>([]);
+  protected readonly editing = signal(false);
+  /** The field being saved; only that control shows progress (docs/ux.md §2). */
+  protected readonly saving = signal<Field | null>(null);
+  protected readonly saveError = signal<string | null>(null);
+  protected readonly conflictOpen = signal(false);
+  /** Announced politely: saved changes. */
+  protected readonly announcement = signal('');
+  /** The change the server refused for a newer version, kept for "Apply my change". */
+  private conflicted: { field: Field; change: Change } | null = null;
+  /** Property changes are saved one after another. */
+  private queue: Promise<void> = Promise.resolve();
+
+  private readonly emails = computed(
+    () => new Map(this.members().map((m) => [m.userId, m.email])),
+  );
+  protected readonly assignees = computed(() => [
+    UNASSIGNED,
+    ...this.members().map((m) => m.userId),
+  ]);
+  protected readonly assigneeName = (id: string) =>
+    id === UNASSIGNED
+      ? 'Unassigned'
+      : (this.emails().get(id) ?? 'Former member');
+
+  /** Members and above change issues; a viewer reads (VX-ADR-31). The server checks it again. */
+  protected readonly canEdit = computed(() => {
+    const me = this.auth.user()?.id;
+    const role = this.members().find((m) => m.userId === me)?.role;
+    return role !== undefined && role !== 'viewer';
+  });
+
+  protected readonly form = new FormGroup({
+    title: new FormControl('', {
+      nonNullable: true,
+      validators: [
+        Validators.required,
+        Validators.maxLength(ISSUE_TITLE_MAX_LENGTH),
+      ],
+    }),
+    description: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.maxLength(ISSUE_DESCRIPTION_MAX_LENGTH)],
+    }),
+  });
+
+  protected readonly properties = new FormGroup({
+    status: new FormControl<IssueStatus>('backlog', { nonNullable: true }),
+    priority: new FormControl<IssuePriority>('none', { nonNullable: true }),
+    assignee: new FormControl<string>(UNASSIGNED, { nonNullable: true }),
+  });
+
+  constructor() {
+    effect(() => {
+      const ref = this.issueRef();
+      untracked(() => {
+        // After the redirect from an old key or a UUID, the issue is the same one.
+        const current = this.issue();
+        if (current && (ref === current.key || ref === current.id)) return;
+        this.load();
+      });
+    });
+
+    // Arrow keys on a closed select change its value at once: wait for the user to settle, then
+    // save, one change after another, each at the version the previous one left.
+    const { status, priority, assignee } = this.properties.controls;
+    const settle = <T>(source: Observable<T>) =>
+      source.pipe(debounceTime(PICK_DELAY_MS));
+    merge(
+      settle(status.valueChanges).pipe(
+        map((value) => ['status', { status: value }] as const),
+      ),
+      settle(priority.valueChanges).pipe(
+        map((value) => ['priority', { priority: value }] as const),
+      ),
+      settle(assignee.valueChanges).pipe(
+        map(
+          (value) =>
+            [
+              'assignee',
+              { assigneeId: value === UNASSIGNED ? null : value },
+            ] as const,
+        ),
+      ),
+    )
+      .pipe(takeUntilDestroyed())
+      .subscribe(([field, change]) => this.saveProperty(field, change));
+
+    inject(PageCommands).register(
+      computed(() => {
+        const issue = this.issue();
+        if (!issue || !this.canEdit()) return [];
+        return [
+          {
+            id: 'issue:edit',
+            label: `Edit ${issue.key}`,
+            icon: '@tui.pencil',
+            shortcut: 'E',
+            run: () => this.edit(),
+          },
+          {
+            id: 'issue:status',
+            label: `Change status of ${issue.key}`,
+            icon: '@tui.circle-dot',
+            shortcut: 'S',
+            run: () => this.focusPicker('status'),
+          },
+          {
+            id: 'issue:priority',
+            label: `Change priority of ${issue.key}`,
+            icon: '@tui.signal-high',
+            shortcut: 'P',
+            run: () => this.focusPicker('priority'),
+          },
+          {
+            id: 'issue:assign',
+            label: `Assign ${issue.key}`,
+            icon: '@tui.user-round',
+            shortcut: 'A',
+            run: () => this.focusPicker('assignee'),
+          },
+        ];
+      }),
+    );
+    inject(DestroyRef).onDestroy(() => this.conflictOpen.set(false));
+  }
+
+  protected person(userId: string | null): string {
+    if (userId === null) return 'Someone';
+    return this.emails().get(userId) ?? 'Former member';
+  }
+
+  protected load(): void {
+    this.pending.run(() => this.runLoad());
+  }
+
+  private async runLoad(): Promise<void> {
+    const ref = this.issueRef();
+    this.state.set('loading');
+    try {
+      const issue = await this.api.get(ref);
+      const [project, members, history] = await Promise.all([
+        this.projects.get(issue.projectId),
+        this.projects.members(issue.projectId),
+        this.api.history(issue.id),
+      ]);
+      if (ref !== this.issueRef()) return;
+      this.project.set(project);
+      this.members.set(members);
+      this.history.set(history);
+      this.show(issue);
+      this.state.set('ready');
+      this.lastProject.set(project.key);
+      // An old key, a UUID or another case: the address shows the current key (VX-ADR-34).
+      if (ref !== issue.key) {
+        void this.router
+          .navigate(['/issues', issue.key], { replaceUrl: true })
+          .catch(() => undefined);
+      }
+    } catch (error) {
+      if (ref !== this.issueRef()) return;
+      if (error instanceof HttpErrorResponse && error.status === 404) {
+        this.title.setTitle('Issue not found · Vectora OS');
+        this.state.set('not-found');
+        return;
+      }
+      this.loadError.set(errorMessage(error, 'Could not load the issue.'));
+      this.state.set('error');
+    }
+  }
+
+  protected edit(): void {
+    const issue = this.issue();
+    if (!issue || !this.canEdit()) return;
+    this.form.reset({ title: issue.title, description: issue.description });
+    this.saveError.set(null);
+    this.editing.set(true);
+    afterNextRender(
+      () =>
+        this.host.nativeElement
+          .querySelector<HTMLInputElement>('input[formcontrolname="title"]')
+          ?.focus(),
+      { injector: this.injector },
+    );
+  }
+
+  protected cancel(): void {
+    this.editing.set(false);
+    this.focusAfterRender('.edit-button');
+  }
+
+  protected saveText(): void {
+    const issue = this.issue();
+    if (!issue || this.saving()) return;
+    const title = this.form.controls.title.value.trim();
+    const description = this.form.controls.description.value.trim();
+    this.form.setValue({ title, description });
+    if (this.form.invalid) {
+      revealErrors(this.form, this.host.nativeElement);
+      return;
+    }
+    const change: Change = {
+      ...(title !== issue.title && { title }),
+      ...(description !== issue.description && { description }),
+    };
+    if (Object.keys(change).length === 0) {
+      this.cancel();
+      return;
+    }
+    this.pending.run(() => this.save('text', change));
+  }
+
+  private saveProperty(field: Field, change: Change): void {
+    this.queue = this.queue.then(() =>
+      this.pending.run(async () => {
+        const issue = this.issue();
+        if (!issue || this.conflictOpen()) return;
+        const unchanged =
+          (change.status !== undefined && change.status === issue.status) ||
+          (change.priority !== undefined &&
+            change.priority === issue.priority) ||
+          (change.assigneeId !== undefined &&
+            change.assigneeId === issue.assigneeId);
+        if (!unchanged) await this.save(field, change);
+      }),
+    );
+  }
+
+  /** Sends one change at the version on screen; a conflict opens the dialog, nothing is lost. */
+  private async save(field: Field, change: Change): Promise<void> {
+    const issue = this.issue();
+    if (!issue) return;
+    const request: UpdateIssueRequest = {
+      ...change,
+      expectedVersion: issue.version,
+    };
+    this.saving.set(field);
+    this.saveError.set(null);
+    try {
+      const updated = await this.api.update(
+        issue.id,
+        request,
+        this.attempt.keyFor(request),
+      );
+      this.attempt.done();
+      this.show(updated);
+      this.announcement.set(`${updated.key} saved`);
+      if (field === 'text') {
+        this.editing.set(false);
+        this.focusAfterRender('.edit-button');
+      }
+      if (change.status !== undefined) {
+        this.history.set(await this.api.history(updated.id));
+      }
+    } catch (error) {
+      if (errorCode(error) === 'VERSION_CONFLICT') {
+        this.conflicted = { field, change };
+        this.conflictOpen.set(true);
+      } else {
+        this.saveError.set(errorMessage(error, 'Could not save the change.'));
+        this.resetProperties(issue);
+      }
+    } finally {
+      this.saving.set(null);
+    }
+  }
+
+  /** "Apply my change": the same fields again, at the latest version. */
+  protected reapply(): void {
+    const conflicted = this.conflicted;
+    this.conflicted = null;
+    this.conflictOpen.set(false);
+    if (!conflicted) return;
+    this.pending.run(async () => {
+      if (await this.refresh()) {
+        await this.save(conflicted.field, conflicted.change);
+      }
+    });
+  }
+
+  /** "Show the latest": the change is dropped and the page shows what is saved now. */
+  protected discard(): void {
+    const conflicted = this.conflicted;
+    // The dialog also reports its own closing after either button: act once.
+    if (!conflicted) return;
+    this.conflicted = null;
+    this.conflictOpen.set(false);
+    this.pending.run(async () => {
+      if ((await this.refresh()) && conflicted.field === 'text') {
+        this.editing.set(false);
+      }
+    });
+  }
+
+  private async refresh(): Promise<boolean> {
+    try {
+      const latest = await this.api.get(this.issue()?.id ?? this.issueRef());
+      this.show(latest);
+      this.history.set(await this.api.history(latest.id));
+      return true;
+    } catch (error) {
+      this.saveError.set(errorMessage(error, 'Could not reload the issue.'));
+      return false;
+    }
+  }
+
+  private show(issue: Issue): void {
+    this.issue.set(issue);
+    this.resetProperties(issue);
+    this.title.setTitle(`${issue.key} ${issue.title} · Vectora OS`);
+  }
+
+  /** The pickers show the saved values without saving them again. */
+  private resetProperties(issue: Issue): void {
+    this.properties.setValue(
+      {
+        status: issue.status,
+        priority: issue.priority,
+        assignee: issue.assigneeId ?? UNASSIGNED,
+      },
+      { emitEvent: false },
+    );
+  }
+
+  private focusPicker(field: 'status' | 'priority' | 'assignee'): void {
+    const select = this.host.nativeElement.querySelector<HTMLSelectElement>(
+      `select[formcontrolname="${field}"]`,
+    );
+    if (!select) return;
+    select.focus();
+    try {
+      select.showPicker();
+    } catch {
+      // Not every browser opens a select from script; focus is enough to pick with the arrows.
+    }
+  }
+
+  private focusAfterRender(selector: string): void {
+    afterNextRender(
+      () =>
+        this.host.nativeElement.querySelector<HTMLElement>(selector)?.focus(),
+      { injector: this.injector },
+    );
+  }
+
+  /** E edits, S / P / A go to status, priority and assignee (docs/ux.md §1). */
+  protected onDocumentKeydown(event: KeyboardEvent): void {
+    if (
+      event.ctrlKey ||
+      event.metaKey ||
+      event.altKey ||
+      event.shiftKey ||
+      event.repeat ||
+      event.defaultPrevented ||
+      isTypingTarget(event.target) ||
+      this.state() !== 'ready' ||
+      !this.canEdit() ||
+      this.editing() ||
+      this.document.querySelector('tui-dialog')
+    ) {
+      return;
+    }
+    const action = {
+      KeyE: () => this.edit(),
+      KeyS: () => this.focusPicker('status'),
+      KeyP: () => this.focusPicker('priority'),
+      KeyA: () => this.focusPicker('assignee'),
+    }[event.code];
+    if (!action) return;
+    event.preventDefault();
+    action();
+  }
+}

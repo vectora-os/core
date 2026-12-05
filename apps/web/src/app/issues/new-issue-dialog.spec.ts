@@ -54,7 +54,14 @@ function fill(selector: string, value: string) {
     HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
   >(selector);
   if (!field) throw new Error(`no field ${selector}`);
-  field.value = value;
+  if (field instanceof HTMLSelectElement) {
+    // Options carry Angular's own values: pick by the visible label.
+    field.selectedIndex = [...field.options].findIndex(
+      (o) => o.textContent?.trim() === value,
+    );
+  } else {
+    field.value = value;
+  }
   field.dispatchEvent(
     new Event(field instanceof HTMLSelectElement ? 'change' : 'input'),
   );
