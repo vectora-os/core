@@ -354,7 +354,11 @@ describe('ProjectPage', () => {
 
   it('shows the project, its members and sets the title', async () => {
     const { root } = await render();
-    expect(text(root.querySelector('h1') as HTMLElement)).toBe('VX Vectora');
+    expect(text(root.querySelector('h1') as HTMLElement)).toBe('Vectora');
+    // The key stands over the name, where the "Project" label was.
+    expect(text(root.querySelector('.eyebrow') as HTMLElement)).toBe(
+      'Project key VX',
+    );
     expect(text(root)).toContain('The workspace itself');
     expect(root.querySelector('.member')?.textContent).toContain(
       'admin@example.test',
@@ -415,7 +419,7 @@ describe('ProjectPage', () => {
       { name: 'Renamed', expectedVersion: 3 },
       expect.any(String),
     );
-    expect(text(root.querySelector('h1') as HTMLElement)).toBe('VX Renamed');
+    expect(text(root.querySelector('h1') as HTMLElement)).toBe('Renamed');
     expect(root.querySelector('[role="status"]')?.textContent).toContain(
       'Changes saved',
     );

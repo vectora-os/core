@@ -33,9 +33,10 @@ test('an admin creates a project, finds it in the list, opens and renames it', a
   // The admin owns it, so the project page opens, addressed by its key (VX-ADR-34).
   await expect(page).toHaveURL(new RegExp(`/projects/${key}$`));
   await expect(
-    page.getByRole('heading', { level: 1, name: `${key} Smoke project` }),
+    page.getByRole('heading', { level: 1, name: 'Smoke project' }),
   ).toBeVisible();
   await expect(page).toHaveTitle(`${key} Smoke project · Vectora OS`);
+  await expect(page.locator('main .eyebrow')).toHaveText(`Project key ${key}`);
   const members = page.getByRole('region', { name: 'Members' });
   await expect(members.getByText(ADMIN.email)).toBeVisible();
   await expect(members.getByText('Owner')).toBeVisible();
@@ -61,7 +62,7 @@ test('an admin creates a project, finds it in the list, opens and renames it', a
   await expect(
     page.getByRole('heading', {
       level: 1,
-      name: `${key} Renamed smoke project`,
+      name: 'Renamed smoke project',
     }),
   ).toBeVisible();
 
@@ -69,7 +70,7 @@ test('an admin creates a project, finds it in the list, opens and renames it', a
   await expect(
     page.getByRole('heading', {
       level: 1,
-      name: `${key} Renamed smoke project`,
+      name: 'Renamed smoke project',
     }),
   ).toBeVisible();
 });
@@ -207,6 +208,6 @@ test('an old link with the project UUID opens the project under its key', async 
   await page.goto(`/projects/${project.id}`);
   await expect(page).toHaveURL(new RegExp(`/projects/${key}$`));
   await expect(
-    page.getByRole('heading', { level: 1, name: `${key} Old link` }),
+    page.getByRole('heading', { level: 1, name: 'Old link' }),
   ).toBeVisible();
 });

@@ -170,7 +170,7 @@ test('Issues in the sidebar opens the last project; the list works from the keyb
     await createIssue(page, key, { title });
   }
   await page.goto(`/projects/${key}`);
-  await expect(page.getByRole('heading', { level: 1 })).toContainText(key);
+  await expect(page.locator('main .eyebrow')).toContainText(key);
 
   await page
     .getByRole('navigation', { name: 'Main' })

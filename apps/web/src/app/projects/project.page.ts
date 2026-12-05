@@ -114,10 +114,13 @@ const ROLE_LABEL: Record<ProjectMember['role'], string> = {
         @if (project(); as p) {
           <header class="page-header">
             <div class="page-heading">
-              <p class="eyebrow">Project</p>
-              <h1 class="title">
-                <span class="key key_chip">{{ p.key }}</span>&ngsp;{{ p.name }}
-              </h1>
+              <!-- The key over the name: issues are numbered with it (VX-12). -->
+              <p class="eyebrow eyebrow_key">
+                <span class="visually-hidden">Project key</span>&ngsp;{{
+                  p.key
+                }}
+              </p>
+              <h1 class="title">{{ p.name }}</h1>
               @if (!editing()) {
                 @if (p.description) {
                   <p class="lead description">{{ p.description }}</p>
