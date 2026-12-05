@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { expect, test, type Locator } from '@playwright/test';
 import { measureContrast, settle } from './a11y';
+import { pickTheme } from './theme';
 
 const SECTIONS = [
   'Projects',
@@ -49,7 +50,7 @@ test('the logo is the dark-background mark in both modes', async ({ page }) => {
     .getByRole('link', { name: 'Vectora OS' })
     .getByRole('img', { name: 'Vectora OS' });
   await expect(logo).toHaveAttribute('src', 'assets/brand/vectora-mark.svg');
-  await page.getByRole('button', { name: 'Switch to dark theme' }).click();
+  await pickTheme(page, { mode: 'Dark' });
   await expect(logo).toHaveAttribute('src', 'assets/brand/vectora-mark.svg');
   expect(
     await logo.evaluate(
@@ -96,25 +97,83 @@ test('keyboard: skip link, then the sidebar in order', async ({ page }) => {
   await expect(page).toHaveURL(/\/issues$/);
 });
 
-test('the theme follows the toggle and survives a reload', async ({ page }) => {
-  const toDark = page.getByRole('button', { name: 'Switch to dark theme' });
-  await expect(toDark).toBeVisible();
-  await expect(page.locator('body')).not.toHaveAttribute('tuiTheme', 'dark');
+test('the theme picker sets colours and mode, kept across reloads', async ({
+  page,
+}) => {
+  const html = page.locator('html');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(html).toHaveAttribute('data-theme', 'aqua-light');
 
-  await expect(page.locator('html')).toHaveAttribute(
-    'data-theme',
-    'aqua-light',
-  );
-
-  await toDark.click();
+  await pickTheme(page, { family: 'Meadow', mode: 'Dark' });
+  await expect(html).toHaveAttribute('data-theme', 'meadow-dark');
   await expect(page.locator('body')).toHaveAttribute('tuiTheme', 'dark');
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'aqua-dark');
 
   await page.reload();
-  await expect(page.locator('body')).toHaveAttribute('tuiTheme', 'dark');
-  await expect(
-    page.getByRole('button', { name: 'Switch to light theme' }),
-  ).toBeVisible();
+  await expect(html).toHaveAttribute('data-theme', 'meadow-dark');
+  await page.getByRole('button', { name: 'Theme' }).click();
+  const menu = page.getByRole('dialog', { name: 'Theme' });
+  await expect(menu.getByRole('radio', { name: 'Meadow' })).toBeChecked();
+  await expect(menu.getByRole('radio', { name: 'Dark' })).toBeChecked();
+});
+
+test('the theme picker works from the keyboard and gives focus back', async ({
+  page,
+}) => {
+  const button = page.getByRole('button', { name: 'Theme' });
+  await button.focus();
+  await page.keyboard.press('Enter');
+  const menu = page.getByRole('dialog', { name: 'Theme' });
+  // Focus lands on the chosen family; the arrow keys move between families.
+  await expect(menu.getByRole('radio', { name: 'Aqua' })).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(menu.getByRole('radio', { name: 'Luminous' })).toBeChecked();
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-theme',
+    /^luminous-/,
+  );
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(button).toBeFocused();
+});
+
+test('in System mode the theme follows the operating system', async ({
+  page,
+}) => {
+  await pickTheme(page, { family: 'Orchid', mode: 'System' });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-theme',
+    'orchid-dark',
+  );
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-theme',
+    'orchid-light',
+  );
+});
+
+test('the palette switches the theme', async ({ page }) => {
+  await page.keyboard.press('Control+k');
+  const dialog = page.getByRole('dialog', { name: 'Command palette' });
+  await dialog.getByLabel('Type a command').fill('theme orchid');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', /^orchid-/);
+});
+
+test('the stored theme applies before the app loads (no flash)', async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    localStorage.setItem('vecThemeFamily', 'luminous');
+    localStorage.setItem('tuiDark', 'true');
+  });
+  // Without the app's code, only public/theme-boot.js can set the theme.
+  await page.route(/\/main[^/]*\.js$/, (route) => route.abort());
+  await page.goto('/projects', { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-theme',
+    'luminous-dark',
+  );
 });
 
 test('the command palette works from the keyboard', async ({ page }) => {
@@ -275,6 +334,24 @@ for (const family of THEME_FAMILIES) {
         'skip link, focused',
         page.getByRole('link', { name: 'Skip to content' }),
       );
+
+      await page.getByRole('button', { name: 'Theme' }).click();
+
+      const themeMenu = page.getByRole('dialog', { name: 'Theme' });
+
+      await expect(themeMenu).toBeVisible();
+
+      await settle(page);
+
+      await check('theme menu legend', themeMenu.locator('legend').first());
+
+      await check('theme family', themeMenu.locator('.family-name').first());
+
+      await check('theme mode', themeMenu.locator('label.mode').first());
+
+      await page.keyboard.press('Escape');
+
+      await expect(themeMenu).toBeHidden();
 
       await page.keyboard.press('Control+k');
       const dialog = page.getByRole('dialog', { name: 'Command palette' });

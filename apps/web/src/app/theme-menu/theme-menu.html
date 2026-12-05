@@ -1,0 +1,72 @@
+<button
+  appearance="flat-grayscale"
+  class="trigger"
+  iconStart="@tui.palette"
+  popovertarget="theme-menu"
+  size="s"
+  tuiIconButton
+  type="button"
+  aria-label="Theme"
+  [attr.title]="
+    'Theme: ' +
+    familyLabels[theme.family()] +
+    ', ' +
+    modeLabels[theme.mode()].toLowerCase()
+  "
+>
+  Theme
+</button>
+<div
+  id="theme-menu"
+  class="menu"
+  popover
+  role="dialog"
+  aria-labelledby="theme-menu-title"
+  (toggle)="onToggle($event)"
+>
+  <h2 id="theme-menu-title" class="visually-hidden">Theme</h2>
+  <fieldset class="group">
+    <legend class="legend">Colours</legend>
+    <div class="families">
+      @for (family of families; track family) {
+      <label class="family">
+        <input
+          class="radio"
+          name="theme-family"
+          type="radio"
+          [checked]="theme.family() === family"
+          [value]="family"
+          (change)="chooseFamily(family)"
+        />
+        <span
+          class="swatch"
+          aria-hidden="true"
+          [attr.data-theme]="swatchTheme(family)"
+        >
+          <span class="swatch-sidebar"></span>
+          <span class="swatch-accent"></span>
+        </span>
+        <span class="family-name">{{ familyLabels[family] }}</span>
+      </label>
+      }
+    </div>
+  </fieldset>
+  <fieldset class="group">
+    <legend class="legend">Mode</legend>
+    <div class="modes">
+      @for (mode of modes; track mode) {
+      <label class="mode">
+        <input
+          class="radio"
+          name="theme-mode"
+          type="radio"
+          [checked]="theme.mode() === mode"
+          [value]="mode"
+          (change)="chooseMode(mode)"
+        />
+        {{ modeLabels[mode] }}
+      </label>
+      }
+    </div>
+  </fieldset>
+</div>

@@ -1,0 +1,168 @@
+:host {
+  display: contents;
+}
+
+.trigger {
+  anchor-name: --theme-trigger;
+
+  &:focus-visible {
+    outline: 2px solid var(--color-sidebar-foreground);
+    outline-offset: -2px;
+  }
+}
+
+// In the top layer, but still a child of the sidebar in the DOM: set the page's colours explicitly.
+.menu {
+  inline-size: 17rem;
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  font-family: var(--font-sans);
+  color: var(--color-text);
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-md);
+
+  // Above the button where anchor positioning exists; above the sidebar's foot otherwise.
+  position: fixed;
+  inset: auto auto 3.5rem var(--space-2);
+
+  @supports (anchor-name: --a) {
+    position-anchor: --theme-trigger;
+    inset: auto;
+    position-area: block-start span-inline-end;
+    position-try-fallbacks: flip-block;
+    margin-block: var(--space-2);
+  }
+}
+
+.group {
+  margin: 0;
+  padding: 0;
+  border: none;
+
+  & + & {
+    margin-block-start: var(--space-3);
+  }
+}
+
+.legend {
+  margin-block-end: var(--space-2);
+  padding: 0;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+// The radio stays in the accessibility tree and takes focus; the label draws the control.
+.radio {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.families {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+}
+
+.family {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+
+  &:hover {
+    border-color: var(--color-border-strong);
+  }
+
+  // Selected: a thick indicator border and a weight change, not colour alone.
+  &:has(.radio:checked) {
+    border-color: var(--color-indicator);
+    box-shadow: inset 0 0 0 1px var(--color-indicator);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  &:has(.radio:focus-visible) {
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-outline-offset);
+  }
+}
+
+.family-name {
+  padding-inline: var(--space-1);
+}
+
+// Painted with the family's own tokens: data-theme on this element selects them.
+.swatch {
+  position: relative;
+  display: block;
+  block-size: 2.5rem;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--color-background);
+}
+
+.swatch-sidebar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  inline-size: 30%;
+  background: var(--color-sidebar);
+}
+
+.swatch-accent {
+  position: absolute;
+  inset-block-end: var(--space-2);
+  inset-inline-end: var(--space-2);
+  inline-size: 1.25rem;
+  block-size: 0.5rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+}
+
+.modes {
+  display: flex;
+  padding: 2px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+}
+
+.mode {
+  position: relative;
+  flex: 1;
+  padding: var(--space-1) var(--space-2);
+  border-radius: calc(var(--radius-md) - 2px);
+  font-size: var(--font-size-sm);
+  text-align: center;
+  color: var(--color-text-muted);
+  cursor: pointer;
+
+  &:has(.radio:checked) {
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-text);
+    background: var(--color-surface-raised);
+    box-shadow: var(--shadow-sm);
+  }
+
+  &:has(.radio:focus-visible) {
+    outline: var(--focus-outline);
+    outline-offset: 1px;
+  }
+}
+
+// On narrow screens the button sits in the top bar: open below it.
+@supports not (anchor-name: --a) {
+  @media (max-width: 47.9625em) {
+    .menu {
+      inset: 3.5rem var(--space-2) auto auto;
+    }
+  }
+}
