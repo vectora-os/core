@@ -5,5 +5,6 @@
  */
 export * from './identity.js';
 export * from './idempotency.js';
+export * from './issues.js';
 export * from './object-keys.js';
 export * from './projects.js';

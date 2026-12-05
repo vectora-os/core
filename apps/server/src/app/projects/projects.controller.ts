@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import {
-  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -37,6 +36,7 @@ import {
   type IdempotentResult,
   type Tx,
 } from '../idempotency/idempotency.service.js';
+import { parseRequest } from '../http/parse-request.js';
 import { NoStoreInterceptor } from '../identity/no-store.interceptor.js';
 import {
   header,
@@ -44,32 +44,6 @@ import {
   type SessionRequest,
 } from '../identity/session.guard.js';
 import { ProjectsService } from './projects.service.js';
-
-interface Schema<T> {
-  safeParse(input: unknown):
-    | { success: true; data: T }
-    | {
-        success: false;
-        error: { issues: { path: PropertyKey[]; message: string }[] };
-      };
-}
-
-/** Field paths and messages only: request values never come back. */
-function parse<T>(schema: Schema<T>, body: unknown): T {
-  const result = schema.safeParse(body);
-  if (!result.success) {
-    throw new BadRequestException({
-      statusCode: HttpStatus.BAD_REQUEST,
-      error: 'Bad Request',
-      message: 'Invalid request',
-      issues: result.error.issues.map((issue) => ({
-        path: issue.path.map(String).join('.'),
-        message: issue.message,
-      })),
-    });
-  }
-  return result.data;
-}
 
 /**
  * Projects and members over REST (VX-92). `:projectId` is the project's UUID or its key, such as
@@ -97,7 +71,7 @@ export class ProjectsController {
     @Body() body: unknown,
     @Res({ passthrough: true }) res: ServerResponse,
   ): Promise<ProjectResponse> {
-    const input = parse(CreateProjectRequest, body);
+    const input = parseRequest(CreateProjectRequest, body);
     return this.mutate(req, res, 'projects.create', input, async (tx, p) => ({
       status: HttpStatus.CREATED,
       body: { project: await this.projects.create(tx, p, input) },
@@ -122,7 +96,7 @@ export class ProjectsController {
     @Body() body: unknown,
     @Res({ passthrough: true }) res: ServerResponse,
   ): Promise<ProjectResponse> {
-    const input = parse(UpdateProjectRequest, body);
+    const input = parseRequest(UpdateProjectRequest, body);
     const projectId = await this.projectId(projectRef);
     return this.mutate(
       req,
@@ -157,7 +131,7 @@ export class ProjectsController {
     @Body() body: unknown,
     @Res({ passthrough: true }) res: ServerResponse,
   ): Promise<ProjectMemberResponse> {
-    const input = parse(AddMemberRequest, body);
+    const input = parseRequest(AddMemberRequest, body);
     const projectId = await this.projectId(projectRef);
     return this.mutate(
       req,
@@ -181,7 +155,7 @@ export class ProjectsController {
     @Body() body: unknown,
     @Res({ passthrough: true }) res: ServerResponse,
   ): Promise<ProjectMemberResponse> {
-    const input = parse(UpdateMemberRequest, body);
+    const input = parseRequest(UpdateMemberRequest, body);
     const projectId = await this.projectId(projectRef);
     return this.mutate(
       req,
@@ -211,7 +185,7 @@ export class ProjectsController {
     @Query('expectedVersion') expected: string | undefined,
     @Res({ passthrough: true }) res: ServerResponse,
   ): Promise<void> {
-    const expectedVersion = parse(
+    const expectedVersion = parseRequest(
       ExpectedVersion,
       expected === undefined ? undefined : Number(expected),
     );
