@@ -160,7 +160,7 @@ function createdElsewhere(state: unknown): CreatedElsewhere | null {
                     <a
                       class="row-link"
                       vecListPrimary
-                      [routerLink]="[project.id]"
+                      [routerLink]="[project.key]"
                       >{{ project.name }}</a
                     >
                   </h2>

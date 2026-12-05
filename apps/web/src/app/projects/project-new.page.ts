@@ -226,7 +226,7 @@ export class ProjectNewPage {
       this.attempt.done();
       const me = this.auth.user()?.email.toLowerCase();
       if (!ownerEmail || ownerEmail.toLowerCase() === me) {
-        await this.router.navigate(['/projects', project.id]);
+        await this.router.navigate(['/projects', project.key]);
       } else {
         const state: CreatedElsewhere = { createdKey: project.key, ownerEmail };
         await this.router.navigate(['/projects'], { state });

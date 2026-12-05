@@ -40,24 +40,24 @@ export class McpServerFactory {
         {
           title: 'Get project',
           description:
-            'Returns a VECTORA project by id: key, name, description, version.',
+            'Returns a VECTORA project by its key (such as VX) or id: key, name, description, version.',
           inputSchema: ProjectGetInput,
           outputSchema: ProjectGetOutput,
           annotations: { readOnlyHint: true, openWorldHint: false },
         },
         async ({ projectId }) => {
-          const { allowed } = authorize(agent, {
-            action: 'project.read',
-            projectId,
-          });
-          const project = allowed
-            ? await this.projects.get(projectId)
-            : undefined;
+          // A key resolves to the project's id first; rights are checked on that id (VX-ADR-34).
+          const found = await this.projects.get(projectId);
+          const allowed =
+            found !== undefined &&
+            authorize(agent, { action: 'project.read', projectId: found.id })
+              .allowed;
+          const project = allowed ? found : undefined;
           // The log tells "denied" from "not_found"; the client gets the same answer for both.
           this.audit(
             principal,
             PROJECT_GET_TOOL,
-            !allowed ? 'denied' : project ? 'ok' : 'not_found',
+            !found ? 'not_found' : allowed ? 'ok' : 'denied',
           );
           if (!project) {
             // Same answer for "missing" and "not allowed": the token must not learn which projects exist.

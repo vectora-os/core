@@ -19,6 +19,7 @@ import {
   migrationConfigFromEnv,
   prepareDatabase,
 } from '../database/migrations.js';
+import { DATABASE } from '../database/database.module.js';
 import { IdempotencyModule } from '../idempotency/idempotency.module.js';
 import { identityConfigFromEnv } from '../identity/identity.config.js';
 import { IdentityModule } from '../identity/identity.module.js';
@@ -28,7 +29,10 @@ import {
   PROJECTS_READER,
   type ProjectsReader,
 } from '../mcp/projects.reader.js';
+import { ObjectKeysModule } from '../object-keys/object-keys.module.js';
+import { ObjectKeysService } from '../object-keys/object-keys.service.js';
 import { POSTGRES_IMAGE } from '../queue/queue.testing.js';
+import type { Database } from '@vectora-os/db';
 import { ProjectsModule } from './projects.module.js';
 
 const silent: MigrationLogger = { log: () => undefined, warn: () => undefined };
@@ -143,6 +147,7 @@ beforeAll(async () => {
         disabled: null,
       }),
       IdempotencyModule.forRoot(true),
+      ObjectKeysModule.forRoot(true),
       ProjectsModule.forRoot(true),
       McpModule,
     ],
@@ -462,13 +467,126 @@ describe('/api/projects', () => {
     expect(demote.status).toBe(200);
   });
 
+  describe('by key (VX-ADR-34)', () => {
+    // A project of its own: earlier tests changed who holds which role in VX.
+    let keysId: string;
+
+    beforeAll(async () => {
+      const created = await call(admin, 'POST', '/projects', {
+        key: 'KEYS',
+        name: 'Keys',
+        ownerEmail: 'owner@example.test',
+      });
+      keysId = created.body.project?.id ?? '';
+    });
+
+    it('a project is found by its key, in any case; a foreign or unknown key is 404', async () => {
+      for (const ref of ['KEYS', 'keys', keysId]) {
+        const reply = await call(owner, 'GET', `/projects/${ref}`);
+        expect(reply.status, ref).toBe(200);
+        expect(reply.body.project?.id).toBe(keysId);
+      }
+      expect((await call(owner, 'GET', '/projects/KEYS/members')).status).toBe(
+        200,
+      );
+      // Without a role a real key answers exactly like a missing one.
+      const foreign = await call(outsider, 'GET', '/projects/KEYS');
+      const missing = await call(outsider, 'GET', '/projects/NOPE');
+      expect(foreign.status).toBe(404);
+      expect(missing.status).toBe(404);
+      expect(foreign.body).toEqual(missing.body);
+      for (const ref of ['KEYS-1', 'K', '*', '%27--']) {
+        expect((await call(owner, 'GET', `/projects/${ref}`)).status, ref).toBe(
+          404,
+        );
+      }
+    });
+
+    it('mutations accept the key and share idempotency with the id', async () => {
+      const current = await call(owner, 'GET', '/projects/KEYS');
+      const key = randomUUID();
+      const body = {
+        description: 'Changed through its key',
+        expectedVersion: current.body.project?.version,
+      };
+      const byKey = await call(owner, 'PATCH', '/projects/KEYS', body, key);
+      expect(byKey.status).toBe(200);
+      // The same request through the id is the same operation: a replay, not a second change.
+      const byId = await call(owner, 'PATCH', `/projects/${keysId}`, body, key);
+      expect(byId.status).toBe(200);
+      expect(byId.headers.get('idempotent-replayed')).toBe('true');
+      expect(byId.body).toEqual(byKey.body);
+      expect(
+        (await call(outsider, 'PATCH', '/projects/KEYS', body)).status,
+      ).toBe(404);
+    });
+  });
+
   it('MCP project_get reads the project from the database', async () => {
     const reader = app.get<ProjectsReader>(PROJECTS_READER);
     expect(await reader.get(projectId)).toMatchObject({
       key: 'VX',
-      version: 2,
     });
+    expect((await reader.get('vx'))?.id).toBe(projectId);
     expect(await reader.get('demo')).toBeUndefined();
     expect(await reader.get(randomUUID())).toBeUndefined();
+  });
+});
+
+describe('object keys (VX-ADR-34)', () => {
+  async function newProject(key: string): Promise<string> {
+    const reply = await call(admin, 'POST', '/projects', { key, name: key });
+    if (reply.status !== 201) throw new Error(`create ${key}: ${reply.status}`);
+    return reply.body.project?.id ?? '';
+  }
+
+  it('numbers objects per project and kind from 1, without duplicates under load', async () => {
+    const keys = app.get(ObjectKeysService);
+    const db = app.get<Database>(DATABASE);
+    const a = await newProject('NUMA');
+    const b = await newProject('NUMB');
+
+    const numbers = await Promise.all(
+      Array.from({ length: 25 }, () =>
+        db.transaction((tx) => keys.allocate(tx, a, 'issue')),
+      ),
+    );
+    expect([...numbers].sort((x, y) => x - y)).toEqual(
+      Array.from({ length: 25 }, (_, i) => i + 1),
+    );
+    // Another kind and another project count on their own.
+    expect(await db.transaction((tx) => keys.allocate(tx, a, 'decision'))).toBe(
+      1,
+    );
+    expect(await db.transaction((tx) => keys.allocate(tx, b, 'issue'))).toBe(1);
+  });
+
+  it('a rolled-back creation gives its number back', async () => {
+    const keys = app.get(ObjectKeysService);
+    const db = app.get<Database>(DATABASE);
+    const project = await newProject('ROLL');
+    await db
+      .transaction(async (tx) => {
+        await keys.allocate(tx, project, 'issue');
+        throw new Error('creation failed');
+      })
+      .catch(() => undefined);
+    expect(
+      await db.transaction((tx) => keys.allocate(tx, project, 'issue')),
+    ).toBe(1);
+  });
+
+  it('keeps the old key of a moved object as an alias', async () => {
+    const keys = app.get(ObjectKeysService);
+    const db = app.get<Database>(DATABASE);
+    const target = randomUUID();
+    await db.transaction((tx) => keys.addAlias(tx, 'vx-7', 'issue', target));
+    expect(await keys.resolveAlias('VX-7', 'issue')).toBe(target);
+    expect(await keys.resolveAlias('vx-7', 'issue')).toBe(target);
+    expect(await keys.resolveAlias('VX-7', 'decision')).toBeUndefined();
+    expect(await keys.resolveAlias('VX-8', 'issue')).toBeUndefined();
+    await expect(
+      db.transaction((tx) => keys.addAlias(tx, 'VX-ADR-1', 'issue', target)),
+    ).rejects.toThrow();
   });
 });

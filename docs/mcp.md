@@ -2,7 +2,7 @@
 
 Vectora OS serves the Model Context Protocol over Streamable HTTP at `/mcp` (spec §7, VX-ADR-8). Claude Code and Codex connect to it directly by URL with a Bearer token.
 
-> Status: spike (VX-4). One read tool, `project_get`. With a database it reads real projects (VX-92), whose ids are UUIDs: `GET /api/projects` lists them. Without `DATABASE_URL` it serves a fixture project `demo`. Tokens are kept in a file until VX-49.
+> Status: spike (VX-4). One read tool, `project_get`. With a database it reads real projects (VX-92): `projectId` takes the project's key, such as `VX` (any case), or its UUID (VX-ADR-34); `GET /api/projects` lists them. A project outside the token answers like a missing one. Without `DATABASE_URL` it serves a fixture project `demo` (key `DEMO`). Tokens are kept in a file until VX-49.
 
 ## 1. Create a token
 

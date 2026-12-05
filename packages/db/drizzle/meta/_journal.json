@@ -22,6 +22,13 @@
       "when": 1796328643243,
       "tag": "0002_projects",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796493153251,
+      "tag": "0003_object_keys",
+      "breakpoints": true
     }
   ]
 }

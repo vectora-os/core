@@ -163,6 +163,39 @@ describe('/mcp', () => {
     );
   });
 
+  it('finds a project by its key, in any case (VX-ADR-34)', async () => {
+    const { token } = await issue();
+    for (const ref of ['DEMO', 'demo']) {
+      const result = JSON.parse(
+        (
+          await rpc(token, 'tools/call', {
+            name: 'project_get',
+            arguments: { projectId: ref },
+          })
+        ).body,
+      ).result;
+      expect(result.isError, ref).toBeFalsy();
+      expect(ProjectGetOutput.parse(result.structuredContent).project.key).toBe(
+        'DEMO',
+      );
+    }
+  });
+
+  it('answers "not found" for the key of a project outside the token', async () => {
+    const { token } = await issue(['other']);
+    const result = JSON.parse(
+      (
+        await rpc(token, 'tools/call', {
+          name: 'project_get',
+          arguments: { projectId: 'DEMO' },
+        })
+      ).body,
+    ).result;
+    expect(result.isError).toBe(true);
+    expect(result.structuredContent).toBeUndefined();
+    expect(result.content[0].text).toBe('Project "DEMO" not found');
+  });
+
   it('validates tool input against the contract', async () => {
     const { token } = await issue();
     const call = await rpc(token, 'tools/call', {

@@ -37,7 +37,7 @@ import { ApiTokenService } from './tokens/api-token.service.js';
       inject: [{ token: ProjectsService, optional: true }],
       useFactory: (projects?: ProjectsService): ProjectsReader =>
         projects
-          ? { get: (projectId) => projects.findById(projectId) }
+          ? { get: (ref) => projects.find(ref) }
           : new FixtureProjectsReader(),
     },
     McpServerFactory,

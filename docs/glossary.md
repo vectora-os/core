@@ -35,6 +35,7 @@ Project terms. A new term is added here first and only then used in documents, c
 | Major decision | A decision classified in the approval matrix as requiring a council recommendation and a human approver. | [Approval matrix](../policies/approval-matrix.md) |
 | Managed file | A framework file that `vectora-kit update` refreshes unless the project changed it. | [Installation](../vectora-kit/docs/installation.md#what-gets-installed) |
 | MCP | Model Context Protocol — the protocol for connecting tools to agents; none are connected by default; the product may build or connect servers via an ADR. | [MCP](../vectora-kit/integrations/mcp.md) |
+| Object key | The human name of an object that people and agents see and type: `VX-123`, `VX-ADR-18`, `VX-DOC-7`; the UUID stays the internal id. | [Projects](projects.md#object-keys) |
 | Peek panel | A side panel that shows the focused item of a list without leaving the list; its state is in the URL. | [UX principles](ux.md#4-lists-peek-and-detail) |
 | Playbook | Step-by-step response to an operational situation; humans act, agents assist. | [Playbooks](../vectora-kit/playbooks/README.md) |
 | Project Brain | The persistent project knowledge: one search entry point over canonical documents plus typed entries. | [Project Brain](../project-brain/README.md) |
