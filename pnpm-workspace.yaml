@@ -27,5 +27,5 @@ minimumReleaseAgeExclude:
 # Remove these overrides when ng-morph depends on minimatch >= 11.0.8.
 overrides:
   'ng-morph>minimatch': 11.0.9
-  '@ts-morph/common>minimatch': 11.0.9
+  '@ts-morph/common>minimatch': 11.0.10
   'multimatch>minimatch': 11.0.9
