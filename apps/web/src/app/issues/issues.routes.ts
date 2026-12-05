@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { Route } from '@angular/router';
 
-/** The Issues section (VX-123): the way into a project's issues. The issue page comes with VX-124. */
+/** The Issues section (VX-123): the way into a project's issues. An issue opens by its key (VX-124). */
 export const issuesRoutes: Route[] = [
   {
     path: '',
@@ -10,11 +10,9 @@ export const issuesRoutes: Route[] = [
       import('./issues-home.page').then((m) => m.IssuesHomePage),
   },
   {
-    // Rows link here; until the issue page ships (VX-124) it shows the placeholder.
+    // The page sets the title to the key and title once the issue loads (VX-124).
     path: ':issueRef',
     title: 'Issue · Vectora OS',
-    data: { section: 'Issue' },
-    loadComponent: () =>
-      import('../pages/placeholder.page').then((m) => m.PlaceholderPage),
+    loadComponent: () => import('./issue.page').then((m) => m.IssuePage),
   },
 ];

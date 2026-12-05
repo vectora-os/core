@@ -74,7 +74,7 @@ Every screen is checked with the keyboard alone and with axe before review.
 ## Not yet
 
 - Design tokens in `packages/ui` — VX-97; until then pages use Taiga UI variables directly.
-- The shortcut registry and `?` help — VX-98; today there are `Ctrl K` and `C` (new issue) on a project's issues.
+- The shortcut registry and `?` help — VX-98; today there are `Ctrl K`, `C` (new issue) on a project's issues, and `E`, `S`, `P`, `A` on an issue.
 - The list component with `j` / `k` and selection — VX-99; the project list is a plain list.
 - Optimistic updates — VX-101; the project page waits for the server and offers a reload on a version conflict.
 - Skeletons; the project screens still show a loader.

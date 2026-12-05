@@ -1,6 +1,6 @@
 # Issues
 
-> Status: VX-121, VX-122 — model, creation, list, reading, changes, assignment and status history over REST; VX-123 — the project issues screen. The issue page (VX-124), relations (VX-125), board (VX-126) and MCP tools (VX-127) come with their own tasks.
+> Status: VX-121, VX-122 — model, creation, list, reading, changes, assignment and status history over REST; VX-123 — the project issues screen; VX-124 — the issue page. Relations (VX-125), board (VX-126) and MCP tools (VX-127) come with their own tasks.
 
 An issue belongs to a project and is known by its [object key](projects.md#object-keys): `VX-12` is issue 12 of project `VX`. Its UUID stays the internal id. Decisions: VX-ADR-34 (keys), VX-ADR-33 (idempotency and versions), VX-ADR-31 (roles).
 
@@ -52,4 +52,7 @@ An issue in the answers carries both `id` and `key` (`VX-12`), with `projectId`,
 - The status filter is part of the address (`?status=todo,in_progress`), so a filtered view can be shared and reloaded; unknown values are ignored.
 - **New issue** (member and above): the button, `C` anywhere on the page, or *New issue in VX* in the command palette. The dialog asks for title, description, status and priority; `Enter` in the title or `Ctrl` / `⌘` + `Enter` creates. A retry after a lost answer reuses the idempotency key, so one issue is created. A viewer sees no create actions.
 - `/issues` in the sidebar opens the issues of the project last opened in this browser, or of the only project; otherwise it asks which project. The last project is kept per user in the browser's local storage and checked against the user's projects.
-- An issue key links to `/issues/VX-12`; the issue page itself comes with VX-124.
+- `/issues/VX-12` — the issue: title, description, status history and a side panel of properties. The address takes the key in any case, the UUID or an old key, and shows the current key.
+  - The description is Markdown (CommonMark and GFM tables, strikethrough, task lists), rendered as data (VX-ADR-36): raw HTML shows as text, `javascript:` and `data:` links are dropped, images are not loaded (shown as links), links open in a new tab without a referrer and show their address on hover.
+  - Members change status, priority and assignee from the side panel (`S`, `P`, `A`, or the command palette); a change is saved at once, at the version on screen. Title and description are edited in place (`E`; `Ctrl` / `⌘` + `Enter` saves, `Esc` cancels). A viewer sees the properties as text.
+  - If someone changed the issue meanwhile (`409 VERSION_CONFLICT`), nothing is saved and a dialog offers **Apply my change** (the same fields again, on the latest version) or **Show the latest** (the change is dropped).

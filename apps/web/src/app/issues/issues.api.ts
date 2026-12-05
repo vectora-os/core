@@ -7,8 +7,10 @@ import {
   ISSUE_STATUSES,
   type CreateIssueRequest,
   type Issue,
+  type IssueHistoryEntry,
   type IssuePriority,
   type IssueStatus,
+  type UpdateIssueRequest,
 } from '@vectora-os/contracts';
 import { firstValueFrom } from 'rxjs';
 
@@ -65,6 +67,24 @@ export function issue(value: unknown): Issue {
   };
 }
 
+export function historyEntry(value: unknown): IssueHistoryEntry {
+  const e = value as Partial<IssueHistoryEntry> | null;
+  if (
+    !(e?.fromStatus === null || isIssueStatus(e?.fromStatus)) ||
+    !isIssueStatus(e.toStatus) ||
+    !isNullableString(e.changedBy) ||
+    !isString(e.changedAt)
+  ) {
+    throw new Error('Unexpected history entry in the response');
+  }
+  return {
+    fromStatus: e.fromStatus,
+    toStatus: e.toStatus,
+    changedBy: e.changedBy,
+    changedAt: e.changedAt,
+  };
+}
+
 /** One page of a project's issues, newest first; `nextBefore` continues it, `null` on the last page. */
 export interface IssuePage {
   readonly issues: Issue[];
@@ -115,6 +135,40 @@ export class IssuesApi {
       }),
     );
     return issue((body as { issue?: unknown } | null)?.issue);
+  }
+
+  /** By key in any case, UUID or an old key; the answer carries the current key. */
+  async get(issueRef: string): Promise<Issue> {
+    const body = await firstValueFrom(this.http.get(this.issue(issueRef)));
+    return issue((body as { issue?: unknown } | null)?.issue);
+  }
+
+  async update(
+    issueRef: string,
+    request: UpdateIssueRequest,
+    idempotencyKey: string,
+  ): Promise<Issue> {
+    const body = await firstValueFrom(
+      this.http.patch(this.issue(issueRef), request, {
+        headers: new HttpHeaders({ [IDEMPOTENCY_KEY_HEADER]: idempotencyKey }),
+      }),
+    );
+    return issue((body as { issue?: unknown } | null)?.issue);
+  }
+
+  /** Every status the issue entered, oldest first. */
+  async history(issueRef: string): Promise<IssueHistoryEntry[]> {
+    const body = (await firstValueFrom(
+      this.http.get(`${this.issue(issueRef)}/history`),
+    )) as { history?: unknown } | null;
+    if (!Array.isArray(body?.history)) {
+      throw new Error('Unexpected history response');
+    }
+    return body.history.map(historyEntry);
+  }
+
+  private issue(issueRef: string): string {
+    return `/api/issues/${encodeURIComponent(issueRef)}`;
   }
 
   private projectIssues(projectId: string): string {

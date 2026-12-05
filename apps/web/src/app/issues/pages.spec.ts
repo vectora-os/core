@@ -21,7 +21,7 @@ import { PageCommands } from '../command-palette/page-commands';
 import { LastProject } from '../projects/last-project';
 import { ProjectsApi } from '../projects/projects.api';
 import { IssuesHomePage } from './issues-home.page';
-import { IssuesApi, type IssueListOptions } from './issues.api';
+import { IssuesApi, type IssueListOptions, type IssuePage } from './issues.api';
 import { NewIssueDialog } from './new-issue-dialog';
 import { ProjectIssuesPage, parseStatusFilter } from './project-issues.page';
 
@@ -88,7 +88,9 @@ function setup(role: ProjectMember['role'] = 'member') {
     ]),
   };
   const issues = {
-    list: vi.fn(async (..._args: [string, IssueListOptions?]) => ({
+    list: vi.fn<
+      (project: string, options?: IssueListOptions) => Promise<IssuePage>
+    >(async () => ({
       issues: [
         issue(2, {
           status: 'in_progress',

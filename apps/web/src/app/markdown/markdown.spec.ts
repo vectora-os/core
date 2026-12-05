@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { Component, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { VecMarkdown, renderMarkdown } from './markdown';
+
+@Component({
+  imports: [VecMarkdown],
+  template: `<vec-markdown [source]="source()" />`,
+})
+class Host {
+  readonly source = signal('');
+}
+
+async function render(source: string): Promise<HTMLElement> {
+  const fixture = TestBed.createComponent(Host);
+  fixture.componentInstance.source.set(source);
+  await fixture.whenStable();
+  return fixture.nativeElement.querySelector('vec-markdown') as HTMLElement;
+}
+
+describe('renderMarkdown', () => {
+  it('renders CommonMark and GFM: emphasis, lists, code, tables, strikethrough', () => {
+    const html = renderMarkdown(
+      '**bold** `code` ~~gone~~\n\n- one\n- two\n\n| a |\n|---|\n| b |',
+    );
+    expect(html).toContain('<strong>bold</strong>');
+    expect(html).toContain('<code>code</code>');
+    expect(html).toContain('<del>gone</del>');
+    expect(html).toContain('<li>one</li>');
+    expect(html).toContain('<td>b</td>');
+  });
+
+  it('shows task list boxes as named marks', () => {
+    const html = renderMarkdown('- [x] done\n- [ ] open');
+    expect(html).toContain('aria-label="Done"');
+    expect(html).toContain('aria-label="Not done"');
+    expect(html).not.toContain('<input');
+  });
+});
+
+describe('VecMarkdown', () => {
+  it('turns raw HTML into text, so nothing in it runs', async () => {
+    const root = await render(
+      '<script>window.pwned = 1</script>\n\n<img src=x onerror="window.pwned = 1">\n\n<b onclick="x()">b</b>',
+    );
+    expect(
+      root.querySelector('script, img, b, [onerror], [onclick]'),
+    ).toBeNull();
+    expect(root.textContent).toContain('<script>');
+    expect((window as { pwned?: number }).pwned).toBeUndefined();
+  });
+
+  it('drops dangerous link protocols', async () => {
+    const root = await render(
+      '[a](javascript:alert(1)) [b](data:text/html,<b>x</b>) [c](vbscript:x) [d](JaVaScRiPt:alert(1))',
+    );
+    for (const link of root.querySelectorAll('a')) {
+      expect(link.getAttribute('href') ?? '').not.toMatch(
+        /^(javascript|data|vbscript):/i,
+      );
+    }
+  });
+
+  it('loads no images: an image is shown as a link to it', async () => {
+    const root = await render('![logo](https://tracker.example/pixel.png)');
+    expect(root.querySelector('img')).toBeNull();
+    expect(root.querySelector('a')?.getAttribute('href')).toBe(
+      'https://tracker.example/pixel.png',
+    );
+  });
+
+  it('opens links in a new tab without a referrer and shows where they lead', async () => {
+    const root = await render('[docs](https://example.com/docs)');
+    const link = root.querySelector('a');
+    expect(link?.getAttribute('rel')).toBe('noopener noreferrer nofollow');
+    expect(link?.getAttribute('target')).toBe('_blank');
+    expect(link?.getAttribute('title')).toBe('https://example.com/docs');
+  });
+
+  it('follows the source when it changes', async () => {
+    const fixture = TestBed.createComponent(Host);
+    fixture.componentInstance.source.set('first');
+    await fixture.whenStable();
+    fixture.componentInstance.source.set('*second*');
+    await fixture.whenStable();
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('em')?.textContent,
+    ).toBe('second');
+  });
+});

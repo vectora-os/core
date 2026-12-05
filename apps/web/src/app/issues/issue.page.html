@@ -1,0 +1,285 @@
+@switch (state()) { @case ('loading') {
+<div class="panel panel_padded" role="status">
+  <span class="visually-hidden">Loading the issue</span>
+  <span class="skeleton skeleton_title" aria-hidden="true"></span>
+  <span class="skeleton skeleton_text" aria-hidden="true"></span>
+</div>
+} @case ('not-found') {
+<h1 class="title">Issue not found</h1>
+<p class="text">
+  It does not exist or you have no role in its project.
+  <a routerLink="/issues" tuiLink>Back to Issues</a>
+</p>
+} @case ('error') {
+<h1 class="title">Issue</h1>
+<div appearance="negative" class="alert" role="alert" size="m" tuiNotification>
+  {{ loadError() }}
+</div>
+<button
+  appearance="secondary"
+  size="m"
+  tuiButton
+  type="button"
+  (click)="load()"
+>
+  Try again
+</button>
+} @default { @if (issue(); as i) {
+<header class="page-header">
+  <div class="page-heading">
+    <p class="eyebrow">
+      <a
+        class="eyebrow-link"
+        [routerLink]="['/projects', i.projectKey, 'issues']"
+        ><span class="key key_inline">{{ i.projectKey }}</span>&ngsp;{{
+        project()?.name }} issues</a
+      >
+    </p>
+    @if (!editing()) {
+    <h1 class="title">
+      <span class="key key_chip">{{ i.key }}</span>&ngsp;{{ i.title }}
+    </h1>
+    } @else {
+    <h1 class="title">
+      <span class="key key_chip">{{ i.key }}</span>&ngsp;Edit
+    </h1>
+    }
+  </div>
+  @if (canEdit() && !editing()) {
+  <button
+    appearance="secondary"
+    aria-keyshortcuts="e"
+    class="edit-button"
+    iconStart="@tui.pencil"
+    size="m"
+    title="Edit (E)"
+    tuiButton
+    type="button"
+    (click)="edit()"
+  >
+    Edit <kbd class="button-kbd" aria-hidden="true">E</kbd>
+  </button>
+  }
+</header>
+
+@if (saveError(); as message) {
+<div appearance="negative" class="alert" role="alert" size="m" tuiNotification>
+  {{ message }}
+</div>
+}
+
+<div class="project-layout">
+  <div class="project-main">
+    @if (editing()) {
+    <section class="panel panel_padded" aria-labelledby="edit-title">
+      <h2 class="section-title" id="edit-title">Title and description</h2>
+      <form
+        class="form form_wide"
+        novalidate
+        [formGroup]="form"
+        (keydown.control.enter)="saveText()"
+        (keydown.meta.enter)="saveText()"
+        (keydown.escape)="cancel()"
+        (ngSubmit)="saveText()"
+      >
+        <label class="field" tuiLabel>
+          Title
+          <tui-textfield>
+            <input
+              aria-describedby="issue-title-error"
+              autocomplete="off"
+              formControlName="title"
+              tuiInput
+            />
+          </tui-textfield>
+        </label>
+        <tui-error formControlName="title" id="issue-title-error" />
+        <label class="field" tuiLabel>
+          Description (Markdown)
+          <tui-textfield>
+            <textarea
+              aria-describedby="issue-description-error"
+              class="description-input"
+              formControlName="description"
+              tuiTextarea
+              [max]="16"
+            ></textarea>
+          </tui-textfield>
+        </label>
+        <tui-error formControlName="description" id="issue-description-error" />
+        <div class="actions">
+          <button
+            size="m"
+            tuiButton
+            type="submit"
+            [loading]="saving() === 'text'"
+          >
+            Save
+          </button>
+          <button
+            appearance="secondary"
+            size="m"
+            tuiButton
+            type="button"
+            (click)="cancel()"
+          >
+            Cancel
+          </button>
+          <span class="hint" aria-hidden="true"
+            ><kbd>Ctrl</kbd><kbd>Enter</kbd>save <kbd>Esc</kbd>cancel</span
+          >
+        </div>
+      </form>
+    </section>
+    } @else {
+    <section class="panel panel_padded" aria-labelledby="description-title">
+      <h2 class="section-title" id="description-title">Description</h2>
+      @if (i.description) {
+      <vec-markdown [source]="i.description" />
+      } @else {
+      <p class="text">No description.</p>
+      }
+    </section>
+    }
+
+    <section class="panel panel_padded" aria-labelledby="history-title">
+      <h2 class="section-title" id="history-title">Status history</h2>
+      <ol class="history">
+        @for (entry of history(); track $index) {
+        <li class="history-entry">
+          <tui-icon
+            class="status-icon"
+            [class]="'status_' + entry.toStatus"
+            [icon]="statusIcon[entry.toStatus]"
+          />
+          <span class="history-text">
+            @if (entry.fromStatus === null) { Created in {{
+            statusLabel[entry.toStatus] }} } @else { {{
+            statusLabel[entry.fromStatus] }} → {{ statusLabel[entry.toStatus] }}
+            }
+            <span class="history-meta">
+              · {{ person(entry.changedBy) }} ·
+              <time [attr.datetime]="entry.changedAt"
+                >{{ ago(entry.changedAt) }}</time
+              >
+            </span>
+          </span>
+        </li>
+        }
+      </ol>
+    </section>
+  </div>
+
+  <section
+    class="panel panel_padded properties"
+    aria-labelledby="properties-title"
+  >
+    <h2 class="section-title" id="properties-title">Properties</h2>
+    @if (canEdit()) {
+    <form class="pickers" [formGroup]="properties">
+      <div class="field picker">
+        <label class="picker-label" for="issue-status"
+          >Status <kbd aria-hidden="true">S</kbd></label
+        >
+        <select
+          aria-keyshortcuts="s"
+          class="native-select"
+          formControlName="status"
+          id="issue-status"
+          [attr.aria-busy]="saving() === 'status'"
+        >
+          @for (item of statuses; track item) {
+          <option [ngValue]="item">{{ statusName(item) }}</option>
+          }
+        </select>
+      </div>
+      <div class="field picker">
+        <label class="picker-label" for="issue-priority"
+          >Priority <kbd aria-hidden="true">P</kbd></label
+        >
+        <select
+          aria-keyshortcuts="p"
+          class="native-select"
+          formControlName="priority"
+          id="issue-priority"
+          [attr.aria-busy]="saving() === 'priority'"
+        >
+          @for (item of priorities; track item) {
+          <option [ngValue]="item">{{ priorityName(item) }}</option>
+          }
+        </select>
+      </div>
+      <div class="field picker">
+        <label class="picker-label" for="issue-assignee"
+          >Assignee <kbd aria-hidden="true">A</kbd></label
+        >
+        <select
+          aria-keyshortcuts="a"
+          class="native-select"
+          formControlName="assignee"
+          id="issue-assignee"
+          [attr.aria-busy]="saving() === 'assignee'"
+        >
+          @for (item of assignees(); track item) {
+          <option [ngValue]="item">{{ assigneeName(item) }}</option>
+          }
+        </select>
+      </div>
+    </form>
+    } @else {
+    <dl class="facts">
+      <div class="fact">
+        <dt>Status</dt>
+        <dd class="value">
+          <tui-icon
+            class="status-icon"
+            [class]="'status_' + i.status"
+            [icon]="statusIcon[i.status]"
+          />
+          {{ statusLabel[i.status] }}
+        </dd>
+      </div>
+      <div class="fact">
+        <dt>Priority</dt>
+        <dd class="value">
+          <tui-icon
+            class="priority-icon"
+            [class]="'priority_' + i.priority"
+            [icon]="priorityIcon[i.priority]"
+          />
+          {{ priorityLabel[i.priority] }}
+        </dd>
+      </div>
+      <div class="fact">
+        <dt>Assignee</dt>
+        <dd>{{ assigneeName(i.assigneeId ?? 'none') }}</dd>
+      </div>
+    </dl>
+    }
+    <dl class="facts facts_meta">
+      <div class="fact">
+        <dt>Created</dt>
+        <dd>
+          <time [attr.datetime]="i.createdAt">{{ ago(i.createdAt) }}</time>
+          by {{ person(i.createdBy) }}
+        </dd>
+      </div>
+      <div class="fact">
+        <dt>Updated</dt>
+        <dd>
+          <time [attr.datetime]="i.updatedAt">{{ ago(i.updatedAt) }}</time>
+        </dd>
+      </div>
+    </dl>
+  </section>
+</div>
+
+<span class="visually-hidden" aria-live="polite">{{ announcement() }}</span>
+<vec-issue-conflict-dialog
+  [issueKey]="i.key"
+  [open]="conflictOpen()"
+  (openChange)="$event ? null : discard()"
+  (reapply)="reapply()"
+  (discard)="discard()"
+/>
+} } }

@@ -1,0 +1,110 @@
+// The issue page (VX-124), on top of projects.less and issues.less. Tokens only (docs/ux.md).
+
+.form_wide {
+  max-inline-size: none;
+}
+
+.description-input {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-sm);
+}
+
+.hint {
+  margin-inline-start: auto;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+.hint kbd,
+.picker-label kbd {
+  display: inline-block;
+  margin-inline: var(--space-1);
+  padding: 0 var(--space-1);
+  border: 1px solid var(--color-border);
+  border-block-end-width: 2px;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-xs);
+  line-height: 1.4;
+  color: var(--color-text-muted);
+}
+
+.actions {
+  align-items: center;
+}
+
+// ── Status history ───────────────────────────────────────────────────────────
+
+.history {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.history-entry {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  font-size: var(--font-size-md);
+
+  .status-icon {
+    align-self: center;
+  }
+}
+
+.history-meta {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+// ── Properties ───────────────────────────────────────────────────────────────
+
+.properties {
+  display: grid;
+  gap: var(--space-4);
+  align-content: start;
+
+  .section-title {
+    margin: 0;
+  }
+}
+
+.pickers {
+  display: grid;
+  gap: var(--space-3);
+
+  .field {
+    margin: 0;
+  }
+}
+
+.picker-label {
+  display: inline-flex;
+  align-items: center;
+}
+
+.properties .fact {
+  grid-template-columns: 6rem minmax(0, 1fr);
+}
+
+.value {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.facts_meta {
+  padding-block-start: var(--space-3);
+  border-block-start: 1px solid var(--color-border);
+  font-size: var(--font-size-sm);
+
+  .fact {
+    font-size: var(--font-size-sm);
+  }
+
+  dd {
+    color: var(--color-text-muted);
+  }
+}
