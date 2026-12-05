@@ -232,7 +232,7 @@ settings:
 overrides:
   ng-morph>minimatch: 11.0.9
   '@ts-morph/common>minimatch': 11.0.10
-  multimatch>minimatch: 11.0.9
+  multimatch>minimatch: 11.0.10
 
 importers:
 
@@ -13065,7 +13065,7 @@ snapshots:
     dependencies:
       array-differ: 4.0.0
       array-union: 3.0.1
-      minimatch: 11.0.9
+      minimatch: 11.0.10
     optional: true
 
   mute-stream@3.0.0: {}
