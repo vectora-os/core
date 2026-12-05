@@ -3,6 +3,7 @@ export * from './lib/auth.js';
 export * from './lib/health.js';
 export * from './lib/issue-constants.js';
 export * from './lib/issues.js';
+export * from './lib/issue-relations.js';
 export * from './lib/mcp/project-get.js';
 export * from './lib/mcp/scopes.js';
 export * from './lib/object-keys.js';

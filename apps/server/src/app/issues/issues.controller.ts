@@ -2,6 +2,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpStatus,
   Inject,
@@ -17,10 +18,15 @@ import {
 } from '@nestjs/common';
 import type { UserPrincipal } from '@vectora-os/authz';
 import {
+  CreateIssueRelationRequest,
+  isUuid,
   CreateIssueRequest,
+  ExpectedVersion,
   IDEMPOTENCY_KEY_HEADER,
   IDEMPOTENT_REPLAYED_HEADER,
   type IssueHistoryResponse,
+  type IssueRelationListResponse,
+  type IssueRelationResponse,
   IssueListQuery,
   type IssueListResponse,
   type IssueResponse,
@@ -37,10 +43,11 @@ import {
 } from '../identity/session.guard.js';
 import { ProjectsService } from '../projects/projects.service.js';
 import { IssuesService } from './issues.service.js';
+import { IssueRelationsService } from './relations.service.js';
 
 /**
  * Issues over REST (VX-121, VX-122). `:projectId` is the project's key or UUID; `:issueRef` the issue's key
- * (`VX-12`), UUID or old key (VX-ADR-34). Sessions only; mutations need `Idempotency-Key`, changes also `expectedVersion`.
+ * (`VX-12`), UUID or old key (VX-ADR-34); relations VX-125. Sessions only; mutations need `Idempotency-Key`, changes also `expectedVersion`.
  */
 @Controller()
 @UseGuards(SessionGuard)
@@ -48,6 +55,8 @@ import { IssuesService } from './issues.service.js';
 export class IssuesController {
   constructor(
     @Inject(IssuesService) private readonly issues: IssuesService,
+    @Inject(IssueRelationsService)
+    private readonly relations: IssueRelationsService,
     @Inject(ProjectsService) private readonly projects: ProjectsService,
     @Inject(IdempotencyService)
     private readonly idempotency: IdempotencyService,
@@ -143,6 +152,85 @@ export class IssuesController {
     return {
       history: await this.issues.history(await this.principal(req), issueRef),
     };
+  }
+
+  @Get('issues/:issueRef/relations')
+  async listRelations(
+    @Req() req: SessionRequest,
+    @Param('issueRef') issueRef: string,
+  ): Promise<IssueRelationListResponse> {
+    return {
+      relations: await this.relations.list(await this.principal(req), issueRef),
+    };
+  }
+
+  @Post('issues/:issueRef/relations')
+  async addRelation(
+    @Req() req: SessionRequest,
+    @Param('issueRef') issueRef: string,
+    @Body() body: unknown,
+    @Res({ passthrough: true }) res: ServerResponse,
+  ): Promise<IssueRelationResponse> {
+    const input = parseRequest(CreateIssueRelationRequest, body);
+    const issueId = await this.issues.idOf(issueRef);
+    if (!issueId) throw new NotFoundException('Issue not found');
+    const principal = await this.principal(req);
+    const result = await this.idempotency.run(
+      {
+        principal: `user:${principal.userId}`,
+        operation: `issues.relations.add:${issueId}`,
+        key: header(req, IDEMPOTENCY_KEY_HEADER),
+        request: input,
+      },
+      async (tx) => ({
+        status: HttpStatus.CREATED,
+        body: {
+          relation: await this.relations.add(tx, principal, issueId, input),
+        },
+      }),
+    );
+    res.statusCode = result.status;
+    if (result.replayed) res.setHeader(IDEMPOTENT_REPLAYED_HEADER, 'true');
+    return result.body;
+  }
+
+  @Delete('issues/:issueRef/relations/:relationId')
+  async removeRelation(
+    @Req() req: SessionRequest,
+    @Param('issueRef') issueRef: string,
+    @Param('relationId') relationId: string,
+    @Query('expectedVersion') expected: string | undefined,
+    @Res({ passthrough: true }) res: ServerResponse,
+  ): Promise<void> {
+    const expectedVersion = parseRequest(
+      ExpectedVersion,
+      expected === undefined ? undefined : Number(expected),
+    );
+    const issueId = await this.issues.idOf(issueRef);
+    if (!issueId || !isUuid(relationId)) {
+      throw new NotFoundException('Relation not found');
+    }
+    const principal = await this.principal(req);
+    const result = await this.idempotency.run(
+      {
+        principal: `user:${principal.userId}`,
+        operation: `issues.relations.remove:${relationId}`,
+        key: header(req, IDEMPOTENCY_KEY_HEADER),
+        request: { expectedVersion },
+      },
+      async (tx) => {
+        await this.relations.remove(
+          tx,
+          principal,
+          issueId,
+          relationId,
+          expectedVersion,
+        );
+        return { status: HttpStatus.NO_CONTENT, body: undefined };
+      },
+    );
+    res.statusCode = result.status;
+    if (result.replayed) res.setHeader(IDEMPOTENT_REPLAYED_HEADER, 'true');
   }
 
   private async projectId(ref: string): Promise<string> {

@@ -99,6 +99,7 @@ function setup(role: ProjectMember['role'] = 'member') {
   const issues = {
     get: vi.fn<(ref: string) => Promise<Issue>>(async () => ISSUE),
     history: vi.fn(async (): Promise<IssueHistoryEntry[]> => HISTORY),
+    relations: vi.fn(async () => []),
     update: vi.fn<
       (ref: string, request: UpdateIssueRequest, key: string) => Promise<Issue>
     >(async (_, request) => ({
@@ -328,7 +329,7 @@ describe('IssuePage', () => {
     ).toBe('Urgent');
   });
 
-  it('goes to status, priority and assignee with S, P and A, and offers them in the palette', async () => {
+  it('goes to status, priority, assignee and a new relation with S, P, A and R, and offers them in the palette', async () => {
     setup();
     const { root } = await open();
     for (const [code, field] of [
@@ -344,6 +345,11 @@ describe('IssuePage', () => {
         root.querySelector(`select[formcontrolname="${field}"]`),
       );
     }
+    (document.activeElement as HTMLElement | null)?.blur();
+    document.body.dispatchEvent(
+      new KeyboardEvent('keydown', { code: 'KeyR', bubbles: true }),
+    );
+    expect(document.activeElement).toBe(root.querySelector('#relation-target'));
     expect(
       TestBed.inject(PageCommands)
         .commands()
@@ -352,6 +358,7 @@ describe('IssuePage', () => {
       ['Edit VX-12', 'E'],
       ['Change status of VX-12', 'S'],
       ['Change priority of VX-12', 'P'],
+      ['Add a relation to VX-12', 'R'],
       ['Assign VX-12', 'A'],
     ]);
   });
