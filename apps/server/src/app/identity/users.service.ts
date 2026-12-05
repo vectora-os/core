@@ -12,6 +12,7 @@ import {
   verifyPassword,
 } from './password.js';
 import { CLOCK, type Clock } from './sessions.service.js';
+import type { Executor } from '../database/executor.js';
 
 export interface UserRecord {
   id: string;
@@ -109,8 +110,12 @@ export class UsersService implements OnModuleInit {
   }
 
   /** Case-insensitive, with the same lower() as the unique index. */
-  async findByEmail(email: string): Promise<UserRecord | null> {
-    const [row] = await this.db
+  /** `db`: the caller's transaction when it has one open (see Executor). */
+  async findByEmail(
+    email: string,
+    db: Executor = this.db,
+  ): Promise<UserRecord | null> {
+    const [row] = await db
       .select()
       .from(appUser)
       .where(eq(sql`lower(${appUser.email})`, sql`lower(${email.trim()})`))
