@@ -22,13 +22,15 @@ test('the shell loads nothing from outside the instance', async ({
   await pickTheme(page, { mode: 'Dark' });
   // Fonts are requested when text renders and images when they enter the page: wait for both.
   await page.evaluate(() => document.fonts.ready);
-  const logo = page
-    .getByRole('link', { name: 'Vectora OS' })
-    .getByRole('img', { name: 'Vectora OS' });
+  // The sidebar mark (a CSS mask) loads too; wait until its request is done.
   await expect
     .poll(() =>
-      logo.evaluate(
-        (img: HTMLImageElement) => img.complete && img.naturalWidth > 0,
+      page.evaluate(() =>
+        performance
+          .getEntriesByType('resource')
+          .some((entry) =>
+            entry.name.endsWith('/assets/brand/vectora-mark.svg'),
+          ),
       ),
     )
     .toBe(true);

@@ -66,6 +66,16 @@
 
 .brand-logo {
   display: block;
+  inline-size: 2.75rem;
+  block-size: 1.5rem;
+  background: var(--color-sidebar-foreground);
+  mask: url(/assets/brand/vectora-mark.svg) center / contain no-repeat;
+
+  // High-contrast mode replaces backgrounds: keep the mark in the system text colour.
+  @media (forced-colors: active) {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
 }
 
 .brand-name {
