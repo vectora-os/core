@@ -1,7 +1,8 @@
 // Shared by the Projects screens (VX-93, VX-117). Tokens only (docs/ux.md).
+// Lists and the board use the whole width; running text stays readable (see --measure below).
 :host {
   display: block;
-  max-inline-size: 64rem;
+  --measure: 72ch;
 }
 
 // ── Page header ──────────────────────────────────────────────────────────────
@@ -68,6 +69,7 @@
 
 .lead,
 .text {
+  max-inline-size: var(--measure);
   margin: 0;
   font-size: var(--font-size-md);
   line-height: var(--line-height-normal);
@@ -233,6 +235,7 @@
 }
 
 .item .description {
+  max-inline-size: none;
   overflow: hidden;
   flex: 1;
   min-inline-size: 0;
@@ -241,6 +244,7 @@
 }
 
 .description {
+  max-inline-size: var(--measure);
   margin: 0;
   font-size: var(--font-size-sm);
   line-height: var(--line-height-normal);
