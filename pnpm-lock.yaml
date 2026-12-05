@@ -230,7 +230,7 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
-  ng-morph>minimatch: 11.0.9
+  ng-morph>minimatch: 11.0.10
   '@ts-morph/common>minimatch': 11.0.10
   multimatch>minimatch: 11.0.10
 
@@ -13103,7 +13103,7 @@ snapshots:
       '@angular-devkit/schematics': 22.3.0(chokidar@6.0.0)
       '@types/semver': 7.8.0
       jsonc-parser: 3.3.1
-      minimatch: 11.0.9
+      minimatch: 11.0.10
       multimatch: 8.0.0
       ts-morph: 27.0.2
       tslib: 2.8.1

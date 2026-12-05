@@ -26,6 +26,6 @@ minimumReleaseAgeExclude:
 # multimatch 8 bring the same version. minimatch 11 keeps the API (it only drops Node 18).
 # Remove these overrides when ng-morph depends on minimatch >= 11.0.8.
 overrides:
-  'ng-morph>minimatch': 11.0.9
+  'ng-morph>minimatch': 11.0.10
   '@ts-morph/common>minimatch': 11.0.10
   'multimatch>minimatch': 11.0.10
