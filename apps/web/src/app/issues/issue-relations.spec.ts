@@ -180,7 +180,10 @@ describe('IssueRelations', () => {
       api.addRelation.mockRejectedValueOnce(failure);
       await add(fixture, root, 'Blocks', 'vx-99');
       expect(error()).toContain(message);
-      expect(input()?.getAttribute('aria-invalid')).toBe('true');
+      // Taiga marks the field from the control's state, a moment after it changes.
+      await vi.waitFor(() =>
+        expect(input()?.getAttribute('aria-invalid')).toBe('true'),
+      );
       expect(document.activeElement).toBe(input());
     }
     await add(fixture, root, 'Blocks', '   ');
