@@ -15,7 +15,6 @@ import {
 } from '@angular/core';
 import { Router } from '@angular/router';
 import {
-  TUI_DARK_MODE,
   TuiDataList,
   TuiDialog,
   TuiIcon,
@@ -23,7 +22,14 @@ import {
   TuiLabel,
   TuiTextfield,
 } from '@taiga-ui/core';
+import { THEME_FAMILIES } from '@vectora-os/ui';
 import { NAV_ITEMS } from '../navigation';
+import {
+  FAMILY_LABELS,
+  MODE_LABELS,
+  THEME_MODES,
+  ThemeService,
+} from '../theme';
 import { filterCommands, type PaletteCommand } from './commands';
 
 /**
@@ -40,7 +46,7 @@ import { filterCommands, type PaletteCommand } from './commands';
 })
 export class CommandPalette {
   private readonly router = inject(Router);
-  private readonly darkMode = inject(TUI_DARK_MODE);
+  private readonly theme = inject(ThemeService);
   private readonly injector = inject(Injector);
   // The dialog content is this component's template rendered through Taiga's portal; queries see it.
   private readonly queryInput =
@@ -59,10 +65,31 @@ export class CommandPalette {
     })),
     {
       id: 'theme:toggle',
-      label: this.darkMode() ? 'Switch to light theme' : 'Switch to dark theme',
-      icon: this.darkMode() ? '@tui.sun' : '@tui.moon',
-      run: () => this.darkMode.set(!this.darkMode()),
+      label: this.theme.dark()
+        ? 'Switch to light theme'
+        : 'Switch to dark theme',
+      icon: this.theme.dark() ? '@tui.sun' : '@tui.moon',
+      run: () => this.theme.toggleDark(),
     },
+    ...THEME_FAMILIES.filter((family) => family !== this.theme.family()).map(
+      (family) => ({
+        id: `theme:family:${family}`,
+        label: `Theme: ${FAMILY_LABELS[family]}`,
+        icon: '@tui.palette',
+        run: () => this.theme.setFamily(family),
+      }),
+    ),
+    ...THEME_MODES.filter((mode) => mode !== this.theme.mode()).map((mode) => ({
+      id: `theme:mode:${mode}`,
+      label: `Theme mode: ${MODE_LABELS[mode]}`,
+      icon:
+        mode === 'dark'
+          ? '@tui.moon'
+          : mode === 'light'
+            ? '@tui.sun'
+            : '@tui.monitor',
+      run: () => this.theme.setMode(mode),
+    })),
   ]);
 
   protected readonly matches = computed(() =>

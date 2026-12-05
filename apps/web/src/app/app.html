@@ -58,20 +58,7 @@
           }}</span
         >
         }
-        <button
-          appearance="flat-grayscale"
-          size="s"
-          tuiIconButton
-          type="button"
-          class="account-button"
-          [iconStart]="darkMode() ? '@tui.sun' : '@tui.moon'"
-          [attr.aria-label]="
-            darkMode() ? 'Switch to light theme' : 'Switch to dark theme'
-          "
-          (click)="toggleTheme()"
-        >
-          {{ darkMode() ? 'Switch to light theme' : 'Switch to dark theme' }}
-        </button>
+        <vec-theme-menu />
         <button
           appearance="flat-grayscale"
           size="s"

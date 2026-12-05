@@ -2,7 +2,7 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import { TUI_DARK_MODE, provideTaiga } from '@taiga-ui/core';
+import { provideTaiga } from '@taiga-ui/core';
 import type { CurrentUser } from '@vectora-os/contracts';
 import { App } from './app';
 import { appRoutes } from './app.routes';
@@ -107,21 +107,11 @@ describe('App shell', () => {
     );
   });
 
-  it('toggles the theme and labels the button with the next action', async () => {
-    const { fixture, root } = await render();
-    const darkMode = TestBed.inject(TUI_DARK_MODE);
-    const toggle = () =>
-      root.querySelector<HTMLButtonElement>('.account button[tuiIconButton]');
-
-    darkMode.set(false);
-    await fixture.whenStable();
-    expect(toggle()?.getAttribute('aria-label')).toBe('Switch to dark theme');
-
-    toggle()?.click();
-    await fixture.whenStable();
-    expect(darkMode()).toBe(true);
-    expect(localStorage.getItem('tuiDark')).toBe('true');
-    expect(toggle()?.getAttribute('aria-label')).toBe('Switch to light theme');
+  it('offers the theme picker in the account area', async () => {
+    const { root } = await render();
+    expect(
+      root.querySelector('.account vec-theme-menu button[aria-label="Theme"]'),
+    ).not.toBeNull();
   });
 
   it('opens the command palette with Ctrl+K', async () => {

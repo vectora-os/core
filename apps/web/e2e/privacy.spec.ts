@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { expect, test } from '@playwright/test';
+import { pickTheme } from './theme';
 
 // The browser talks only to the instance (VX-74): no fonts, scripts or styles from third-party hosts,
 // so nothing about the team leaks to them and air-gapped installs work the same.
@@ -18,7 +19,7 @@ test('the shell loads nothing from outside the instance', async ({
 
   await page.goto('/');
   await expect(page.locator('tui-root')).toBeAttached();
-  await page.getByRole('button', { name: 'Switch to dark theme' }).click();
+  await pickTheme(page, { mode: 'Dark' });
   // Fonts are requested when text renders and images when they enter the page: wait for both.
   await page.evaluate(() => document.fonts.ready);
   const logo = page

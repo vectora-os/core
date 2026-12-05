@@ -12,6 +12,8 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
     <link rel="manifest" href="manifest.webmanifest" />
     <meta name="theme-color" content="#7c3aed" />
+    <!-- Sets data-theme before first paint; external (not inline) so a strict CSP allows it. -->
+    <script src="theme-boot.js"></script>
   </head>
   <body>
     <vec-root></vec-root>

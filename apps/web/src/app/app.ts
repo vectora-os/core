@@ -21,12 +21,12 @@ import {
 import { filter, map } from 'rxjs';
 import { AuthService } from './auth/auth.service';
 import { HARD_NAVIGATE } from './auth/hard-navigate';
-import { TUI_DARK_MODE, TuiButton, TuiIcon, TuiRoot } from '@taiga-ui/core';
+import { TuiButton, TuiIcon, TuiRoot } from '@taiga-ui/core';
 import { CommandPalette } from './command-palette/command-palette';
 import { isPaletteShortcut } from './command-palette/shortcut';
 import { NAV_GROUPS, type NavItem, sectionOf } from './navigation';
-import { themeName } from '@vectora-os/ui';
-import { storedThemeFamily } from './theme';
+import { ThemeService } from './theme';
+import { ThemeMenu } from './theme-menu/theme-menu';
 
 /** `true` when the deepest active route asks for no shell (sign-in, setup). */
 function isBare(route: ActivatedRouteSnapshot): boolean {
@@ -44,6 +44,7 @@ const CLOSE_TIMEOUT_MS = 2000;
     RouterLink,
     RouterLinkActive,
     RouterOutlet,
+    ThemeMenu,
     TuiButton,
     TuiIcon,
     TuiRoot,
@@ -94,10 +95,6 @@ export class App {
   protected readonly initial = computed(
     () => this.user()?.email.charAt(0).toUpperCase() ?? '',
   );
-  /** Follows the OS until the user picks a theme; the choice is kept in localStorage (`tuiDark`). */
-  protected readonly darkMode = inject(TUI_DARK_MODE);
-  /** The colour family of the theme (`styles/tokens.css` in packages/ui); a picker comes with VX-116. */
-  private readonly themeFamily = storedThemeFamily(this.document.defaultView);
 
   /** The palette's code loads on first use (`@defer`), not with the initial bundle. */
   protected readonly paletteLoaded = signal(false);
@@ -108,12 +105,8 @@ export class App {
   private restoreTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor() {
-    effect(() => {
-      this.document.documentElement.dataset['theme'] = themeName(
-        this.themeFamily,
-        this.darkMode(),
-      );
-    });
+    // Created with the shell, so `data-theme` follows the user's choice from the first render.
+    inject(ThemeService);
     effect(() => {
       if (!this.paletteOpen()) {
         this.restoreFocusAfterClose();
@@ -163,10 +156,6 @@ export class App {
     } else {
       this.openPalette();
     }
-  }
-
-  protected toggleTheme(): void {
-    this.darkMode.set(!this.darkMode());
   }
 
   /**
