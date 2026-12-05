@@ -1,0 +1,4 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Vectora styles: design tokens, then their mapping onto Taiga UI. Load after Taiga's theme. */
+@import './tokens.css';
+@import './taiga.css';

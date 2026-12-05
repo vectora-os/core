@@ -25,6 +25,8 @@ import { TUI_DARK_MODE, TuiButton, TuiIcon, TuiRoot } from '@taiga-ui/core';
 import { CommandPalette } from './command-palette/command-palette';
 import { isPaletteShortcut } from './command-palette/shortcut';
 import { NAV_ITEMS } from './navigation';
+import { themeName } from '@vectora-os/ui';
+import { storedThemeFamily } from './theme';
 
 /** `true` when the deepest active route asks for no shell (sign-in, setup). */
 function isBare(route: ActivatedRouteSnapshot): boolean {
@@ -74,6 +76,8 @@ export class App {
   protected readonly nav = NAV_ITEMS;
   /** Follows the OS until the user picks a theme; the choice is kept in localStorage (`tuiDark`). */
   protected readonly darkMode = inject(TUI_DARK_MODE);
+  /** The colour family of the theme (`styles/tokens.css` in packages/ui); a picker comes with VX-116. */
+  private readonly themeFamily = storedThemeFamily(this.document.defaultView);
   /** The mark has a variant per theme: the light-background one has a deeper palette. */
   protected readonly logo = computed(() =>
     this.darkMode()
@@ -90,6 +94,12 @@ export class App {
   private restoreTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor() {
+    effect(() => {
+      this.document.documentElement.dataset['theme'] = themeName(
+        this.themeFamily,
+        this.darkMode(),
+      );
+    });
     effect(() => {
       if (!this.paletteOpen()) {
         this.restoreFocusAfterClose();

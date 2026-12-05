@@ -1,0 +1,297 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+/*
+ * Vectora design tokens (VX-97). Pages use only these variables, never raw colours or sizes (docs/ux.md).
+ *
+ * A theme is a family and a mode: `data-theme="<family>-<light|dark>"` on <html>, families aqua, luminous,
+ * meadow and orchid. Roles are the same in every theme: background 60 % / brand structure 30 % /
+ * accent actions 10 %. Every pair a page may put together is checked for WCAG 2.2 AA; see the notes at
+ * --color-border-strong and --color-indicator.
+ *
+ * Fonts are the operating system's (VX-74): nothing is loaded from third-party hosts.
+ */
+
+:root {
+  /* Typography */
+  --font-sans:
+    system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', 'Noto Sans',
+    'Liberation Sans', Arial, sans-serif;
+  --font-mono:
+    ui-monospace, 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+  --font-size-xs: 0.75rem;
+  --font-size-sm: 0.8125rem;
+  --font-size-md: 0.875rem;
+  --font-size-lg: 1rem;
+  --font-size-xl: 1.25rem;
+  --font-size-2xl: 1.75rem;
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --line-height-tight: 1.25;
+  --line-height-normal: 1.5;
+
+  /* Spacing: 4 px base */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+
+  /* Shape and elevation */
+  --radius-sm: 0.375rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+  --radius-pill: 999px;
+
+  /* Motion: short, and none under prefers-reduced-motion (docs/ux.md §3) */
+  --duration-fast: 120ms;
+  --duration-normal: 200ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+    --duration-normal: 0ms;
+  }
+}
+
+/* Shared status colours and shadows, light mode. Also the defaults before a theme is applied. */
+:root,
+[data-theme$='-light'] {
+  color-scheme: light;
+  --shadow-sm: 0 1px 2px rgb(24 17 13 / 0.08);
+  --shadow-md: 0 8px 24px rgb(24 17 13 / 0.12);
+  --color-success: #246b57;
+  --color-success-soft: #e7f4ef;
+  --color-warning: #805311;
+  --color-warning-soft: #fff3d6;
+  --color-danger: #a03d50;
+  --color-danger-soft: #f9e9ec;
+  --color-info: #475b9a;
+  --color-info-soft: #e9edfa;
+}
+
+[data-theme$='-dark'] {
+  color-scheme: dark;
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.24);
+  --shadow-md: 0 8px 24px rgb(0 0 0 / 0.32);
+  --color-success: #8cdcc2;
+  --color-success-soft: #213a33;
+  --color-warning: #f3c768;
+  --color-warning-soft: #45371f;
+  --color-danger: #ffa3af;
+  --color-danger-soft: #452633;
+  --color-info: #a6b7f0;
+  --color-info-soft: #242c49;
+}
+
+/*
+ * --color-border is for decorative dividers. Anything a user has to see to operate it (field outlines,
+ * checkboxes) uses --color-border-strong, at least 3:1 against background, surface and muted surface.
+ *
+ * In light aqua, luminous and orchid the accent is below 3:1 against the background. That is fine for
+ * buttons (their label identifies them), but selection indicators (active tab, checked box, progress)
+ * use --color-indicator, which is at least 3:1 in every theme.
+ */
+
+/* 1. Aqua Splash & Dark Chocolate (the default) */
+:root,
+[data-theme='aqua-light'] {
+  --color-background: #fafafa;
+  --color-surface: #ffffff;
+  --color-surface-raised: #ffffff;
+  --color-surface-muted: #f1efed;
+  --color-text: #2b1a12;
+  --color-text-muted: #66554d;
+  --color-border: #e5dfdc;
+  --color-border-strong: #938883;
+  --color-brand: #2b1a12;
+  --color-brand-foreground: #f3ece7;
+  --color-brand-soft: #eee8e4;
+  --color-accent: #3cb4a4;
+  --color-accent-hover: #52c9ba;
+  --color-accent-foreground: #2b1a12;
+  --color-accent-soft: #dff2ef;
+  --color-link: #20695f;
+  --color-focus-ring: #1a7469;
+  --color-sidebar: #2b1a12;
+  --color-sidebar-foreground: #f3ece7;
+}
+
+[data-theme='aqua-dark'] {
+  --color-background: #18110d;
+  --color-surface: #211915;
+  --color-surface-raised: #2a201b;
+  --color-surface-muted: #30251f;
+  --color-text: #f3ece7;
+  --color-text-muted: #c6b5aa;
+  --color-border: #42352f;
+  --color-border-strong: #796e68;
+  --color-brand: #f3ece7;
+  --color-brand-foreground: #18110d;
+  --color-brand-soft: #30251f;
+  --color-accent: #4bd4c2;
+  --color-accent-hover: #6be2d2;
+  --color-accent-foreground: #18110d;
+  --color-accent-soft: #1d3b36;
+  --color-link: #70dccb;
+  --color-focus-ring: #4bd4c2;
+  --color-sidebar: #211915;
+  --color-sidebar-foreground: #f3ece7;
+}
+
+/* 2. Luminous Blue & Cyber Orange */
+[data-theme='luminous-light'] {
+  --color-background: #f4f6fa;
+  --color-surface: #ffffff;
+  --color-surface-raised: #ffffff;
+  --color-surface-muted: #e9edf5;
+  --color-text: #1e2b85;
+  --color-text-muted: #525b78;
+  --color-border: #dce2ef;
+  --color-border-strong: #7b85b9;
+  --color-brand: #1e2b85;
+  --color-brand-foreground: #f4f6fa;
+  --color-brand-soft: #e5eafa;
+  --color-accent: #f26a21;
+  --color-accent-hover: #f77f3d;
+  --color-accent-foreground: #11162b;
+  --color-accent-soft: #ffebdf;
+  --color-link: #223da9;
+  --color-focus-ring: #d84d12;
+  --color-sidebar: #1e2b85;
+  --color-sidebar-foreground: #f4f6fa;
+}
+
+[data-theme='luminous-dark'] {
+  --color-background: #0b0f26;
+  --color-surface: #111735;
+  --color-surface-raised: #161d43;
+  --color-surface-muted: #1c2348;
+  --color-text: #e6e9fa;
+  --color-text-muted: #b5bcdd;
+  --color-border: #2b335c;
+  --color-border-strong: #676d8f;
+  --color-brand: #e6e9fa;
+  --color-brand-foreground: #0b0f26;
+  --color-brand-soft: #1c2348;
+  --color-accent: #ff7a33;
+  --color-accent-hover: #ff9258;
+  --color-accent-foreground: #0b0f26;
+  --color-accent-soft: #3f281e;
+  --color-link: #a9b7ff;
+  --color-focus-ring: #ff7a33;
+  --color-sidebar: #111735;
+  --color-sidebar-foreground: #e6e9fa;
+}
+
+/* 3. Meadowland Eco-Craft */
+[data-theme='meadow-light'] {
+  --color-background: #f9f6f0;
+  --color-surface: #fffdf8;
+  --color-surface-raised: #ffffff;
+  --color-surface-muted: #f0ece2;
+  --color-text: #3a5233;
+  --color-text-muted: #58664f;
+  --color-border: #e4ded2;
+  --color-border-strong: #808b74;
+  --color-brand: #3a5233;
+  --color-brand-foreground: #f9f6f0;
+  --color-brand-soft: #e8ede4;
+  --color-accent: #b66a50;
+  --color-accent-hover: #c67a60;
+  --color-accent-foreground: #170e0a;
+  --color-accent-soft: #f5e2db;
+  --color-link: #4a6d3f;
+  --color-focus-ring: #9b4d37;
+  --color-sidebar: #3a5233;
+  --color-sidebar-foreground: #f9f6f0;
+}
+
+[data-theme='meadow-dark'] {
+  --color-background: #151a14;
+  --color-surface: #1b2219;
+  --color-surface-raised: #20281e;
+  --color-surface-muted: #242e22;
+  --color-text: #eaefe7;
+  --color-text-muted: #b8c1b2;
+  --color-border: #354031;
+  --color-border-strong: #6f786b;
+  --color-brand: #eaefe7;
+  --color-brand-foreground: #151a14;
+  --color-brand-soft: #242e22;
+  --color-accent: #d9876c;
+  --color-accent-hover: #e39a82;
+  --color-accent-foreground: #151a14;
+  --color-accent-soft: #442b24;
+  --color-link: #a8c99a;
+  --color-focus-ring: #d9876c;
+  --color-sidebar: #20281e;
+  --color-sidebar-foreground: #eaefe7;
+}
+
+/* 4. Digital Orchid & Aubergine */
+[data-theme='orchid-light'] {
+  --color-background: #faf6f8;
+  --color-surface: #fffafd;
+  --color-surface-raised: #ffffff;
+  --color-surface-muted: #f3eaf0;
+  --color-text: #2a1625;
+  --color-text-muted: #695663;
+  --color-border: #e8dee5;
+  --color-border-strong: #92848f;
+  --color-brand: #2a1625;
+  --color-brand-foreground: #f5eaf2;
+  --color-brand-soft: #f0e5ec;
+  --color-accent: #f25ca2;
+  --color-accent-hover: #f66ea9;
+  --color-accent-foreground: #2a1625;
+  --color-accent-soft: #f9d6e6;
+  --color-link: #7c3158;
+  --color-focus-ring: #b72e70;
+  --color-sidebar: #2a1625;
+  --color-sidebar-foreground: #f5eaf2;
+}
+
+[data-theme='orchid-dark'] {
+  --color-background: #140b13;
+  --color-surface: #1e121d;
+  --color-surface-raised: #251824;
+  --color-surface-muted: #2b1b29;
+  --color-text: #f5eaf2;
+  --color-text-muted: #c7b7c2;
+  --color-border: #3a2937;
+  --color-border-strong: #766773;
+  --color-brand: #f5eaf2;
+  --color-brand-foreground: #140b13;
+  --color-brand-soft: #2b1b29;
+  --color-accent: #ff7eb9;
+  --color-accent-hover: #ff9cc9;
+  --color-accent-foreground: #140b13;
+  --color-accent-soft: #442237;
+  --color-link: #ff9fcb;
+  --color-focus-ring: #ff7eb9;
+  --color-sidebar: #211620;
+  --color-sidebar-foreground: #f5eaf2;
+}
+
+/* Aliases shared by every theme */
+:root {
+  --color-indicator: var(--color-link);
+  --button-primary-background: var(--color-accent);
+  --button-primary-foreground: var(--color-accent-foreground);
+  --button-primary-hover: var(--color-accent-hover);
+  --input-background: var(--color-surface);
+  --input-border: var(--color-border-strong);
+  --focus-outline: 2px solid var(--color-focus-ring);
+  --focus-outline-offset: 2px;
+  --selection-background: var(--color-accent-soft);
+  --selection-foreground: var(--color-text);
+  --code-background: var(--color-surface-muted);
+  --code-foreground: var(--color-text);
+}

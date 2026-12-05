@@ -95,7 +95,7 @@ function createdElsewhere(state: unknown): CreatedElsewhere | null {
             @for (project of projects(); track project.id) {
               <li class="item">
                 <h2 class="item-title">
-                  <span class="key">{{ project.key }}</span>
+                  <span class="key">{{ project.key }}</span>&ngsp;
                   <a tuiLink [routerLink]="[project.id]">{{ project.name }}</a>
                 </h2>
                 @if (project.description) {
