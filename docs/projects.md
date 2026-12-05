@@ -8,6 +8,25 @@ A project holds its members and their roles; everything else in Vectora OS (issu
 
 - `id` is a UUID. URLs, MCP tools and API tokens (`--project <id>`) use it.
 - `key` is the short human name used in issue keys such as `VX-12`: 2–10 characters, a capital letter first, then capitals and digits. It is set at creation and never changes. `*` is not a key.
+- Wherever a path or a tool names a project, its key works as well as its id, in any case: `/api/projects/VX`, `/api/projects/vx`. The web app shows keys in its addresses (`/projects/VX`); a link with the UUID opens the project and switches the address to the key. Without a role in the project its key answers `404`, exactly like a key that does not exist.
+
+## Object keys
+
+Issues, decisions, documents, agent runs and approval requests get keys of their own when their modules arrive (VX-ADR-34). The UUID stays the internal id: links between objects, evidence, audit, idempotency and `expectedVersion` use it; people and agents see and type keys.
+
+| Object | Key | Number |
+| --- | --- | --- |
+| Issue | `VX-123` | per project |
+| Decision | `VX-ADR-18` | per project |
+| Document | `VX-DOC-7` | per project |
+| Agent run | `VX-RUN-42` | per project |
+| Approval request | `VX-APR-9` | per project |
+| Comment | `VX-123#c5` | per parent; no key of its own |
+
+- Numbers start at 1 for each project and kind, are given out in the transaction that creates the object (`object_key_counter`), never repeat under parallel creation and are never reused. A creation that fails gives its number back.
+- An object moved to another project gets a new key; the old one keeps leading to it (`object_key_alias`).
+- Keys are parsed and formatted in `packages/contracts` (`parseObjectKey`, `formatObjectKey`, `parseCommentRef`); input is case-insensitive, output upper case.
+- Keys are guessable. Protection is `authorize()` on every lookup and the same `404` for a forbidden and a missing object, never the randomness of an id.
 
 ## Who may do what
 

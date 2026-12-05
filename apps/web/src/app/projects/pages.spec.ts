@@ -92,7 +92,7 @@ describe('ProjectListPage', () => {
     expect(root.querySelector('h1')?.textContent).toBe('Projects');
     const link = root.querySelector<HTMLAnchorElement>('.item a');
     expect(link?.textContent).toBe('Vectora');
-    expect(link?.getAttribute('href')).toBe(`/${PROJECT.id}`);
+    expect(link?.getAttribute('href')).toBe(`/${PROJECT.key}`);
     // A screen reader reads the heading as one string: key and name must not run together.
     expect(root.querySelector('.item h2')?.textContent?.trim()).toBe(
       'VX Vectora',
@@ -273,7 +273,7 @@ describe('ProjectNewPage', () => {
       { key: 'VX', name: 'Vectora', description: '' },
       expect.any(String),
     );
-    expect(navigate).toHaveBeenCalledWith(['/projects', PROJECT.id]);
+    expect(navigate).toHaveBeenCalledWith(['/projects', PROJECT.key]);
   });
 
   it('returns to the list when the owner is someone else', async () => {
@@ -324,10 +324,10 @@ describe('ProjectNewPage', () => {
 });
 
 describe('ProjectPage', () => {
-  async function render(user = ADMIN) {
+  async function render(user = ADMIN, ref = PROJECT.key) {
     const ctx = setup(user);
     const fixture = TestBed.createComponent(ProjectPage);
-    fixture.componentRef.setInput('projectId', PROJECT.id);
+    fixture.componentRef.setInput('projectId', ref);
     await fixture.whenStable();
     const root = fixture.nativeElement as HTMLElement;
     const click = async (name: string) => {
@@ -340,6 +340,17 @@ describe('ProjectPage', () => {
     };
     return { ...ctx, fixture, root, click };
   }
+
+  it('puts the key in the address when opened by an old UUID link', async () => {
+    setup();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate');
+    const fixture = TestBed.createComponent(ProjectPage);
+    fixture.componentRef.setInput('projectId', PROJECT.id);
+    await fixture.whenStable();
+    expect(navigate).toHaveBeenCalledWith(['/projects', 'VX'], {
+      replaceUrl: true,
+    });
+  });
 
   it('shows the project, its members and sets the title', async () => {
     const { root } = await render();

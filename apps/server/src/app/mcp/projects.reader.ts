@@ -8,7 +8,8 @@ export const PROJECTS_READER = Symbol('ProjectsReader');
  * (the spike setup, the MCP tests) a fixture with the `demo` project.
  */
 export interface ProjectsReader {
-  get(projectId: string): Promise<ProjectSummary | undefined>;
+  /** A project by its id or key (any case), without authorization: the caller authorizes it. */
+  get(ref: string): Promise<ProjectSummary | undefined>;
 }
 
 export class FixtureProjectsReader implements ProjectsReader {
@@ -24,7 +25,9 @@ export class FixtureProjectsReader implements ProjectsReader {
     },
   ];
 
-  async get(projectId: string): Promise<ProjectSummary | undefined> {
-    return this.projects.find((project) => project.id === projectId);
+  async get(ref: string): Promise<ProjectSummary | undefined> {
+    return this.projects.find(
+      (project) => project.id === ref || project.key === ref.toUpperCase(),
+    );
   }
 }

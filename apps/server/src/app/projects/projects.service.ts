@@ -19,13 +19,15 @@ import {
   projectScope,
   type UserPrincipal,
 } from '@vectora-os/authz';
-import type {
-  AddMemberRequest,
-  CreateProjectRequest,
-  ProjectMember,
-  ProjectSummary,
-  UpdateMemberRequest,
-  UpdateProjectRequest,
+import {
+  isUuid,
+  PROJECT_KEY_PATTERN,
+  type AddMemberRequest,
+  type CreateProjectRequest,
+  type ProjectMember,
+  type ProjectSummary,
+  type UpdateMemberRequest,
+  type UpdateProjectRequest,
 } from '@vectora-os/contracts';
 import { appUser, type Database, project, projectMember } from '@vectora-os/db';
 import { and, asc, count, eq, inArray, sql } from 'drizzle-orm';
@@ -135,9 +137,27 @@ export class ProjectsService {
     return this.load(this.db, projectId);
   }
 
-  /** For read ports (MCP): no authorization here, the caller has already authorized. */
-  async findById(projectId: string): Promise<ProjectSummary | undefined> {
-    if (!UUID.test(projectId)) return undefined;
+  /**
+   * The id of a project named by its UUID or its key, in any case (`vx` → `VX`; VX-ADR-34), or
+   * `undefined`. No authorization: callers authorize the id they get, and answer a missing and a
+   * forbidden project the same way.
+   */
+  async resolveId(ref: string): Promise<string | undefined> {
+    if (isUuid(ref)) return ref.toLowerCase();
+    const key = ref.toUpperCase();
+    if (!PROJECT_KEY_PATTERN.test(key)) return undefined;
+    const [row] = await this.db
+      .select({ id: project.id })
+      .from(project)
+      .where(eq(project.key, key))
+      .limit(1);
+    return row?.id;
+  }
+
+  /** For read ports (MCP): no authorization here, the caller authorizes the project it gets. */
+  async find(ref: string): Promise<ProjectSummary | undefined> {
+    const projectId = await this.resolveId(ref);
+    if (!projectId) return undefined;
     const [row] = await this.db
       .select()
       .from(project)

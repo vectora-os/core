@@ -10,7 +10,7 @@ export const ProjectGetInput = z.object({
     .string()
     .min(1)
     .max(64)
-    .describe('Project id, for example "demo".'),
+    .describe('Project key, for example "VX", or the project id.'),
 });
 
 export type ProjectGetInput = z.infer<typeof ProjectGetInput>;

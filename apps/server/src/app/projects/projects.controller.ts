@@ -7,6 +7,7 @@ import {
   Get,
   HttpStatus,
   Inject,
+  NotFoundException,
   Param,
   Patch,
   Post,
@@ -71,7 +72,8 @@ function parse<T>(schema: Schema<T>, body: unknown): T {
 }
 
 /**
- * Projects and members over REST (VX-92). Sessions only; every mutation needs `Idempotency-Key`
+ * Projects and members over REST (VX-92). `:projectId` is the project's UUID or its key, such as
+ * `VX` (VX-ADR-34). Sessions only; every mutation needs `Idempotency-Key`
  * and, when it changes an existing record, `expectedVersion` (VX-ADR-33).
  */
 @Controller('projects')
@@ -105,8 +107,9 @@ export class ProjectsController {
   @Get(':projectId')
   async get(
     @Req() req: SessionRequest,
-    @Param('projectId') projectId: string,
+    @Param('projectId') projectRef: string,
   ): Promise<ProjectResponse> {
+    const projectId = await this.projectId(projectRef);
     return {
       project: await this.projects.get(await this.principal(req), projectId),
     };
@@ -115,11 +118,12 @@ export class ProjectsController {
   @Patch(':projectId')
   async update(
     @Req() req: SessionRequest,
-    @Param('projectId') projectId: string,
+    @Param('projectId') projectRef: string,
     @Body() body: unknown,
     @Res({ passthrough: true }) res: ServerResponse,
   ): Promise<ProjectResponse> {
     const input = parse(UpdateProjectRequest, body);
+    const projectId = await this.projectId(projectRef);
     return this.mutate(
       req,
       res,
@@ -135,8 +139,9 @@ export class ProjectsController {
   @Get(':projectId/members')
   async members(
     @Req() req: SessionRequest,
-    @Param('projectId') projectId: string,
+    @Param('projectId') projectRef: string,
   ): Promise<ProjectMemberListResponse> {
+    const projectId = await this.projectId(projectRef);
     return {
       members: await this.projects.members(
         await this.principal(req),
@@ -148,11 +153,12 @@ export class ProjectsController {
   @Post(':projectId/members')
   async addMember(
     @Req() req: SessionRequest,
-    @Param('projectId') projectId: string,
+    @Param('projectId') projectRef: string,
     @Body() body: unknown,
     @Res({ passthrough: true }) res: ServerResponse,
   ): Promise<ProjectMemberResponse> {
     const input = parse(AddMemberRequest, body);
+    const projectId = await this.projectId(projectRef);
     return this.mutate(
       req,
       res,
@@ -170,12 +176,13 @@ export class ProjectsController {
   @Patch(':projectId/members/:userId')
   async updateMember(
     @Req() req: SessionRequest,
-    @Param('projectId') projectId: string,
+    @Param('projectId') projectRef: string,
     @Param('userId') userId: string,
     @Body() body: unknown,
     @Res({ passthrough: true }) res: ServerResponse,
   ): Promise<ProjectMemberResponse> {
     const input = parse(UpdateMemberRequest, body);
+    const projectId = await this.projectId(projectRef);
     return this.mutate(
       req,
       res,
@@ -199,7 +206,7 @@ export class ProjectsController {
   @Delete(':projectId/members/:userId')
   async removeMember(
     @Req() req: SessionRequest,
-    @Param('projectId') projectId: string,
+    @Param('projectId') projectRef: string,
     @Param('userId') userId: string,
     @Query('expectedVersion') expected: string | undefined,
     @Res({ passthrough: true }) res: ServerResponse,
@@ -208,6 +215,7 @@ export class ProjectsController {
       ExpectedVersion,
       expected === undefined ? undefined : Number(expected),
     );
+    const projectId = await this.projectId(projectRef);
     await this.mutate(
       req,
       res,
@@ -224,6 +232,16 @@ export class ProjectsController {
         return { status: HttpStatus.NO_CONTENT, body: undefined };
       },
     );
+  }
+
+  /**
+   * The project's id from the path, which may hold its UUID or its key (VX-ADR-34). An unknown key
+   * is 404 here; a known one is authorized by the service, which answers 404 without a role too.
+   */
+  private async projectId(ref: string): Promise<string> {
+    const projectId = await this.projects.resolveId(ref);
+    if (!projectId) throw new NotFoundException('Project not found');
+    return projectId;
   }
 
   private async principal(req: SessionRequest): Promise<UserPrincipal> {

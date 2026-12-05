@@ -21,7 +21,7 @@ import {
   Validators,
 } from '@angular/forms';
 import { Title } from '@angular/platform-browser';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import {
   TuiButton,
   TuiError,
@@ -55,7 +55,7 @@ const ROLE_LABEL: Record<ProjectMember['role'], string> = {
   viewer: 'Viewer',
 };
 
-/** `/projects/:projectId`: a project, its members (read-only) and, for owners, its settings (VX-93). */
+/** `/projects/:projectId` (its key, such as `VX`, or its UUID): a project, its members (read-only) and, for owners, its settings (VX-93). */
 @Component({
   selector: 'vec-project-page',
   imports: [
@@ -315,7 +315,9 @@ export class ProjectPage {
   private readonly injector = inject(Injector);
   private readonly attempt = new IdempotentAttempt();
 
-  /** Bound from the route parameter (withComponentInputBinding). */
+  private readonly router = inject(Router);
+
+  /** Bound from the route parameter (withComponentInputBinding): the key, or a UUID from old links. */
   readonly projectId = input.required<string>();
 
   protected readonly roleLabel = ROLE_LABEL;
@@ -373,6 +375,12 @@ export class ProjectPage {
       this.show(project);
       this.members.set(members);
       this.state.set('ready');
+      // Old links name the project by UUID: show its key in the address instead (VX-ADR-34).
+      if (id !== project.key) {
+        void this.router
+          .navigate(['/projects', project.key], { replaceUrl: true })
+          .catch(() => undefined);
+      }
     } catch (error) {
       if (id !== this.projectId()) return;
       if (error instanceof HttpErrorResponse && error.status === 404) {

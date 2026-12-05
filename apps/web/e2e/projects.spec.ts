@@ -30,8 +30,8 @@ test('an admin creates a project, finds it in the list, opens and renames it', a
   const key = freshKey();
   await createProject(page, key, 'Smoke project');
 
-  // The admin owns it, so the project page opens.
-  await expect(page).toHaveURL(/\/projects\/[0-9a-f-]{36}$/);
+  // The admin owns it, so the project page opens, addressed by its key (VX-ADR-34).
+  await expect(page).toHaveURL(new RegExp(`/projects/${key}$`));
   await expect(
     page.getByRole('heading', { level: 1, name: `${key} Smoke project` }),
   ).toBeVisible();
@@ -77,7 +77,7 @@ test('an admin creates a project, finds it in the list, opens and renames it', a
 test('a taken key is refused with the server message', async ({ page }) => {
   const key = freshKey();
   await createProject(page, key, 'First');
-  await expect(page).toHaveURL(/\/projects\/[0-9a-f-]{36}$/);
+  await expect(page).toHaveURL(new RegExp(`/projects/${key}$`));
   await createProject(page, key, 'Second');
   await expect(page.getByRole('alert')).toContainText(`Key ${key} is taken`);
   await expect(page).toHaveURL(/\/projects\/new$/);
@@ -127,7 +127,7 @@ for (const theme of ['light', 'dark'] as const) {
   }) => {
     const key = freshKey();
     await createProject(page, key, 'Contrast check');
-    await expect(page).toHaveURL(/\/projects\/[0-9a-f-]{36}$/);
+    await expect(page).toHaveURL(new RegExp(`/projects/${key}$`));
     await page.evaluate((dark) => {
       localStorage.setItem('tuiDark', String(dark));
     }, theme === 'dark');
@@ -192,4 +192,21 @@ test('the project list works from the keyboard: move, select, copy, clear', asyn
   await expect(
     list.getByRole('listitem').filter({ hasText: second }).getByRole('link'),
   ).toBeFocused();
+});
+
+test('an old link with the project UUID opens the project under its key', async ({
+  page,
+}) => {
+  const key = freshKey();
+  await createProject(page, key, 'Old link');
+  await expect(page).toHaveURL(new RegExp(`/projects/${key}$`));
+  const reply = await page.request.get(`/api/projects/${key.toLowerCase()}`);
+  expect(reply.status()).toBe(200);
+  const { project } = (await reply.json()) as { project: { id: string } };
+
+  await page.goto(`/projects/${project.id}`);
+  await expect(page).toHaveURL(new RegExp(`/projects/${key}$`));
+  await expect(
+    page.getByRole('heading', { level: 1, name: `${key} Old link` }),
+  ).toBeVisible();
 });

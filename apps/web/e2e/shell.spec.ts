@@ -50,7 +50,7 @@ test('the mark takes the sidebar colour of every theme', async ({ page }) => {
   const colours = () =>
     logo.evaluate((el) => [
       getComputedStyle(el).backgroundColor,
-      getComputedStyle(el.closest('aside')!).color,
+      getComputedStyle(el.closest('aside') ?? el).color,
     ]);
   for (const choice of [
     { family: 'Meadow', mode: 'Light' },
