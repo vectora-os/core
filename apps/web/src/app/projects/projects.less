@@ -30,9 +30,9 @@
 }
 
 .key {
-  font-family: ui-monospace, monospace;
-  font-weight: 600;
-  color: var(--tui-text-secondary);
+  font-family: var(--font-mono);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-muted);
 }
 
 .list {
@@ -44,9 +44,10 @@
 }
 
 .item {
-  padding: 1rem;
-  border: 1px solid var(--tui-border-normal);
-  border-radius: var(--tui-radius-m);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
 }
 
 .item-title {

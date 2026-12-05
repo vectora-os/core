@@ -1,0 +1,186 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+/*
+ * Taiga UI reads its own variables (--tui-*). Here they are taken from the Vectora tokens, so Taiga
+ * components follow the active theme. Taiga sets its palette on `[tuiTheme]` (the <body>), which would
+ * win over <html>; the selector below repeats on every `[tuiTheme]` element. This file loads after
+ * Taiga's theme, so the same specificity on :root wins too.
+ */
+:root,
+:root [tuiTheme] {
+  --tui-typography-family-text: var(--font-sans);
+  --tui-typography-family-display: var(--font-sans);
+
+  --tui-radius-xs: var(--radius-sm);
+  --tui-radius-s: var(--radius-md);
+  --tui-radius-m: var(--radius-md);
+  --tui-radius-l: var(--radius-lg);
+  --tui-radius-xl: var(--radius-xl);
+
+  /* Backgrounds */
+  --tui-background-base: var(--color-surface);
+  --tui-background-base-alt: var(--color-background);
+  --tui-background-neutral-1: color-mix(
+    in srgb,
+    var(--color-text) 6%,
+    transparent
+  );
+  --tui-background-neutral-1-hover: color-mix(
+    in srgb,
+    var(--color-text) 10%,
+    transparent
+  );
+  --tui-background-neutral-1-pressed: color-mix(
+    in srgb,
+    var(--color-text) 14%,
+    transparent
+  );
+  --tui-background-neutral-2: color-mix(
+    in srgb,
+    var(--color-text) 10%,
+    transparent
+  );
+  --tui-background-neutral-2-hover: color-mix(
+    in srgb,
+    var(--color-text) 14%,
+    transparent
+  );
+  --tui-background-neutral-2-pressed: color-mix(
+    in srgb,
+    var(--color-text) 18%,
+    transparent
+  );
+  --tui-background-accent-1: var(--color-accent);
+  --tui-background-accent-1-hover: var(--color-accent-hover);
+  --tui-background-accent-1-pressed: color-mix(
+    in srgb,
+    var(--color-accent) 85%,
+    var(--color-text)
+  );
+  --tui-background-accent-2: var(--color-brand);
+  --tui-background-accent-2-hover: color-mix(
+    in srgb,
+    var(--color-brand) 88%,
+    var(--color-background)
+  );
+  --tui-background-accent-2-pressed: color-mix(
+    in srgb,
+    var(--color-brand) 76%,
+    var(--color-background)
+  );
+  --tui-background-accent-opposite: var(--color-text);
+  --tui-background-accent-opposite-hover: color-mix(
+    in srgb,
+    var(--color-text) 88%,
+    var(--color-background)
+  );
+  --tui-background-accent-opposite-pressed: color-mix(
+    in srgb,
+    var(--color-text) 76%,
+    var(--color-background)
+  );
+  --tui-background-elevation-1: var(--color-surface-raised);
+  --tui-background-elevation-2: var(--color-surface-raised);
+  --tui-background-elevation-3: var(--color-surface-raised);
+
+  /* Other */
+  --tui-service-selection-background: var(--selection-background);
+  --tui-border-normal: var(--color-border);
+  --tui-border-hover: var(--color-border-strong);
+  --tui-border-focus: var(--color-focus-ring);
+
+  /* Statuses */
+  --tui-status-negative: var(--color-danger);
+  --tui-status-negative-pale: var(--color-danger-soft);
+  --tui-status-negative-pale-hover: color-mix(
+    in srgb,
+    var(--color-danger) 16%,
+    var(--color-danger-soft)
+  );
+  --tui-status-positive: var(--color-success);
+  --tui-status-positive-pale: var(--color-success-soft);
+  --tui-status-positive-pale-hover: color-mix(
+    in srgb,
+    var(--color-success) 16%,
+    var(--color-success-soft)
+  );
+  --tui-status-warning: var(--color-warning);
+  --tui-status-warning-pale: var(--color-warning-soft);
+  --tui-status-warning-pale-hover: color-mix(
+    in srgb,
+    var(--color-warning) 16%,
+    var(--color-warning-soft)
+  );
+  --tui-status-info: var(--color-info);
+  --tui-status-info-pale: var(--color-info-soft);
+  --tui-status-info-pale-hover: color-mix(
+    in srgb,
+    var(--color-info) 16%,
+    var(--color-info-soft)
+  );
+  --tui-status-neutral: var(--color-text-muted);
+
+  /* Text. Taiga's tertiary text (40 % opacity) is below AA; it is the muted colour here. */
+  --tui-text-primary: var(--color-text);
+  --tui-text-secondary: var(--color-text-muted);
+  --tui-text-tertiary: var(--color-text-muted);
+  --tui-text-primary-on-accent-1: var(--color-accent-foreground);
+  --tui-text-primary-on-accent-2: var(--color-brand-foreground);
+  --tui-text-action: var(--color-link);
+  --tui-text-action-hover: color-mix(
+    in srgb,
+    var(--color-link) 80%,
+    var(--color-text)
+  );
+  --tui-text-positive: var(--color-success);
+  --tui-text-positive-hover: color-mix(
+    in srgb,
+    var(--color-success) 80%,
+    var(--color-text)
+  );
+  --tui-text-negative: var(--color-danger);
+  --tui-text-negative-hover: color-mix(
+    in srgb,
+    var(--color-danger) 80%,
+    var(--color-text)
+  );
+
+  /* Shadows */
+  --tui-shadow-small: var(--shadow-sm);
+  --tui-shadow-small-hover: var(--shadow-md);
+  --tui-shadow-medium: var(--shadow-md);
+  --tui-shadow-medium-hover: var(--shadow-md);
+  --tui-shadow-popup: var(--shadow-md);
+}
+
+/*
+ * Controls a user has to find need a 3:1 outline (WCAG 1.4.11), and the focus outline of a field must
+ * stand out in the light themes where the accent does not. Only inside these controls.
+ */
+:root [tuiAppearance][data-appearance='textfield'] {
+  --tui-border-normal: var(--color-border-strong);
+  --tui-background-accent-1: var(--color-focus-ring);
+}
+
+/* A checked box is a selection indicator: --color-indicator, with the mark in the surface colour. */
+:root [tuiCheckbox],
+:root [tuiRadio] {
+  --tui-border-normal: var(--color-border-strong);
+  --tui-background-accent-1: var(--color-indicator);
+  --tui-background-accent-1-hover: color-mix(
+    in srgb,
+    var(--color-indicator) 85%,
+    var(--color-text)
+  );
+  --tui-background-accent-1-pressed: color-mix(
+    in srgb,
+    var(--color-indicator) 75%,
+    var(--color-text)
+  );
+  --tui-text-primary-on-accent-1: var(--color-surface);
+}
+
+:root ::selection {
+  background: var(--selection-background);
+  color: var(--selection-foreground);
+}

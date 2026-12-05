@@ -107,8 +107,14 @@ test('the theme follows the toggle and survives a reload', async ({ page }) => {
   await expect(toDark).toBeVisible();
   await expect(page.locator('body')).not.toHaveAttribute('tuiTheme', 'dark');
 
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-theme',
+    'aqua-light',
+  );
+
   await toDark.click();
   await expect(page.locator('body')).toHaveAttribute('tuiTheme', 'dark');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'aqua-dark');
 
   await page.reload();
   await expect(page.locator('body')).toHaveAttribute('tuiTheme', 'dark');
@@ -204,72 +210,86 @@ test('query strings do not bind to page inputs', async ({ page }) => {
   ).toBeVisible();
 });
 
+/** Theme families of packages/ui (`THEME_FAMILIES`), each checked in both modes. */
+const THEME_FAMILIES = ['aqua', 'luminous', 'meadow', 'orchid'] as const;
 const THEME_ATTRIBUTE = { light: null, dark: 'dark' } as const;
 
-for (const theme of ['light', 'dark'] as const) {
-  test(`text the shell renders meets WCAG AA (4.5:1) in the ${theme} theme`, async ({
-    page,
-  }) => {
-    await page.evaluate((dark) => {
-      localStorage.setItem('tuiDark', String(dark));
-    }, theme === 'dark');
-    await page.reload();
-    await expect
-      .poll(() => page.locator('body').getAttribute('tuiTheme'))
-      .toBe(THEME_ATTRIBUTE[theme]);
+for (const family of THEME_FAMILIES) {
+  for (const mode of ['light', 'dark'] as const) {
+    const theme = `${family}-${mode}`;
 
-    const nav = page.getByRole('navigation', { name: 'Main' });
-    const paletteButton = page.getByRole('button', {
-      name: 'Search or run a command',
+    test(`text the shell renders meets WCAG AA (4.5:1) in the ${theme} theme`, async ({
+      page,
+    }) => {
+      await page.evaluate(
+        ([f, dark]) => {
+          localStorage.setItem('vecThemeFamily', f);
+          localStorage.setItem('tuiDark', String(dark));
+        },
+        [family, mode === 'dark'] as const,
+      );
+      await page.reload();
+      await expect
+        .poll(() => page.locator('body').getAttribute('tuiTheme'))
+        .toBe(THEME_ATTRIBUTE[mode]);
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+
+      const nav = page.getByRole('navigation', { name: 'Main' });
+      const paletteButton = page.getByRole('button', {
+        name: 'Search or run a command',
+      });
+      const results: { what: string; ratio: number }[] = [];
+      const check = async (what: string, target: Locator) => {
+        results.push({ what, ratio: await target.evaluate(measureContrast) });
+      };
+
+      await page.mouse.move(700, 500);
+      await settle(page);
+      await check('palette button', paletteButton.locator('.palette-label'));
+      await check('shortcut hint', paletteButton.locator('kbd'));
+      await check('nav link', nav.getByRole('link', { name: 'Issues' }));
+      await check(
+        'active nav link',
+        nav.getByRole('link', { name: 'Projects' }),
+      );
+      await check('page heading', page.locator('main h1'));
+      await check('page text', page.locator('main p').first());
+
+      await paletteButton.hover();
+      await settle(page);
+      await check(
+        'palette button, hover',
+        paletteButton.locator('.palette-label'),
+      );
+      await nav.getByRole('link', { name: 'Issues' }).hover();
+      await settle(page);
+      await check('nav link, hover', nav.getByRole('link', { name: 'Issues' }));
+      await page.mouse.move(700, 500);
+
+      await page.keyboard.press('Tab');
+      await settle(page);
+      await check(
+        'skip link, focused',
+        page.getByRole('link', { name: 'Skip to content' }),
+      );
+
+      await page.keyboard.press('Control+k');
+      const dialog = page.getByRole('dialog', { name: 'Command palette' });
+      await expect(dialog.getByLabel('Type a command')).toBeFocused();
+      await settle(page);
+      await check(
+        'dialog heading',
+        dialog.getByRole('heading', { name: 'Command palette' }),
+      );
+      await check('option', dialog.getByRole('option').first());
+      await page.keyboard.press('ArrowDown');
+      await settle(page);
+      await check('option, focused', dialog.getByRole('option').first());
+      await dialog.getByLabel('Type a command').fill('zzzz');
+      await check('no matches', dialog.getByText('No matching commands'));
+
+      const failing = results.filter((r) => r.ratio < 4.5);
+      expect(failing, JSON.stringify(results)).toEqual([]);
     });
-    const results: { what: string; ratio: number }[] = [];
-    const check = async (what: string, target: Locator) => {
-      results.push({ what, ratio: await target.evaluate(measureContrast) });
-    };
-
-    await page.mouse.move(700, 500);
-    await settle(page);
-    await check('palette button', paletteButton.locator('.palette-label'));
-    await check('shortcut hint', paletteButton.locator('kbd'));
-    await check('nav link', nav.getByRole('link', { name: 'Issues' }));
-    await check('active nav link', nav.getByRole('link', { name: 'Projects' }));
-    await check('page heading', page.locator('main h1'));
-    await check('page text', page.locator('main p').first());
-
-    await paletteButton.hover();
-    await settle(page);
-    await check(
-      'palette button, hover',
-      paletteButton.locator('.palette-label'),
-    );
-    await nav.getByRole('link', { name: 'Issues' }).hover();
-    await settle(page);
-    await check('nav link, hover', nav.getByRole('link', { name: 'Issues' }));
-    await page.mouse.move(700, 500);
-
-    await page.keyboard.press('Tab');
-    await settle(page);
-    await check(
-      'skip link, focused',
-      page.getByRole('link', { name: 'Skip to content' }),
-    );
-
-    await page.keyboard.press('Control+k');
-    const dialog = page.getByRole('dialog', { name: 'Command palette' });
-    await expect(dialog.getByLabel('Type a command')).toBeFocused();
-    await settle(page);
-    await check(
-      'dialog heading',
-      dialog.getByRole('heading', { name: 'Command palette' }),
-    );
-    await check('option', dialog.getByRole('option').first());
-    await page.keyboard.press('ArrowDown');
-    await settle(page);
-    await check('option, focused', dialog.getByRole('option').first());
-    await dialog.getByLabel('Type a command').fill('zzzz');
-    await check('no matches', dialog.getByText('No matching commands'));
-
-    const failing = results.filter((r) => r.ratio < 4.5);
-    expect(failing, JSON.stringify(results)).toEqual([]);
-  });
+  }
 }

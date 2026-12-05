@@ -1,16 +1,9 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 /*
- * Fonts come from the operating system (VX-74): the instance loads nothing from third-party hosts,
- * and air-gapped installs look the same as connected ones. Taiga's default theme asks for Manrope
- * from Google Fonts (@taiga-ui/styles/taiga-ui-fonts.css), which the build no longer includes.
+ * Colours, sizes and fonts come from the design tokens in packages/ui (VX-97), loaded before this file.
+ * Fonts are the operating system's (VX-74): the instance loads nothing from third-party hosts.
  */
-:root {
-  --tui-typography-family-text:
-    system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', 'Noto Sans',
-    'Liberation Sans', Arial, sans-serif;
-  --tui-typography-family-display: var(--tui-typography-family-text);
-}
 
 /* Text for screen readers only. */
 .visually-hidden {

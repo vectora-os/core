@@ -33,6 +33,7 @@
         ],
         "styles": [
           "@taiga-ui/styles/taiga-ui-theme.css",
+          "packages/ui/src/styles/index.css",
           "apps/web/src/styles.less"
         ]
       },

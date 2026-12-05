@@ -93,7 +93,10 @@ describe('ProjectListPage', () => {
     const link = root.querySelector<HTMLAnchorElement>('.item a');
     expect(link?.textContent).toBe('Vectora');
     expect(link?.getAttribute('href')).toBe(`/${PROJECT.id}`);
-    expect(text(root)).toContain('VX');
+    // A screen reader reads the heading as one string: key and name must not run together.
+    expect(root.querySelector('.item h2')?.textContent?.trim()).toBe(
+      'VX Vectora',
+    );
     expect(text(root)).toContain('The workspace itself');
   });
 
