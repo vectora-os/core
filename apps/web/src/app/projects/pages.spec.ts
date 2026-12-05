@@ -108,6 +108,35 @@ describe('ProjectListPage', () => {
     expect(text(root)).not.toContain('New project');
   });
 
+  it('copies the keys of the selected projects', async () => {
+    const { api } = setup();
+    api.list.mockResolvedValue([
+      PROJECT,
+      { ...PROJECT, id: 'f1a2b3c4-0000-4000-8000-000000000002', key: 'CORE' },
+    ]);
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+    const fixture = TestBed.createComponent(ProjectListPage);
+    await fixture.whenStable();
+    const root = fixture.nativeElement as HTMLElement;
+    for (const box of root.querySelectorAll<HTMLInputElement>('.select')) {
+      box.click();
+    }
+    await fixture.whenStable();
+    expect(root.querySelector('[role="region"]')?.textContent).toContain(
+      '2 selected',
+    );
+    [...root.querySelectorAll('button')]
+      .find((b) => b.textContent?.includes('Copy keys'))
+      ?.click();
+    await fixture.whenStable();
+    expect(writeText).toHaveBeenCalledWith('VX, CORE');
+    expect(text(root)).toContain('Copied 2 keys');
+  });
+
   it('shows when each project changed', async () => {
     setup();
     const fixture = TestBed.createComponent(ProjectListPage);

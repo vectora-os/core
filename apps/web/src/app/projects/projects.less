@@ -108,6 +108,77 @@
   outline-offset: -2px;
 }
 
+// The selection box sits above the row's stretched link. It shows on hover, on focus, once
+// anything is selected, and always on touch screens (no hover there).
+.select-target {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  margin-inline: calc(-1 * var(--space-1));
+  cursor: pointer;
+}
+
+.select {
+  flex: none;
+  inline-size: 1rem;
+  block-size: 1rem;
+  margin: 0;
+  accent-color: var(--color-indicator);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--duration-fast);
+}
+
+.item:hover .select,
+.item:focus-within .select,
+.select:focus-visible,
+.panel:has(.item_selected) .select {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .select {
+    opacity: 1;
+  }
+}
+
+.item_selected,
+.item_selected:hover {
+  background: var(--selection-background);
+}
+
+// Quiet: a line of muted text with neutral key caps, aligned with the rows' text.
+.list-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  margin: var(--space-2) 0 0;
+  padding-inline: var(--space-4);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+
+  kbd {
+    display: inline-block;
+    min-inline-size: 1.25em;
+    margin-inline-end: var(--space-1);
+    padding: 0 var(--space-1);
+    border: 1px solid var(--color-border);
+    border-block-end-width: 2px;
+    border-radius: var(--radius-sm);
+    font-family: var(--font-sans);
+    font-size: var(--font-size-xs);
+    line-height: 1.4;
+    text-align: center;
+    color: var(--color-text-muted);
+    background: var(--color-surface);
+  }
+}
+
 .row-main {
   display: flex;
   flex: 1;
@@ -422,4 +493,23 @@
   .updated {
     flex-basis: 100%;
   }
+}
+
+// Actions on the selection bar read as buttons, not as text.
+vec-bulk-bar {
+  --tui-background-neutral-1: color-mix(
+    in srgb,
+    var(--color-text) 10%,
+    transparent
+  );
+  --tui-background-neutral-1-hover: color-mix(
+    in srgb,
+    var(--color-text) 16%,
+    transparent
+  );
+  --tui-background-neutral-1-pressed: color-mix(
+    in srgb,
+    var(--color-text) 20%,
+    transparent
+  );
 }

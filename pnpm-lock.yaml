@@ -528,7 +528,11 @@ importers:
         specifier: 8.23.1
         version: 8.23.1
 
-  packages/ui: {}
+  packages/ui:
+    dependencies:
+      '@angular/core':
+        specifier: ^22.3.0
+        version: 22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2)
 
 packages:
 

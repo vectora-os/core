@@ -149,3 +149,47 @@ for (const theme of ['light', 'dark'] as const) {
     }
   });
 }
+
+test('the project list works from the keyboard: move, select, copy, clear', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const first = freshKey();
+  const second = freshKey();
+  await createProject(page, first, 'Keyboard one');
+  await createProject(page, second, 'Keyboard two');
+  await page.goto('/projects');
+  const list = page.getByRole('main').getByRole('list').first();
+  const links = list.getByRole('link');
+  await expect(links.first()).toBeVisible();
+
+  // One tab stop for the whole list; j/k move between rows.
+  await links.first().focus();
+  await page.keyboard.press('j');
+  await expect(links.nth(1)).toBeFocused();
+  await page.keyboard.press('k');
+  await expect(links.first()).toBeFocused();
+
+  // Select the two new projects with x and copy their keys.
+  for (const key of [first, second]) {
+    const link = list
+      .getByRole('listitem')
+      .filter({ hasText: key })
+      .getByRole('link');
+    await link.focus();
+    await page.keyboard.press('x');
+  }
+  const bar = page.getByRole('region', { name: 'Selection' });
+  await expect(bar).toContainText('2 selected');
+  await bar.getByRole('button', { name: 'Copy keys' }).click();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copied.split(', ').sort()).toEqual([first, second].sort());
+
+  // Escape on the bar's button clears too, and focus goes back to the list.
+  await page.keyboard.press('Escape');
+  await expect(bar).toBeHidden();
+  await expect(
+    list.getByRole('listitem').filter({ hasText: second }).getByRole('link'),
+  ).toBeFocused();
+});
