@@ -36,7 +36,12 @@ async function createProject(page: Page, name: string): Promise<string> {
 async function createIssue(
   page: Page,
   key: string,
-  issue: { title: string; status?: string; priority?: string },
+  issue: {
+    title: string;
+    description?: string;
+    status?: string;
+    priority?: string;
+  },
 ): Promise<void> {
   const reply = await page.request.post(`/api/projects/${key}/issues`, {
     data: issue,
@@ -200,6 +205,38 @@ test('Issues in the sidebar opens the last project; the list works from the keyb
   );
   await page.keyboard.press('Escape');
   await expect(bar).toBeHidden();
+});
+
+test('on a wide screen the list uses the whole width, the issue text a readable line', async ({
+  page,
+}) => {
+  const key = await createProject(page, 'Wide');
+  await createIssue(page, key, {
+    title: 'Wide',
+    description: 'word '.repeat(200),
+  });
+  await page.setViewportSize({ width: 1800, height: 900 });
+  await page.goto(`/projects/${key}/issues`);
+  const list = page.getByRole('list', { name: 'Issues' });
+  await expect(list).toBeVisible();
+  // Wider than the old 64rem (1024 px) cap.
+  expect((await list.boundingBox())?.width ?? 0).toBeGreaterThan(1100);
+
+  await page.goto(`/issues/${key}-1`);
+  const text = page
+    .getByRole('region', { name: 'Description' })
+    .locator('vec-markdown');
+  await expect(text).toBeVisible();
+  const { width, ch } = await text.evaluate((el) => {
+    const probe = document.createElement('span');
+    probe.style.inlineSize = '1ch';
+    probe.style.display = 'inline-block';
+    el.append(probe);
+    const ch = probe.getBoundingClientRect().width;
+    probe.remove();
+    return { width: el.getBoundingClientRect().width, ch };
+  });
+  expect(width).toBeLessThanOrEqual(72 * ch + 1);
 });
 
 test('the issues screen reflows at 320 px without horizontal scrolling', async ({

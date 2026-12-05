@@ -2,6 +2,8 @@
 // component's template, so the rules reach it through ::ng-deep under this host only.
 :host {
   display: block;
+  // A readable line, however wide the page (owner's decision 06.12.2026).
+  max-inline-size: 72ch;
   font-size: var(--font-size-md);
   line-height: var(--line-height-normal);
   color: var(--color-text);
