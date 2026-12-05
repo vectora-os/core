@@ -33,30 +33,33 @@ test('the header shows the Vectora logo, linking home', async ({ page }) => {
   const home = page.getByRole('link', { name: 'Vectora OS' });
   const logo = home.getByRole('img', { name: 'Vectora OS' });
   await expect(logo).toBeVisible();
-  // Loaded, not a broken image (the build copies it from docs/assets).
-  expect(
-    await logo.evaluate(
-      (img: HTMLImageElement) => img.complete && img.naturalWidth > 0,
-    ),
-  ).toBe(true);
+  // The mask image exists (the build copies it from docs/assets).
+  const mask = await logo.evaluate((el) => getComputedStyle(el).maskImage);
+  const src = /url\("?([^")]+)"?\)/.exec(mask)?.[1] ?? '';
+  expect(src).toContain('assets/brand/vectora-mark.svg');
+  expect((await page.request.get(src)).status()).toBe(200);
 
   await home.click();
   await expect(page).toHaveURL(/\/projects$/);
 });
 
-test('the logo is the dark-background mark in both modes', async ({ page }) => {
-  // The brand sits on the sidebar, which is dark in every theme.
+test('the mark takes the sidebar colour of every theme', async ({ page }) => {
   const logo = page
     .getByRole('link', { name: 'Vectora OS' })
     .getByRole('img', { name: 'Vectora OS' });
-  await expect(logo).toHaveAttribute('src', 'assets/brand/vectora-mark.svg');
-  await pickTheme(page, { mode: 'Dark' });
-  await expect(logo).toHaveAttribute('src', 'assets/brand/vectora-mark.svg');
-  expect(
-    await logo.evaluate(
-      (img: HTMLImageElement) => img.complete && img.naturalWidth > 0,
-    ),
-  ).toBe(true);
+  const colours = () =>
+    logo.evaluate((el) => [
+      getComputedStyle(el).backgroundColor,
+      getComputedStyle(el.closest('aside')!).color,
+    ]);
+  for (const choice of [
+    { family: 'Meadow', mode: 'Light' },
+    { family: 'Luminous', mode: 'Dark' },
+  ] as const) {
+    await pickTheme(page, choice);
+    const [mark, sidebar] = await colours();
+    expect(mark).toBe(sidebar);
+  }
 });
 
 test('the sidebar reaches every module and marks the current one', async ({

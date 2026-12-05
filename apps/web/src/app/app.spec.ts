@@ -67,10 +67,9 @@ describe('App shell', () => {
     expect(root.querySelector('a.skip-link')?.getAttribute('href')).toBe(
       '#main',
     );
-    // The brand sits on the sidebar, which is dark in every theme: the dark-background mark.
-    const logo = root.querySelector<HTMLImageElement>('aside a.brand img');
-    expect(logo?.getAttribute('alt')).toBe('Vectora OS');
-    expect(logo?.getAttribute('src')).toBe('assets/brand/vectora-mark.svg');
+    // The mark is drawn as a mask in the sidebar's colour; the link keeps its accessible name.
+    const logo = root.querySelector('aside a.brand [role="img"]');
+    expect(logo?.getAttribute('aria-label')).toBe('Vectora OS');
   });
 
   it('links every MVP module from the sidebar', async () => {
