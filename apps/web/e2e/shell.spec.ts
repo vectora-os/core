@@ -43,25 +43,19 @@ test('the header shows the Vectora logo, linking home', async ({ page }) => {
   await expect(page).toHaveURL(/\/projects$/);
 });
 
-test('the logo follows the theme', async ({ page }) => {
+test('the logo is the dark-background mark in both modes', async ({ page }) => {
+  // The brand sits on the sidebar, which is dark in every theme.
   const logo = page
     .getByRole('link', { name: 'Vectora OS' })
     .getByRole('img', { name: 'Vectora OS' });
-  const loaded = () =>
-    logo.evaluate(
-      (img: HTMLImageElement) => img.complete && img.naturalWidth > 0,
-    );
-
+  await expect(logo).toHaveAttribute('src', 'assets/brand/vectora-mark.svg');
   await page.getByRole('button', { name: 'Switch to dark theme' }).click();
   await expect(logo).toHaveAttribute('src', 'assets/brand/vectora-mark.svg');
-  await expect.poll(loaded).toBe(true);
-
-  await page.getByRole('button', { name: 'Switch to light theme' }).click();
-  await expect(logo).toHaveAttribute(
-    'src',
-    'assets/brand/vectora-mark-light.svg',
-  );
-  await expect.poll(loaded).toBe(true);
+  expect(
+    await logo.evaluate(
+      (img: HTMLImageElement) => img.complete && img.naturalWidth > 0,
+    ),
+  ).toBe(true);
 });
 
 test('the sidebar reaches every module and marks the current one', async ({
@@ -253,6 +247,15 @@ for (const family of THEME_FAMILIES) {
         nav.getByRole('link', { name: 'Projects' }),
       );
       await check('page heading', page.locator('main h1'));
+      await check(
+        'nav group title',
+        nav.getByRole('heading', { name: 'Work' }),
+      );
+      await check('signed-in email', page.locator('.account .user'));
+      await check(
+        'breadcrumb',
+        page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link'),
+      );
       await check('page text', page.locator('main p').first());
 
       await paletteButton.hover();

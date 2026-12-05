@@ -24,7 +24,7 @@ import { HARD_NAVIGATE } from './auth/hard-navigate';
 import { TUI_DARK_MODE, TuiButton, TuiIcon, TuiRoot } from '@taiga-ui/core';
 import { CommandPalette } from './command-palette/command-palette';
 import { isPaletteShortcut } from './command-palette/shortcut';
-import { NAV_ITEMS } from './navigation';
+import { NAV_GROUPS, type NavItem, sectionOf } from './navigation';
 import { themeName } from '@vectora-os/ui';
 import { storedThemeFamily } from './theme';
 
@@ -73,17 +73,31 @@ export class App {
   /** Sign-out failed on the server: the session may still be valid, so the user is told. */
   protected readonly signOutFailed = signal(false);
   private readonly hardNavigate = inject(HARD_NAVIGATE);
-  protected readonly nav = NAV_ITEMS;
+  protected readonly navGroups = NAV_GROUPS;
+  private readonly url = toSignal(
+    this.router.events.pipe(
+      filter((event) => event instanceof NavigationEnd),
+      map((event) => event.urlAfterRedirects),
+    ),
+    { initialValue: this.router.url },
+  );
+  /** The breadcrumb: the section's group, the section, and whether the page is the section itself. */
+  protected readonly section = computed(() => {
+    const url = this.url();
+    const item: NavItem | undefined = sectionOf(url);
+    if (!item) return null;
+    const group = NAV_GROUPS.find((g) => g.items.includes(item))?.title ?? null;
+    const exact = url.split(/[?#]/)[0].replace(/\/+$/, '') === `/${item.path}`;
+    return { group, item, exact };
+  });
+  /** The first letter of the signed-in email, for the avatar. */
+  protected readonly initial = computed(
+    () => this.user()?.email.charAt(0).toUpperCase() ?? '',
+  );
   /** Follows the OS until the user picks a theme; the choice is kept in localStorage (`tuiDark`). */
   protected readonly darkMode = inject(TUI_DARK_MODE);
   /** The colour family of the theme (`styles/tokens.css` in packages/ui); a picker comes with VX-116. */
   private readonly themeFamily = storedThemeFamily(this.document.defaultView);
-  /** The mark has a variant per theme: the light-background one has a deeper palette. */
-  protected readonly logo = computed(() =>
-    this.darkMode()
-      ? 'assets/brand/vectora-mark.svg'
-      : 'assets/brand/vectora-mark-light.svg',
-  );
 
   /** The palette's code loads on first use (`@defer`), not with the initial bundle. */
   protected readonly paletteLoaded = signal(false);

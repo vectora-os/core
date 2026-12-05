@@ -108,6 +108,39 @@ describe('ProjectListPage', () => {
     expect(text(root)).not.toContain('New project');
   });
 
+  it('shows when each project changed', async () => {
+    setup();
+    const fixture = TestBed.createComponent(ProjectListPage);
+    await fixture.whenStable();
+    const time = (fixture.nativeElement as HTMLElement).querySelector(
+      '.item time',
+    );
+    expect(time?.getAttribute('datetime')).toBe(PROJECT.updatedAt);
+    expect(time?.textContent).toMatch(/^\s*Updated \S/);
+  });
+
+  it('announces the load while it runs', async () => {
+    const { api } = setup();
+    api.list.mockReturnValue(new Promise(() => undefined));
+    const fixture = TestBed.createComponent(ProjectListPage);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('[role="status"]')?.textContent).toContain(
+      'Loading projects',
+    );
+  });
+
+  it('offers an admin with no projects the first step', async () => {
+    const { api } = setup();
+    api.list.mockResolvedValue([]);
+    const fixture = TestBed.createComponent(ProjectListPage);
+    await fixture.whenStable();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('h2')?.textContent).toBe('No projects yet');
+    expect(text(root)).toContain('Create the first one');
+    expect(text(root)).toContain('New project');
+  });
+
   it('tells a user without projects whom to ask', async () => {
     const { api } = setup(PLAIN);
     api.list.mockResolvedValue([]);
