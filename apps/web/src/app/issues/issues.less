@@ -35,7 +35,24 @@
   opacity: 0.8;
 }
 
-// ── Status filter ────────────────────────────────────────────────────────────
+// ── View switch and status filter ────────────────────────────────────────────
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-2) var(--space-6);
+  margin-block-end: var(--space-4);
+
+  .filters {
+    margin: 0;
+  }
+}
+
+.view-switch {
+  display: flex;
+  gap: var(--space-2);
+}
 
 .filters {
   display: flex;

@@ -1,0 +1,158 @@
+// The issue board (VX-126). Tokens only (docs/ux.md).
+
+.board {
+  display: grid;
+  grid-auto-columns: minmax(15rem, 1fr);
+  grid-auto-flow: column;
+  gap: var(--space-3);
+  overflow-x: auto;
+  padding-block-end: var(--space-2);
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-muted);
+}
+
+.column-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3) var(--space-3) var(--space-2);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+}
+
+.column-count {
+  margin-inline-start: auto;
+  font-weight: var(--font-weight-medium);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+}
+
+.cards {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-block-size: 4rem;
+  margin: 0;
+  padding: 0 var(--space-2) var(--space-2);
+  list-style: none;
+}
+
+.column-empty {
+  padding: var(--space-3);
+  font-size: var(--font-size-sm);
+  text-align: center;
+  color: var(--color-text-muted);
+}
+
+.card {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-sm);
+  cursor: grab;
+
+  &:has(.card-title:focus-visible) {
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-outline-offset);
+  }
+
+  &[aria-busy='true'] {
+    cursor: progress;
+    opacity: 0.7;
+  }
+}
+
+.card-top,
+.card-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+.card-top .key {
+  min-inline-size: 0;
+  font-size: var(--font-size-xs);
+}
+
+.priority {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.card-title {
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-tight);
+  color: var(--color-text);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  outline: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.assignee {
+  overflow: hidden;
+  min-inline-size: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// The status picker on a card: a small Taiga select that does not stretch the card.
+.card-status {
+  flex: none;
+  inline-size: 8.5rem;
+}
+
+.board-message {
+  margin: var(--space-2) 0 0;
+  padding-inline: var(--space-4);
+  font-size: var(--font-size-sm);
+  color: var(--color-text);
+}
+
+// CDK drag-drop: the card under the pointer, the gap it leaves, and the drop animation.
+.cdk-drag-preview {
+  box-shadow: var(--shadow-md);
+  cursor: grabbing;
+}
+
+.cdk-drag-placeholder {
+  opacity: 0.4;
+}
+
+.cdk-drag-animating,
+.cards.cdk-drop-list-dragging .card:not(.cdk-drag-placeholder) {
+  transition: transform var(--duration-fast);
+}
+
+.cards.cdk-drop-list-receiving {
+  outline: 2px dashed var(--color-border-strong);
+  outline-offset: -2px;
+  border-radius: var(--radius-md);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cdk-drag-animating,
+  .cards.cdk-drop-list-dragging .card {
+    transition: none;
+  }
+}

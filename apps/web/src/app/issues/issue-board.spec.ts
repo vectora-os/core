@@ -1,0 +1,246 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import type { CdkDragDrop } from '@angular/cdk/drag-drop';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, signal, viewChild } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { TuiRoot, provideTaiga } from '@taiga-ui/core';
+import type {
+  Issue,
+  IssueStatus,
+  UpdateIssueRequest,
+} from '@vectora-os/contracts';
+import { IssueBoard } from './issue-board';
+import { IssuesApi } from './issues.api';
+
+const issue = (n: number, status: IssueStatus): Issue => ({
+  id: `5e1c7a2b-3d4f-4a6b-8c9d-${String(n).padStart(12, '0')}`,
+  key: `VX-${n}`,
+  projectId: '0b6f3c1e-7a52-4d8e-9f1a-3c5e7b9d1f20',
+  projectKey: 'VX',
+  number: n,
+  title: `Issue ${n}`,
+  description: '',
+  status,
+  priority: n === 1 ? 'urgent' : 'none',
+  assigneeId: null,
+  createdBy: null,
+  version: 1,
+  createdAt: '2026-12-04T09:00:00.000Z',
+  updatedAt: '2026-12-04T09:00:00.000Z',
+});
+
+@Component({
+  imports: [IssueBoard, TuiRoot],
+  template: `<tui-root
+    ><vec-issue-board
+      [canEdit]="canEdit()"
+      [issues]="issues()"
+      [statuses]="statuses()"
+      (changed)="onChanged($event)"
+  /></tui-root>`,
+})
+class Host {
+  readonly issues = signal<Issue[]>([
+    issue(1, 'todo'),
+    issue(2, 'todo'),
+    issue(3, 'in_progress'),
+  ]);
+  readonly statuses = signal<IssueStatus[]>([
+    'backlog',
+    'todo',
+    'in_progress',
+    'in_review',
+    'done',
+    'canceled',
+  ]);
+  readonly canEdit = signal(true);
+  readonly changed: Issue[] = [];
+  readonly board = viewChild.required(IssueBoard);
+
+  /** As the page does: the changed issue replaces the one on screen. */
+  onChanged(changed: Issue): void {
+    this.changed.push(changed);
+    this.issues.update((all) =>
+      all.map((i) => (i.id === changed.id ? changed : i)),
+    );
+  }
+}
+
+const text = (el: Element | null | undefined) =>
+  el?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+
+function setup() {
+  const api = {
+    update: vi.fn<
+      (ref: string, request: UpdateIssueRequest, key: string) => Promise<Issue>
+    >(async (ref, request) => ({
+      ...issue(1, request.status ?? 'todo'),
+      id: ref,
+      version: request.expectedVersion + 1,
+    })),
+    get: vi.fn(async (): Promise<Issue> => issue(1, 'done')),
+  };
+  TestBed.configureTestingModule({
+    providers: [
+      provideTaiga(),
+      provideRouter([]),
+      { provide: IssuesApi, useValue: api },
+    ],
+  });
+  return { api };
+}
+
+async function render(canEdit = true) {
+  const fixture = TestBed.createComponent(Host);
+  fixture.componentInstance.canEdit.set(canEdit);
+  await fixture.whenStable();
+  const root = fixture.nativeElement as HTMLElement;
+  const column = (name: string) =>
+    [...root.querySelectorAll('section')].find((s) =>
+      text(s.querySelector('h2')).startsWith(name),
+    );
+  const card = (key: string) =>
+    root.querySelector<HTMLElement>(`[data-issue="${key}"] .card-title`);
+  return { fixture, root, column, card };
+}
+
+const press = (target: HTMLElement | null, key: string, shiftKey = false) =>
+  target?.dispatchEvent(
+    new KeyboardEvent('keydown', { key, shiftKey, bubbles: true }),
+  );
+
+describe('IssueBoard', () => {
+  it('shows a column per status with its count, cards with key, priority, title and assignee', async () => {
+    setup();
+    const { column } = await render();
+    expect(text(column('Todo')?.querySelector('h2'))).toBe('Todo 2');
+    const first = column('Todo')?.querySelector('.card');
+    expect(text(first)).toContain('VX-1');
+    expect(text(first)).toContain('Urgent');
+    expect(text(first)).toContain('Issue 1');
+    expect(text(first)).toContain('Unassigned');
+    expect(first?.querySelector('a')?.getAttribute('href')).toBe(
+      '/issues/VX-1',
+    );
+    expect(text(column('Done'))).toContain('No issues');
+  });
+
+  it('shows only the columns of the status filter', async () => {
+    setup();
+    const fixture = TestBed.createComponent(Host);
+    fixture.componentInstance.statuses.set(['todo', 'done']);
+    await fixture.whenStable();
+    const titles = [
+      ...(fixture.nativeElement as HTMLElement).querySelectorAll('h2'),
+    ].map((h) => text(h).replace(/ \d+$/, ''));
+    expect(titles).toEqual(['Todo', 'Done']);
+  });
+
+  it('moves focus with the arrows: within a column and to the nearest column with cards', async () => {
+    setup();
+    const { card } = await render();
+    card('VX-1')?.focus();
+    press(card('VX-1'), 'ArrowDown');
+    expect(document.activeElement).toBe(card('VX-2'));
+    press(card('VX-2'), 'ArrowRight');
+    expect(document.activeElement).toBe(card('VX-3'));
+    // Back to the same row in the column beside: VX-3 is the first card, so VX-1.
+    press(card('VX-3'), 'ArrowLeft');
+    expect(document.activeElement).toBe(card('VX-1'));
+    press(card('VX-1'), 'ArrowUp');
+    expect(document.activeElement).toBe(card('VX-1'));
+  });
+
+  it('moves an issue with Shift + →, at its version, and keeps focus on it', async () => {
+    const { api } = setup();
+    const { fixture, column, card } = await render();
+    card('VX-1')?.focus();
+    press(card('VX-1'), 'ArrowRight', true);
+    // The card moves at once, before the server answers.
+    fixture.detectChanges();
+    expect(text(column('In progress'))).toContain('VX-1');
+    await fixture.whenStable();
+    expect(api.update).toHaveBeenCalledWith(
+      issue(1, 'todo').id,
+      { status: 'in_progress', expectedVersion: 1 },
+      expect.stringMatching(/^[0-9a-f-]{36}$/),
+    );
+    expect(fixture.componentInstance.changed[0]?.status).toBe('in_progress');
+    expect(document.activeElement).toBe(card('VX-1'));
+    expect(text(fixture.nativeElement)).toContain('VX-1 moved to In progress');
+  });
+
+  it('moves an issue dropped on another column, and ignores a drop in its own', async () => {
+    const { api } = setup();
+    const { fixture } = await render();
+    const board = fixture.componentInstance.board() as unknown as {
+      dropped(e: Partial<CdkDragDrop<IssueStatus, IssueStatus, Issue>>): void;
+    };
+    const drop = (from: IssueStatus, to: IssueStatus) =>
+      board.dropped({
+        previousContainer: { data: from },
+        container: { data: to },
+        item: { data: issue(2, 'todo') },
+      } as unknown as CdkDragDrop<IssueStatus, IssueStatus, Issue>);
+    drop('todo', 'todo');
+    expect(api.update).not.toHaveBeenCalled();
+    drop('todo', 'done');
+    await fixture.whenStable();
+    expect(api.update.mock.calls[0]?.[1]).toEqual({
+      status: 'done',
+      expectedVersion: 1,
+    });
+  });
+
+  it('on a version conflict overwrites nothing and shows the latest state', async () => {
+    const { api } = setup();
+    api.update.mockRejectedValueOnce(
+      new HttpErrorResponse({
+        status: 409,
+        error: { statusCode: 409, code: 'VERSION_CONFLICT', currentVersion: 2 },
+      }),
+    );
+    const { fixture, card } = await render();
+    card('VX-1')?.focus();
+    press(card('VX-1'), 'ArrowRight', true);
+    await fixture.whenStable();
+    expect(api.update).toHaveBeenCalledOnce();
+    expect(api.get).toHaveBeenCalledWith(issue(1, 'todo').id);
+    expect(fixture.componentInstance.changed).toEqual([issue(1, 'done')]);
+    expect(text(fixture.nativeElement)).toContain(
+      'VX-1 changed meanwhile and was not moved',
+    );
+  });
+
+  it('puts a refused move back where it was', async () => {
+    const { api } = setup();
+    api.update.mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }));
+    const { fixture, column, card } = await render();
+    card('VX-2')?.focus();
+    press(card('VX-2'), 'ArrowRight', true);
+    await fixture.whenStable();
+    expect(text(column('Todo'))).toContain('VX-2');
+    expect(text(fixture.nativeElement)).toContain('Cannot reach the server');
+  });
+
+  it('shows a viewer no pickers and moves nothing', async () => {
+    const { api } = setup();
+    const { root, card } = await render(false);
+    expect(root.querySelector('[tuiSelect]')).toBeNull();
+    card('VX-1')?.focus();
+    press(card('VX-1'), 'ArrowRight', true);
+    expect(api.update).not.toHaveBeenCalled();
+    expect(text(root)).not.toContain('move the issue');
+  });
+
+  it('offers a status picker on each card, named after the issue', async () => {
+    setup();
+    const { root } = await render();
+    const picker = root.querySelector<HTMLInputElement>(
+      '[data-issue="VX-3"] input[tuiSelect]',
+    );
+    expect(picker?.getAttribute('aria-label')).toBe('Status of VX-3');
+    expect(picker?.value).toBe('In progress');
+  });
+});

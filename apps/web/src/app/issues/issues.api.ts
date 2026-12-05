@@ -132,6 +132,8 @@ export interface IssuePage {
 export interface IssueListOptions {
   readonly statuses?: readonly IssueStatus[];
   readonly before?: number;
+  /** Page size; the server's default when absent. */
+  readonly limit?: number;
 }
 
 /** Issues REST API (VX-121, VX-122), sessions only; CSRF comes from `withXsrfConfiguration`. */
@@ -146,6 +148,9 @@ export class IssuesApi {
     let params = new HttpParams();
     if (options.statuses?.length) {
       params = params.set('status', options.statuses.join(','));
+    }
+    if (options.limit !== undefined) {
+      params = params.set('limit', options.limit);
     }
     if (options.before !== undefined) {
       params = params.set('before', options.before);

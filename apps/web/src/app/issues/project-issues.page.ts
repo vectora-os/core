@@ -19,6 +19,7 @@ import { Title } from '@angular/platform-browser';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TuiButton, TuiIcon, TuiLink, TuiNotification } from '@taiga-ui/core';
 import {
+  ISSUE_PAGE_SIZE_MAX,
   ISSUE_PRIORITY_LABEL,
   ISSUE_STATUSES,
   ISSUE_STATUS_LABEL,
@@ -44,9 +45,11 @@ import { ProjectsApi } from '../projects/projects.api';
 import { dialogsClosed } from './dialog-focus';
 import { PRIORITY_ICON, STATUS_ICON } from './issue-display';
 import { IssuesApi } from './issues.api';
+import { IssueBoard } from './issue-board';
 import { NewIssueDialog } from './new-issue-dialog';
 
 type State = 'loading' | 'not-found' | 'error' | 'ready';
+type IssueView = 'list' | 'board';
 
 /** `?status=todo,in_progress` → the known statuses, in workflow order, without repeats. */
 export function parseStatusFilter(value: string | null): IssueStatus[] {
@@ -61,6 +64,7 @@ export function parseStatusFilter(value: string | null): IssueStatus[] {
 @Component({
   selector: 'vec-project-issues-page',
   imports: [
+    IssueBoard,
     NewIssueDialog,
     RouterLink,
     TuiButton,
@@ -101,6 +105,16 @@ export class ProjectIssuesPage {
     { initialValue: [] as IssueStatus[] },
   );
 
+  /** List or board, from the URL (`?view=board`); the list is the default. */
+  protected readonly view = toSignal(
+    this.route.queryParamMap.pipe(
+      map((params): IssueView =>
+        params.get('view') === 'board' ? 'board' : 'list',
+      ),
+    ),
+    { initialValue: 'list' as IssueView },
+  );
+
   protected readonly allStatuses = ISSUE_STATUSES;
   protected readonly statusLabel = ISSUE_STATUS_LABEL;
   protected readonly statusIcon = STATUS_ICON;
@@ -125,7 +139,7 @@ export class ProjectIssuesPage {
   /** The last created issue, when the filter hides it. */
   protected readonly hiddenCreated = signal<string | null>(null);
 
-  private readonly emails = computed(
+  protected readonly emails = computed(
     () => new Map(this.members().map((m) => [m.userId, m.email])),
   );
 
@@ -148,6 +162,7 @@ export class ProjectIssuesPage {
     effect(() => {
       const id = this.projectId();
       const statuses = this.statuses();
+      this.view();
       untracked(() => {
         // After the redirect from a UUID to the key, the project is the same one.
         const loaded =
@@ -163,8 +178,17 @@ export class ProjectIssuesPage {
     inject(PageCommands).register(
       computed(() => {
         const p = this.project();
-        if (!p || !this.canCreate()) return [];
+        if (!p) return [];
+        const view = this.view() === 'board' ? 'list' : 'board';
+        const switchView = {
+          id: 'issues:view',
+          label: `Show ${p.key} issues as a ${view}`,
+          icon: view === 'board' ? '@tui.square-kanban' : '@tui.list',
+          run: () => this.setView(view),
+        };
+        if (!this.canCreate()) return [switchView];
         return [
+          switchView,
           {
             id: 'issue:new',
             label: `New issue in ${p.key}`,
@@ -195,6 +219,33 @@ export class ProjectIssuesPage {
     this.setFilter(parseStatusFilter(next.join(',')));
   }
 
+  protected setView(view: IssueView): void {
+    void this.router
+      .navigate([], {
+        relativeTo: this.route,
+        queryParams: { view: view === 'board' ? 'board' : null },
+        queryParamsHandling: 'merge',
+      })
+      .catch(() => undefined);
+  }
+
+  /** The board shows up to the largest page at once; the list pages by the default size. */
+  private pageOptions(statuses: IssueStatus[]) {
+    return this.view() === 'board'
+      ? { statuses, limit: ISSUE_PAGE_SIZE_MAX }
+      : { statuses };
+  }
+
+  /** A card moved on the board, or its latest state after a conflict. */
+  protected onBoardChanged(changed: Issue): void {
+    const statuses = this.statuses();
+    this.issues.update((all) =>
+      statuses.length && !statuses.includes(changed.status)
+        ? all.filter((i) => i.id !== changed.id)
+        : all.map((i) => (i.id === changed.id ? changed : i)),
+    );
+  }
+
   protected setFilter(statuses: readonly IssueStatus[]): void {
     this.hiddenCreated.set(null);
     void this.router
@@ -219,7 +270,7 @@ export class ProjectIssuesPage {
       const [project, members, page] = await Promise.all([
         this.projects.get(id),
         this.projects.members(id),
-        this.issuesApi.list(id, { statuses }),
+        this.issuesApi.list(id, this.pageOptions(statuses)),
       ]);
       if (seq !== this.sequence) return;
       this.project.set(project);
@@ -256,7 +307,10 @@ export class ProjectIssuesPage {
     this.refreshing.set(true);
     this.moreError.set(null);
     try {
-      const page = await this.issuesApi.list(this.projectId(), { statuses });
+      const page = await this.issuesApi.list(
+        this.projectId(),
+        this.pageOptions(statuses),
+      );
       if (seq !== this.sequence) return;
       this.issues.set(page.issues);
       this.nextBefore.set(page.nextBefore);
@@ -281,7 +335,7 @@ export class ProjectIssuesPage {
     this.moreError.set(null);
     try {
       const page = await this.issuesApi.list(this.projectId(), {
-        statuses: this.statuses(),
+        ...this.pageOptions(this.statuses()),
         before,
       });
       if (seq !== this.sequence) return;
