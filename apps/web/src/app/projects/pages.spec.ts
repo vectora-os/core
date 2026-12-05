@@ -208,6 +208,18 @@ describe('ProjectNewPage', () => {
     }
   });
 
+  it('previews issue keys once the key is valid', async () => {
+    const { root, fixture } = await render();
+    type(root, 'input[formcontrolname="key"]', 'vx');
+    await fixture.whenStable();
+    expect(text(root.querySelector('.key-preview') as HTMLElement)).toBe(
+      'Issues will be VX-1, VX-2, …',
+    );
+    type(root, 'input[formcontrolname="key"]', '1x');
+    await fixture.whenStable();
+    expect(root.querySelector('.key-preview')).toBeNull();
+  });
+
   it('checks the key with the contract rule before calling the server', async () => {
     const { root, submit, api } = await render();
     type(root, 'input[formcontrolname="key"]', '1x');
@@ -309,6 +321,21 @@ describe('ProjectPage', () => {
     );
     expect(root.querySelector('.member')?.textContent).toContain('Owner');
     expect(TestBed.inject(Title).getTitle()).toBe('VX Vectora · Vectora OS');
+  });
+
+  it('shows what the key means for issues and when the project changed', async () => {
+    const { root } = await render();
+    const facts = Object.fromEntries(
+      [...root.querySelectorAll('.fact')].map((f) => [
+        f.querySelector('dt')?.textContent?.trim(),
+        text(f.querySelector('dd') as HTMLElement),
+      ]),
+    );
+    expect(facts['Key']).toBe('VX');
+    expect(facts['Issue keys']).toBe('VX-1, VX-2, …');
+    expect(root.querySelector('.fact time')?.getAttribute('datetime')).toBe(
+      PROJECT.updatedAt,
+    );
   });
 
   it('lets only an owner edit', async () => {

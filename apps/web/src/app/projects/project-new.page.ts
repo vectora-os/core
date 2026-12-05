@@ -52,9 +52,16 @@ import { projectValidationErrors } from './validation-errors';
   ],
   providers: [projectValidationErrors],
   template: `
-    <div class="heading">
-      <h1 class="title">New project</h1>
-    </div>
+    <header class="page-header">
+      <div class="page-heading">
+        <p class="eyebrow">Projects</p>
+        <h1 class="title">New project</h1>
+        <p class="lead">
+          A project holds issues, documents, decisions and the work of agents.
+          Its key starts every issue key.
+        </p>
+      </div>
+    </header>
     @if (error(); as message) {
       <div
         appearance="negative"
@@ -66,7 +73,12 @@ import { projectValidationErrors } from './validation-errors';
         {{ message }}
       </div>
     }
-    <form class="form" novalidate [formGroup]="form" (ngSubmit)="submit()">
+    <form
+      class="panel panel_padded form"
+      novalidate
+      [formGroup]="form"
+      (ngSubmit)="submit()"
+    >
       <label class="field" tuiLabel>
         Key
         <tui-textfield>
@@ -85,6 +97,13 @@ import { projectValidationErrors } from './validation-errors';
       <p class="hint" id="project-key-hint">
         Prefix of issue keys, such as VX in VX-12. Cannot be changed later.
       </p>
+      @if (keyPreview(); as key) {
+        <p class="key-preview">
+          Issues will be
+          <span class="key key_chip">{{ key }}-1</span>,
+          <span class="key key_chip">{{ key }}-2</span>, …
+        </p>
+      }
       <tui-error formControlName="key" id="project-key-error" />
       <label class="field" tuiLabel>
         Name
@@ -144,6 +163,8 @@ export class ProjectNewPage {
   private readonly attempt = new IdempotentAttempt();
 
   protected readonly submitting = signal(false);
+  /** The key as typed, once it matches the contract rule: shows what issue keys will look like. */
+  protected readonly keyPreview = signal('');
   protected readonly error = signal<string | null>(null);
 
   protected readonly form = new FormGroup({
@@ -176,6 +197,7 @@ export class ProjectNewPage {
     const key = this.form.controls.key;
     const upper = key.value.toUpperCase();
     if (upper !== key.value) key.setValue(upper);
+    this.keyPreview.set(key.valid ? upper : '');
   }
 
   protected async submit(): Promise<void> {

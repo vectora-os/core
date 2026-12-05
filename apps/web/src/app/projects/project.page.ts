@@ -28,7 +28,6 @@ import {
   TuiInput,
   TuiLabel,
   TuiLink,
-  TuiLoader,
   TuiNotification,
   TuiTextfield,
 } from '@taiga-ui/core';
@@ -43,6 +42,7 @@ import {
 import { AuthService } from '../auth/auth.service';
 import { errorCode, errorMessage } from '../auth/error-message';
 import { revealErrors } from '../auth/form-a11y';
+import { relativeTime } from '../format/relative-time';
 import { IdempotentAttempt, ProjectsApi } from './projects.api';
 import { projectValidationErrors } from './validation-errors';
 
@@ -67,7 +67,6 @@ const ROLE_LABEL: Record<ProjectMember['role'], string> = {
     TuiInput,
     TuiLabel,
     TuiLink,
-    TuiLoader,
     TuiNotification,
     TuiTextarea,
     TuiTextfield,
@@ -76,7 +75,11 @@ const ROLE_LABEL: Record<ProjectMember['role'], string> = {
   template: `
     @switch (state()) {
       @case ('loading') {
-        <tui-loader size="l" textContent="Loading the project" />
+        <div class="panel panel_padded" role="status">
+          <span class="visually-hidden">Loading the project</span>
+          <span class="skeleton skeleton_title" aria-hidden="true"></span>
+          <span class="skeleton skeleton_text" aria-hidden="true"></span>
+        </div>
       }
       @case ('not-found') {
         <h1 class="title">Project not found</h1>
@@ -108,10 +111,20 @@ const ROLE_LABEL: Record<ProjectMember['role'], string> = {
       }
       @default {
         @if (project(); as p) {
-          <div class="heading">
-            <h1 class="title">
-              <span class="key">{{ p.key }}</span> {{ p.name }}
-            </h1>
+          <header class="page-header">
+            <div class="page-heading">
+              <p class="eyebrow">Project</p>
+              <h1 class="title">
+                <span class="key key_chip">{{ p.key }}</span>&ngsp;{{ p.name }}
+              </h1>
+              @if (!editing()) {
+                @if (p.description) {
+                  <p class="lead description">{{ p.description }}</p>
+                } @else {
+                  <p class="lead">No description.</p>
+                }
+              }
+            </div>
             @if (canEdit() && !editing()) {
               <button
                 appearance="secondary"
@@ -124,7 +137,7 @@ const ROLE_LABEL: Record<ProjectMember['role'], string> = {
                 Edit
               </button>
             }
-          </div>
+          </header>
           @if (saved()) {
             <div
               appearance="positive"
@@ -136,108 +149,155 @@ const ROLE_LABEL: Record<ProjectMember['role'], string> = {
               Changes saved.
             </div>
           }
-          @if (editing()) {
-            @if (conflict()) {
-              <div
-                appearance="warning"
-                class="alert"
-                role="alert"
-                size="m"
-                tuiNotification
-              >
-                Someone changed this project while you were editing. Reload it
-                to see the latest version, then make your change again.
-                <button
-                  appearance="secondary"
-                  size="s"
-                  tuiButton
-                  type="button"
-                  (click)="reload()"
+          <div class="project-layout">
+            <div class="project-main">
+              @if (editing()) {
+                <section
+                  class="panel panel_padded"
+                  aria-labelledby="edit-title"
                 >
-                  Reload
-                </button>
-              </div>
-            }
-            @if (saveError(); as message) {
-              <div
-                appearance="negative"
-                class="alert"
-                role="alert"
-                size="m"
-                tuiNotification
-              >
-                {{ message }}
-              </div>
-            }
-            <form
-              class="form"
-              novalidate
-              [formGroup]="form"
-              (ngSubmit)="save()"
-            >
-              <label class="field" tuiLabel>
-                Name
-                <tui-textfield>
-                  <input
-                    aria-describedby="project-name-error"
-                    autocomplete="off"
-                    formControlName="name"
-                    tuiInput
-                  />
-                </tui-textfield>
-              </label>
-              <tui-error formControlName="name" id="project-name-error" />
-              <label class="field" tuiLabel>
-                Description
-                <tui-textfield>
-                  <textarea
-                    aria-describedby="project-description-error"
-                    formControlName="description"
-                    tuiTextarea
-                  ></textarea>
-                </tui-textfield>
-              </label>
-              <tui-error
-                formControlName="description"
-                id="project-description-error"
-              />
-              <div class="actions">
-                <button
-                  size="m"
-                  tuiButton
-                  type="submit"
-                  [disabled]="conflict()"
-                  [loading]="saving()"
+                  <h2 class="section-title" id="edit-title">Edit project</h2>
+                  @if (conflict()) {
+                    <div
+                      appearance="warning"
+                      class="alert"
+                      role="alert"
+                      size="m"
+                      tuiNotification
+                    >
+                      Someone changed this project while you were editing.
+                      Reload it to see the latest version, then make your change
+                      again.
+                      <button
+                        appearance="secondary"
+                        size="s"
+                        tuiButton
+                        type="button"
+                        (click)="reload()"
+                      >
+                        Reload
+                      </button>
+                    </div>
+                  }
+                  @if (saveError(); as message) {
+                    <div
+                      appearance="negative"
+                      class="alert"
+                      role="alert"
+                      size="m"
+                      tuiNotification
+                    >
+                      {{ message }}
+                    </div>
+                  }
+                  <form
+                    class="form"
+                    novalidate
+                    [formGroup]="form"
+                    (ngSubmit)="save()"
+                  >
+                    <label class="field" tuiLabel>
+                      Name
+                      <tui-textfield>
+                        <input
+                          aria-describedby="project-name-error"
+                          autocomplete="off"
+                          formControlName="name"
+                          tuiInput
+                        />
+                      </tui-textfield>
+                    </label>
+                    <tui-error formControlName="name" id="project-name-error" />
+                    <label class="field" tuiLabel>
+                      Description
+                      <tui-textfield>
+                        <textarea
+                          aria-describedby="project-description-error"
+                          formControlName="description"
+                          tuiTextarea
+                        ></textarea>
+                      </tui-textfield>
+                    </label>
+                    <tui-error
+                      formControlName="description"
+                      id="project-description-error"
+                    />
+                    <div class="actions">
+                      <button
+                        size="m"
+                        tuiButton
+                        type="submit"
+                        [disabled]="conflict()"
+                        [loading]="saving()"
+                      >
+                        Save
+                      </button>
+                      <button
+                        appearance="secondary"
+                        size="m"
+                        tuiButton
+                        type="button"
+                        (click)="cancel()"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+                </section>
+              } @else {
+                <section
+                  class="panel panel_padded"
+                  aria-labelledby="overview-title"
                 >
-                  Save
-                </button>
-                <button
-                  appearance="secondary"
-                  size="m"
-                  tuiButton
-                  type="button"
-                  (click)="cancel()"
-                >
-                  Cancel
-                </button>
-              </div>
-            </form>
-          } @else if (p.description) {
-            <p class="description">{{ p.description }}</p>
-          } @else {
-            <p class="text">No description.</p>
-          }
-          <section class="section" aria-labelledby="members-title">
-            <h2 class="section-title" id="members-title">Members</h2>
-            <ul class="members">
-              @for (m of members(); track m.userId) {
-                <li class="member">
-                  <span>{{ m.email }}</span>
-                  <span class="role">{{ roleLabel[m.role] }}</span>
-                </li>
+                  <h2 class="section-title" id="overview-title">Overview</h2>
+                  <dl class="facts">
+                    <div class="fact">
+                      <dt>Key</dt>
+                      <dd>
+                        <span class="key">{{ p.key }}</span>
+                      </dd>
+                    </div>
+                    <div class="fact">
+                      <dt>Issue keys</dt>
+                      <dd>
+                        <span class="key">{{ p.key }}-1, {{ p.key }}-2, …</span>
+                      </dd>
+                    </div>
+                    <div class="fact">
+                      <dt>Updated</dt>
+                      <dd>
+                        <time [attr.datetime]="p.updatedAt">{{
+                          updated(p.updatedAt)
+                        }}</time>
+                      </dd>
+                    </div>
+                  </dl>
+                </section>
               }
-            </ul>
-          </section>
+            </div>
+            <section
+              class="panel members-panel"
+              aria-labelledby="members-title"
+            >
+              <div class="panel-header">
+                <h2 class="section-title" id="members-title">Members</h2>
+                <span class="count" aria-hidden="true">{{
+                  members().length
+                }}</span>
+              </div>
+              <ul class="members">
+                @for (m of members(); track m.userId) {
+                  <li class="member">
+                    <span class="avatar" aria-hidden="true">{{
+                      m.email.charAt(0).toUpperCase()
+                    }}</span>
+                    <span class="member-email">{{ m.email }}</span>
+                    <span class="role">{{ roleLabel[m.role] }}</span>
+                  </li>
+                }
+              </ul>
+            </section>
+          </div>
         }
       }
     }
@@ -259,6 +319,7 @@ export class ProjectPage {
   readonly projectId = input.required<string>();
 
   protected readonly roleLabel = ROLE_LABEL;
+  protected readonly updated = (iso: string) => relativeTime(iso);
   protected readonly state = signal<State>('loading');
   protected readonly loadError = signal('');
   protected readonly project = signal<ProjectSummary | null>(null);
