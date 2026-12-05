@@ -18,8 +18,22 @@ import {
   Validators,
 } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { TuiButton, TuiIcon } from '@taiga-ui/core';
-import { TuiButtonLoading } from '@taiga-ui/kit';
+import { TuiValidationError } from '@taiga-ui/cdk';
+import {
+  TuiButton,
+  TuiDropdown,
+  TuiError,
+  TuiIcon,
+  TuiInput,
+  TuiLabel,
+  TuiTextfield,
+} from '@taiga-ui/core';
+import {
+  TuiButtonLoading,
+  TuiChevron,
+  TuiDataListWrapper,
+  TuiSelect,
+} from '@taiga-ui/kit';
 import {
   ISSUE_RELATION_LABEL,
   ISSUE_RELATION_TYPES,
@@ -53,7 +67,15 @@ const REFUSED: Record<string, string> = {
     RouterLink,
     TuiButton,
     TuiButtonLoading,
+    TuiChevron,
+    TuiDataListWrapper,
+    TuiDropdown,
+    TuiError,
     TuiIcon,
+    TuiInput,
+    TuiLabel,
+    TuiSelect,
+    TuiTextfield,
   ],
   template: `
     <section class="panel panel_padded" aria-labelledby="relations-title">
@@ -104,33 +126,33 @@ const REFUSED: Record<string, string> = {
       }
       @if (canEdit()) {
         <form class="add" novalidate [formGroup]="form" (ngSubmit)="add()">
-          <div class="add-field">
-            <label class="picker-label" for="relation-type">Relation</label>
-            <select
-              class="native-select"
-              formControlName="type"
-              id="relation-type"
+          <label class="field add-field" tuiLabel>
+            Relation
+            <tui-textfield
+              tuiChevron
+              [stringify]="typeName"
+              [tuiTextfieldCleaner]="false"
             >
-              @for (type of types; track type) {
-                <option [ngValue]="type">{{ label[type] }}</option>
-              }
-            </select>
-          </div>
-          <div class="add-field add-field_key">
-            <label class="picker-label" for="relation-target"
-              >Issue <kbd aria-hidden="true">R</kbd></label
+              <input formControlName="type" tuiSelect />
+              <tui-data-list-wrapper *tuiDropdown [items]="types" />
+            </tui-textfield>
+          </label>
+          <label class="field add-field add-field_key" tuiLabel>
+            <span class="picker-label"
+              >Issue <kbd aria-hidden="true">R</kbd></span
             >
-            <input
-              aria-describedby="relation-error"
-              aria-keyshortcuts="r"
-              autocomplete="off"
-              class="native-input"
-              formControlName="target"
-              id="relation-target"
-              [attr.placeholder]="issueKey().split('-')[0] + '-12'"
-              [attr.aria-invalid]="addError() ? 'true' : null"
-            />
-          </div>
+            <tui-textfield>
+              <input
+                aria-describedby="relation-error"
+                aria-keyshortcuts="r"
+                autocomplete="off"
+                formControlName="target"
+                tuiInput
+                [placeholder]="issueKey().split('-')[0] + '-12'"
+              />
+            </tui-textfield>
+            <tui-error formControlName="target" id="relation-error" />
+          </label>
           <button
             appearance="secondary"
             class="add-button"
@@ -142,7 +164,6 @@ const REFUSED: Record<string, string> = {
             Add
           </button>
         </form>
-        <p class="error" id="relation-error" role="alert">{{ addError() }}</p>
       }
       <span class="visually-hidden" aria-live="polite">{{
         announcement()
@@ -170,6 +191,8 @@ export class IssueRelations {
 
   protected readonly types = ISSUE_RELATION_TYPES;
   protected readonly label = ISSUE_RELATION_LABEL;
+  protected readonly typeName = (t: IssueRelationType) =>
+    ISSUE_RELATION_LABEL[t];
   protected readonly statusLabel = ISSUE_STATUS_LABEL;
   protected readonly statusIcon = STATUS_ICON;
 
@@ -205,7 +228,7 @@ export class IssueRelations {
   /** `R` on the page: straight to the key field. */
   focusAdd(): void {
     this.host.nativeElement
-      .querySelector<HTMLInputElement>('#relation-target')
+      .querySelector<HTMLInputElement>('input[formcontrolname="target"]')
       ?.focus();
   }
 
@@ -228,8 +251,7 @@ export class IssueRelations {
     if (this.adding()) return;
     const target = this.form.controls.target.value.trim();
     if (!target) {
-      this.addError.set('Enter the key of an issue, such as VX-12.');
-      this.focusAdd();
+      this.refuse('Enter the key of an issue, such as VX-12.');
       return;
     }
     const request = { type: this.form.controls.type.value, target };
@@ -250,16 +272,28 @@ export class IssueRelations {
       this.focusAdd();
     } catch (error) {
       const code = errorCode(error);
-      this.addError.set(
+      this.refuse(
         (code && REFUSED[code]) ??
           (error instanceof HttpErrorResponse && error.status === 404
             ? `No issue ${target.toUpperCase()} in this project.`
             : errorMessage(error, 'Could not add the relation.')),
       );
-      this.focusAdd();
     } finally {
       this.adding.set(false);
     }
+  }
+
+  /**
+   * The field is marked invalid (Taiga sets `aria-invalid` from the control) until the next edit,
+   * and its message is read with it (`aria-describedby`).
+   */
+  private refuse(message: string): void {
+    const target = this.form.controls.target;
+    // tui-error shows the message of a TuiValidationError as it is.
+    target.setErrors({ refused: new TuiValidationError(message) });
+    target.markAsTouched();
+    this.addError.set(message);
+    this.focusAdd();
   }
 
   protected remove(relation: IssueRelation): void {

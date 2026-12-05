@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { measureContrast, settle } from './a11y';
+
+/** Opens a Taiga select, unless it is open, and clicks the option with this label. */
+async function choose(field: Locator, label: string): Promise<void> {
+  const option = field.page().getByRole('option', { name: label, exact: true });
+  // A shortcut (S, P, A) may have opened the list already; a click would close it.
+  if (!(await option.isVisible())) await field.click();
+  await option.click();
+}
 
 /** A key no earlier run has taken: the stack keeps its data between runs. */
 function freshKey(): string {
@@ -51,9 +59,10 @@ test('relations are added by key from the keyboard, shown from both issues and r
   await page.keyboard.press('r');
   const target = relations(page).getByRole('textbox', { name: /^Issue/ });
   await expect(target).toBeFocused();
-  await relations(page)
-    .getByRole('combobox', { name: 'Relation' })
-    .selectOption({ label: 'Blocks' });
+  await choose(
+    relations(page).getByRole('combobox', { name: 'Relation' }),
+    'Blocks',
+  );
   await target.fill(`${key.toLowerCase()}-2`);
   await target.press('Enter');
   await expect(
@@ -69,9 +78,10 @@ test('relations are added by key from the keyboard, shown from both issues and r
   await expect(
     relations(page).getByRole('heading', { name: 'Blocked by' }),
   ).toBeVisible();
-  await relations(page)
-    .getByRole('combobox', { name: 'Relation' })
-    .selectOption({ label: 'Blocks' });
+  await choose(
+    relations(page).getByRole('combobox', { name: 'Relation' }),
+    'Blocks',
+  );
   const back = relations(page).getByRole('textbox', { name: /^Issue/ });
   await back.fill(`${key}-1`);
   await back.press('Enter');

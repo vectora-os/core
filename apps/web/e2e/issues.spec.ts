@@ -2,6 +2,14 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { measureContrast, settle } from './a11y';
 
+/** Opens a Taiga select, unless it is open, and clicks the option with this label. */
+async function choose(field: Locator, label: string): Promise<void> {
+  const option = field.page().getByRole('option', { name: label, exact: true });
+  // A shortcut (S, P, A) may have opened the list already; a click would close it.
+  if (!(await option.isVisible())) await field.click();
+  await option.click();
+}
+
 /** A key no earlier run has taken: the stack keeps its data between runs. */
 function freshKey(): string {
   const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
@@ -76,8 +84,8 @@ test('a member creates issues from the keyboard, the button and the palette', as
   const title = dialog.getByRole('textbox', { name: 'Title' });
   await expect(title).toBeFocused();
   await title.fill('Write the onboarding guide');
-  await dialog.getByRole('combobox', { name: 'Status' }).selectOption('Todo');
-  await dialog.getByRole('combobox', { name: 'Priority' }).selectOption('High');
+  await choose(dialog.getByRole('combobox', { name: 'Status' }), 'Todo');
+  await choose(dialog.getByRole('combobox', { name: 'Priority' }), 'High');
   await title.press('Control+Enter');
   await expect(dialog).toBeHidden();
 
