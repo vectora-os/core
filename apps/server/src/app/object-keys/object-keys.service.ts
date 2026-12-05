@@ -13,6 +13,7 @@ import {
 import { eq, sql } from 'drizzle-orm';
 import { DATABASE } from '../database/database.module.js';
 import type { Tx } from '../idempotency/idempotency.service.js';
+import type { Executor } from '../database/executor.js';
 
 /**
  * Shared server infrastructure (VX-ADR-34): numbers for object keys and the old keys of moved
@@ -69,10 +70,11 @@ export class ObjectKeysService {
   async resolveAlias(
     key: string,
     kind: ObjectKeyKind,
+    db: Executor = this.db,
   ): Promise<string | undefined> {
     const parsed = parseObjectKey(key);
     if (!parsed || parsed.kind !== kind) return undefined;
-    const [row] = await this.db
+    const [row] = await db
       .select({ targetId: objectKeyAlias.targetId, kind: objectKeyAlias.kind })
       .from(objectKeyAlias)
       .where(eq(objectKeyAlias.key, formatObjectKey(parsed)))

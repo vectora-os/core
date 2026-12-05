@@ -166,7 +166,8 @@ beforeAll(async () => {
   mainUrl = url;
   const moduleRef = await Test.createTestingModule({
     imports: [
-      DatabaseModule.forRoot({ url }),
+      // One connection: a query beside the open transaction would hang (see DatabaseConfig).
+      DatabaseModule.forRoot({ url, poolSize: 1 }),
       IdentityModule.forRoot({
         config: identityConfigFromEnv({}),
         disabled: null,

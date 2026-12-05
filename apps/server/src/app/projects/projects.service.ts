@@ -34,6 +34,7 @@ import { and, asc, count, eq, inArray, sql } from 'drizzle-orm';
 import { DATABASE } from '../database/database.module.js';
 import type { Tx } from '../idempotency/idempotency.service.js';
 import { UsersService } from '../identity/users.service.js';
+import type { Executor } from '../database/executor.js';
 
 type Db = Database | Tx;
 
@@ -142,11 +143,14 @@ export class ProjectsService {
    * `undefined`. No authorization: callers authorize the id they get, and answer a missing and a
    * forbidden project the same way.
    */
-  async resolveId(ref: string): Promise<string | undefined> {
+  async resolveId(
+    ref: string,
+    db: Executor = this.db,
+  ): Promise<string | undefined> {
     if (isUuid(ref)) return ref.toLowerCase();
     const key = ref.toUpperCase();
     if (!PROJECT_KEY_PATTERN.test(key)) return undefined;
-    const [row] = await this.db
+    const [row] = await db
       .select({ id: project.id })
       .from(project)
       .where(eq(project.key, key))
@@ -155,10 +159,13 @@ export class ProjectsService {
   }
 
   /** For read ports (MCP): no authorization here, the caller authorizes the project it gets. */
-  async find(ref: string): Promise<ProjectSummary | undefined> {
-    const projectId = await this.resolveId(ref);
+  async find(
+    ref: string,
+    db: Executor = this.db,
+  ): Promise<ProjectSummary | undefined> {
+    const projectId = await this.resolveId(ref, db);
     if (!projectId) return undefined;
-    const [row] = await this.db
+    const [row] = await db
       .select()
       .from(project)
       .where(eq(project.id, projectId))
@@ -170,9 +177,13 @@ export class ProjectsService {
    * For other modules: whether a user has any role in the project. No authorization here; the caller
    * has authorized its own action (e.g. Issues checks an assignee is in the issue's project).
    */
-  async isMember(projectId: string, userId: string): Promise<boolean> {
+  async isMember(
+    projectId: string,
+    userId: string,
+    db: Executor = this.db,
+  ): Promise<boolean> {
     if (!isUuid(projectId) || !isUuid(userId)) return false;
-    const [row] = await this.db
+    const [row] = await db
       .select({ userId: projectMember.userId })
       .from(projectMember)
       .where(
@@ -192,7 +203,7 @@ export class ProjectsService {
   ): Promise<ProjectSummary> {
     ensureAllowed(authorize(principal, { action: 'project.create' }));
     const ownerId = input.ownerEmail
-      ? (await this.userByEmail(input.ownerEmail)).id
+      ? (await this.userByEmail(tx, input.ownerEmail)).id
       : principal.userId;
     let row: typeof project.$inferSelect | undefined;
     try {
@@ -269,7 +280,7 @@ export class ProjectsService {
   ): Promise<ProjectMember> {
     this.checkCanGrant(principal, projectId, input.role);
     await this.lockProject(tx, projectId);
-    const user = await this.userByEmail(input.email);
+    const user = await this.userByEmail(tx, input.email);
     try {
       await tx
         .insert(projectMember)
@@ -413,8 +424,8 @@ export class ProjectsService {
     return toSummary(row);
   }
 
-  private async userByEmail(email: string) {
-    const user = await this.users.findByEmail(email);
+  private async userByEmail(tx: Tx, email: string) {
+    const user = await this.users.findByEmail(email, tx);
     if (!user) {
       throw new UnprocessableEntityException({
         statusCode: HttpStatus.UNPROCESSABLE_ENTITY,

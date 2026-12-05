@@ -16,6 +16,12 @@ const PG_POOL = Symbol('PgPool');
 export interface DatabaseConfig {
   /** Never logged. */
   url: string;
+  /**
+   * Most connections the pool opens (default 10). Integration specs use 1: work inside a
+   * transaction must run on that transaction, and a second connection taken from the pool there
+   * would wait forever once concurrent transactions hold them all.
+   */
+  poolSize?: number;
 }
 
 export function databaseConfigFromEnv(
@@ -52,7 +58,7 @@ export class DatabaseModule {
           useFactory: () => {
             const pool = new pg.Pool({
               connectionString: config.url,
-              max: 10,
+              max: config.poolSize ?? 10,
             });
             pool.on('error', (error) =>
               new Logger('Database').error(

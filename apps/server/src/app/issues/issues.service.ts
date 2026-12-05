@@ -39,6 +39,7 @@ import { DATABASE } from '../database/database.module.js';
 import type { Tx } from '../idempotency/idempotency.service.js';
 import { ObjectKeysService } from '../object-keys/object-keys.service.js';
 import { ProjectsService } from '../projects/projects.service.js';
+import type { Executor } from '../database/executor.js';
 
 type IssueRow = typeof issue.$inferSelect;
 
@@ -100,7 +101,7 @@ export class IssuesService {
       authorize(principal, { action: 'issue.write', projectId }),
       'Project',
     );
-    const owner = await this.projects.find(projectId);
+    const owner = await this.projects.find(projectId, tx);
     if (!owner) throw new NotFoundException('Project not found');
     const number = await this.keys.allocate(tx, projectId, 'issue');
     const [row] = await tx
@@ -185,7 +186,7 @@ export class IssuesService {
     ref: string,
     input: UpdateIssueRequest,
   ): Promise<Issue> {
-    const { row: before, projectKey } = await this.readable(principal, ref);
+    const { row: before, projectKey } = await this.readable(principal, ref, tx);
     const projectId = before.projectId;
     ensureAllowed(
       authorize(principal, { action: 'issue.write', projectId }),
@@ -193,7 +194,7 @@ export class IssuesService {
     );
     if (
       input.assigneeId &&
-      !(await this.projects.isMember(projectId, input.assigneeId))
+      !(await this.projects.isMember(projectId, input.assigneeId, tx))
     ) {
       throw new UnprocessableEntityException({
         statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
@@ -265,8 +266,12 @@ export class IssuesService {
   }
 
   /** The issue if the principal may read it; missing and forbidden both answer 404. */
-  private async readable(principal: UserPrincipal, ref: string) {
-    const found = await this.find(ref);
+  private async readable(
+    principal: UserPrincipal,
+    ref: string,
+    db: Executor = this.db,
+  ) {
+    const found = await this.find(ref, db);
     if (
       !found ||
       !authorize(principal, {
@@ -285,25 +290,32 @@ export class IssuesService {
    */
   private async find(
     ref: string,
+    db: Executor = this.db,
   ): Promise<{ row: IssueRow; projectKey: string } | undefined> {
     const key = parseObjectKey(ref);
     if (key?.kind === 'issue') {
       const [hit] = await this.select(
         and(eq(project.key, key.projectKey), eq(issue.number, key.number)),
+        db,
       );
       if (hit) return hit;
       // Not current: maybe the key the issue had before it moved (VX-ADR-34).
-      const target = await this.keys.resolveAlias(ref, 'issue');
-      return target ? (await this.select(eq(issue.id, target)))[0] : undefined;
+      const target = await this.keys.resolveAlias(ref, 'issue', db);
+      return target
+        ? (await this.select(eq(issue.id, target), db))[0]
+        : undefined;
     }
     if (isUuid(ref)) {
-      return (await this.select(eq(issue.id, ref.toLowerCase())))[0];
+      return (await this.select(eq(issue.id, ref.toLowerCase()), db))[0];
     }
     return undefined;
   }
 
-  private async select(where: ReturnType<typeof eq> | undefined) {
-    const rows = await this.db
+  private async select(
+    where: ReturnType<typeof eq> | undefined,
+    db: Executor = this.db,
+  ) {
+    const rows = await db
       .select({ row: issue, projectKey: project.key })
       .from(issue)
       .innerJoin(project, eq(project.id, issue.projectId))
