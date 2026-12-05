@@ -1,0 +1,343 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import {
+  CdkDrag,
+  type CdkDragDrop,
+  CdkDropList,
+  CdkDropListGroup,
+} from '@angular/cdk/drag-drop';
+import { CdkScrollable } from '@angular/cdk/scrolling';
+import { HttpErrorResponse } from '@angular/common/http';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  Injector,
+  PendingTasks,
+  afterNextRender,
+  computed,
+  inject,
+  input,
+  output,
+  signal,
+} from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
+import { TuiDropdown, TuiIcon, TuiTextfield } from '@taiga-ui/core';
+import { TuiChevron, TuiDataListWrapper, TuiSelect } from '@taiga-ui/kit';
+import {
+  ISSUE_PRIORITY_LABEL,
+  ISSUE_STATUSES,
+  ISSUE_STATUS_LABEL,
+  type Issue,
+  type IssueStatus,
+} from '@vectora-os/contracts';
+import { errorCode, errorMessage } from '../auth/error-message';
+import { newIdempotencyKey } from '../projects/projects.api';
+import { PRIORITY_ICON, STATUS_ICON } from './issue-display';
+import { IssuesApi } from './issues.api';
+
+/** Focus moves on the board: within a column, or to the column beside. */
+type Direction = 'up' | 'down' | 'left' | 'right';
+
+/**
+ * The board of a project's issues (VX-126): a column per status. A member moves an issue by
+ * dragging its card, with `Shift` + `←` / `→` on a focused card, or with the status picker on the
+ * card (a single-pointer alternative to dragging, WCAG 2.5.7). Every move is a change at the
+ * version on screen; if someone changed the issue meanwhile, the card shows its latest state and
+ * nothing is overwritten.
+ */
+@Component({
+  selector: 'vec-issue-board',
+  imports: [
+    CdkDrag,
+    CdkDropList,
+    CdkDropListGroup,
+    CdkScrollable,
+    FormsModule,
+    RouterLink,
+    TuiChevron,
+    TuiDataListWrapper,
+    TuiDropdown,
+    TuiIcon,
+    TuiSelect,
+    TuiTextfield,
+  ],
+  template: `
+    <!-- cdkScrollable: dragging near the edge scrolls the board to the columns beyond it. -->
+    <div class="board" cdkDropListGroup cdkScrollable>
+      @for (column of columns(); track column.status) {
+        <section
+          class="column"
+          [attr.aria-labelledby]="'column-' + column.status"
+        >
+          <h2 class="column-title" [id]="'column-' + column.status">
+            <tui-icon
+              class="status-icon"
+              [class]="'status_' + column.status"
+              [icon]="statusIcon[column.status]"
+            />
+            {{ statusLabel[column.status] }}
+            <span class="column-count">{{ column.issues.length }}</span>
+          </h2>
+          <ul
+            class="cards"
+            cdkDropList
+            [attr.aria-label]="statusLabel[column.status]"
+            [cdkDropListData]="column.status"
+            [cdkDropListSortingDisabled]="true"
+            (cdkDropListDropped)="dropped($event)"
+          >
+            @for (issue of column.issues; track issue.id) {
+              <li
+                class="card"
+                cdkDrag
+                [attr.aria-busy]="saving().has(issue.id)"
+                [attr.data-issue]="issue.key"
+                [cdkDragData]="issue"
+                [cdkDragDisabled]="!canEdit() || saving().has(issue.id)"
+              >
+                <div class="card-top">
+                  <span class="key">{{ issue.key }}</span>
+                  <span class="priority">
+                    <tui-icon
+                      class="priority-icon"
+                      [class]="'priority_' + issue.priority"
+                      [icon]="priorityIcon[issue.priority]"
+                    />
+                    {{ priorityLabel[issue.priority] }}
+                  </span>
+                </div>
+                <a
+                  class="card-title"
+                  [attr.aria-keyshortcuts]="
+                    canEdit() ? 'Shift+ArrowLeft Shift+ArrowRight' : null
+                  "
+                  [routerLink]="['/issues', issue.key]"
+                  (keydown)="onCardKeydown($event, issue)"
+                  >{{ issue.title }}</a
+                >
+                <div class="card-bottom">
+                  <span class="assignee">{{ assignee(issue) }}</span>
+                  @if (canEdit()) {
+                    <!-- Pressing here picks a status; it must not start a drag. -->
+                    <tui-textfield
+                      class="card-status"
+                      tuiChevron
+                      tuiTextfieldSize="s"
+                      [stringify]="statusName"
+                      [tuiTextfieldCleaner]="false"
+                      (mousedown)="$event.stopPropagation()"
+                      (touchstart)="$event.stopPropagation()"
+                    >
+                      <input
+                        tuiSelect
+                        [attr.aria-label]="'Status of ' + issue.key"
+                        [disabled]="saving().has(issue.id)"
+                        [ngModel]="shownStatus(issue)"
+                        (ngModelChange)="move(issue, $event, false)"
+                      />
+                      <tui-data-list-wrapper
+                        *tuiDropdown
+                        [items]="allStatuses"
+                      />
+                    </tui-textfield>
+                  }
+                </div>
+              </li>
+            } @empty {
+              <li class="column-empty">No issues</li>
+            }
+          </ul>
+        </section>
+      }
+    </div>
+    <p class="list-hint">
+      <span><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd>move focus</span>
+      @if (canEdit()) {
+        <span><kbd>Shift</kbd><kbd>←</kbd><kbd>→</kbd>move the issue</span>
+      }
+      <span><kbd>Enter</kbd>open</span>
+    </p>
+    @if (message(); as text) {
+      <p class="board-message" role="status">{{ text }}</p>
+    }
+  `,
+  styleUrls: [
+    '../projects/projects.less',
+    './issues.less',
+    './issue-board.less',
+  ],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class IssueBoard {
+  private readonly api = inject(IssuesApi);
+  private readonly pending = inject(PendingTasks);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+
+  readonly issues = input.required<readonly Issue[]>();
+  /** The columns to show: the status filter, or every status. */
+  readonly statuses = input<readonly IssueStatus[]>(ISSUE_STATUSES);
+  /** People by id, for the assignee. */
+  readonly emails = input<ReadonlyMap<string, string>>(new Map());
+  readonly canEdit = input(false);
+  /** An issue after a move, or its latest state after a conflict. */
+  readonly changed = output<Issue>();
+
+  protected readonly allStatuses = ISSUE_STATUSES;
+  protected readonly statusLabel = ISSUE_STATUS_LABEL;
+  protected readonly statusIcon = STATUS_ICON;
+  protected readonly priorityLabel = ISSUE_PRIORITY_LABEL;
+  protected readonly priorityIcon = PRIORITY_ICON;
+
+  /** Moves on their way to the server, shown at once (docs/ux.md §2). */
+  private readonly moving = signal<ReadonlyMap<string, IssueStatus>>(new Map());
+  protected readonly saving = computed(() => new Set(this.moving().keys()));
+  protected readonly message = signal('');
+
+  protected readonly columns = computed(() => {
+    const moving = this.moving();
+    const shown = ISSUE_STATUSES.filter((s) => this.statuses().includes(s));
+    return shown.map((status) => ({
+      status,
+      issues: this.issues().filter(
+        (i) => (moving.get(i.id) ?? i.status) === status,
+      ),
+    }));
+  });
+
+  protected assignee(issue: Issue): string {
+    if (issue.assigneeId === null) return 'Unassigned';
+    return this.emails().get(issue.assigneeId) ?? 'Former member';
+  }
+
+  protected dropped(event: CdkDragDrop<IssueStatus, IssueStatus, Issue>): void {
+    if (event.previousContainer === event.container) return;
+    this.move(event.item.data, event.container.data);
+  }
+
+  protected readonly statusName = (s: IssueStatus) => ISSUE_STATUS_LABEL[s];
+
+  /** The status a card shows: where it is moving to, or where it is. */
+  protected shownStatus(issue: Issue): IssueStatus {
+    return this.moving().get(issue.id) ?? issue.status;
+  }
+
+  protected onCardKeydown(event: KeyboardEvent, issue: Issue): void {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const direction = (
+      {
+        ArrowUp: 'up',
+        ArrowDown: 'down',
+        ArrowLeft: 'left',
+        ArrowRight: 'right',
+      } as const
+    )[event.key];
+    if (!direction) return;
+    event.preventDefault();
+    if (event.shiftKey) {
+      if (direction === 'left' || direction === 'right') {
+        this.moveBeside(issue, direction === 'left' ? -1 : 1);
+      }
+      return;
+    }
+    this.moveFocus(issue, direction);
+  }
+
+  /** Shift + ← / →: to the column beside, if there is one and the user may move issues. */
+  private moveBeside(issue: Issue, step: -1 | 1): void {
+    if (!this.canEdit() || this.saving().has(issue.id)) return;
+    const shown = this.columns().map((c) => c.status);
+    const at = shown.indexOf(this.moving().get(issue.id) ?? issue.status);
+    const to = shown[at + step];
+    if (to) this.move(issue, to);
+  }
+
+  private moveFocus(issue: Issue, direction: Direction): void {
+    const columns = this.columns();
+    const col = columns.findIndex((c) =>
+      c.issues.some((i) => i.id === issue.id),
+    );
+    const row = columns[col]?.issues.findIndex((i) => i.id === issue.id) ?? -1;
+    let target: Issue | undefined;
+    if (direction === 'up') target = columns[col]?.issues[row - 1];
+    if (direction === 'down') target = columns[col]?.issues[row + 1];
+    if (direction === 'left' || direction === 'right') {
+      const step = direction === 'left' ? -1 : 1;
+      // The nearest column beside that has cards, at the same row or its last card.
+      for (let c = col + step; c >= 0 && c < columns.length; c += step) {
+        const cards = columns[c]?.issues ?? [];
+        if (cards.length) {
+          target = cards[Math.min(row, cards.length - 1)];
+          break;
+        }
+      }
+    }
+    if (target) this.focusCard(target.key);
+  }
+
+  private focusCard(key: string): void {
+    this.host.nativeElement
+      .querySelector<HTMLElement>(
+        `[data-issue="${CSS.escape(key)}"] .card-title`,
+      )
+      ?.focus();
+  }
+
+  /**
+   * Moves an issue to another status: the card moves at once, the server gets the change at the
+   * version on screen. Focus stays with the card when the keyboard moved it.
+   */
+  protected move(issue: Issue, status: IssueStatus, keepFocus = true): void {
+    if (status === issue.status || this.saving().has(issue.id)) return;
+    this.message.set('');
+    this.moving.update((m) => new Map(m).set(issue.id, status));
+    if (keepFocus) {
+      afterNextRender(() => this.focusCard(issue.key), {
+        injector: this.injector,
+      });
+    }
+    this.pending.run(async () => {
+      try {
+        const updated = await this.api.update(
+          issue.id,
+          { status, expectedVersion: issue.version },
+          newIdempotencyKey(),
+        );
+        this.changed.emit(updated);
+        this.message.set(
+          `${updated.key} moved to ${this.statusLabel[updated.status]}`,
+        );
+      } catch (error) {
+        if (errorCode(error) === 'VERSION_CONFLICT') {
+          await this.showLatest(issue);
+        } else {
+          this.message.set(
+            error instanceof HttpErrorResponse && error.status === 404
+              ? `${issue.key} is no longer here.`
+              : errorMessage(error, `Could not move ${issue.key}.`),
+          );
+        }
+      } finally {
+        this.moving.update((m) => {
+          const next = new Map(m);
+          next.delete(issue.id);
+          return next;
+        });
+      }
+    });
+  }
+
+  /** Someone changed the issue meanwhile: show what is saved now, overwrite nothing. */
+  private async showLatest(issue: Issue): Promise<void> {
+    try {
+      const latest = await this.api.get(issue.id);
+      this.changed.emit(latest);
+      this.message.set(
+        `${issue.key} changed meanwhile and was not moved. It shows its latest state now; move it again if needed.`,
+      );
+    } catch (error) {
+      this.message.set(errorMessage(error, `Could not reload ${issue.key}.`));
+    }
+  }
+}

@@ -202,6 +202,31 @@ describe('ProjectIssuesPage', () => {
     expect(TestBed.inject(Router).url).toBe('/projects/VX/issues');
   });
 
+  it('switches between list and board in the URL; the board loads the largest page', async () => {
+    const { issues } = setup();
+    const { harness, root } = await open(
+      '/projects/VX/issues?view=board&status=todo',
+    );
+    expect(issues.list).toHaveBeenCalledWith('VX', {
+      statuses: ['todo'],
+      limit: 200,
+    });
+    expect(root.querySelector('vec-issue-board')).not.toBeNull();
+    expect(root.querySelector('ul[aria-label="Issues"]')).toBeNull();
+    const view = (name: string) =>
+      [...root.querySelectorAll<HTMLButtonElement>('.view-switch button')].find(
+        (b) => text(b) === name,
+      );
+    expect(view('Board')?.getAttribute('aria-pressed')).toBe('true');
+
+    view('List')?.click();
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    expect(TestBed.inject(Router).url).toBe('/projects/VX/issues?status=todo');
+    expect(issues.list).toHaveBeenLastCalledWith('VX', { statuses: ['todo'] });
+    expect(root.querySelector('vec-issue-board')).toBeNull();
+  });
+
   it('says when the filter matches nothing and offers to show all', async () => {
     const { issues } = setup();
     issues.list.mockResolvedValue({ issues: [], nextBefore: null });
@@ -225,7 +250,12 @@ describe('ProjectIssuesPage', () => {
     ({ root } = await open('/projects/VX/issues'));
     expect(text(root)).toContain('Members of the project create issues');
     expect(text(root)).not.toContain('New issue');
-    expect(TestBed.inject(PageCommands).commands()).toEqual([]);
+    // A viewer can still switch the view, but not create.
+    expect(
+      TestBed.inject(PageCommands)
+        .commands()
+        .map((c) => c.id),
+    ).toEqual(['issues:view']);
   });
 
   it('opens "New issue" with C, from the button and from the palette, but not while typing', async () => {
@@ -252,7 +282,10 @@ describe('ProjectIssuesPage', () => {
     dialog.open.set(false);
     harness.detectChanges();
 
-    const [command] = TestBed.inject(PageCommands).commands();
+    const command = TestBed.inject(PageCommands)
+      .commands()
+      .find((c) => c.id === 'issue:new');
+    if (!command) throw new Error('no New issue command');
     expect(command).toMatchObject({
       label: 'New issue in VX',
       shortcut: 'C',

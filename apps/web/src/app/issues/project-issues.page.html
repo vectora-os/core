@@ -63,30 +63,52 @@
   }
 </header>
 
-<div class="filters" role="group" aria-label="Filter by status">
-  <button
-    class="chip"
-    type="button"
-    [attr.aria-pressed]="statuses().length === 0"
-    (click)="setFilter([])"
-  >
-    All
-  </button>
-  @for (status of allStatuses; track status) {
-  <button
-    class="chip"
-    type="button"
-    [attr.aria-pressed]="isFiltered(status)"
-    (click)="toggleStatus(status)"
-  >
-    <tui-icon
-      class="status-icon"
-      [class]="'status_' + status"
-      [icon]="statusIcon[status]"
-    />
-    {{ statusLabel[status] }}
-  </button>
-  }
+<div class="toolbar">
+  <div class="view-switch" role="group" aria-label="View">
+    <button
+      class="chip"
+      type="button"
+      [attr.aria-pressed]="view() === 'list'"
+      (click)="setView('list')"
+    >
+      <tui-icon class="status-icon" icon="@tui.list" />
+      List
+    </button>
+    <button
+      class="chip"
+      type="button"
+      [attr.aria-pressed]="view() === 'board'"
+      (click)="setView('board')"
+    >
+      <tui-icon class="status-icon" icon="@tui.square-kanban" />
+      Board
+    </button>
+  </div>
+  <div class="filters" role="group" aria-label="Filter by status">
+    <button
+      class="chip"
+      type="button"
+      [attr.aria-pressed]="statuses().length === 0"
+      (click)="setFilter([])"
+    >
+      All
+    </button>
+    @for (status of allStatuses; track status) {
+    <button
+      class="chip"
+      type="button"
+      [attr.aria-pressed]="isFiltered(status)"
+      (click)="toggleStatus(status)"
+    >
+      <tui-icon
+        class="status-icon"
+        [class]="'status_' + status"
+        [icon]="statusIcon[status]"
+      />
+      {{ statusLabel[status] }}
+    </button>
+    }
+  </div>
 </div>
 
 @if (hiddenCreated(); as key) {
@@ -141,7 +163,31 @@
   </p>
   } }
 </div>
-} @else {
+} @else if (view() === 'board') {
+<vec-issue-board
+  [canEdit]="canCreate()"
+  [emails]="emails()"
+  [issues]="issues()"
+  [statuses]="statuses().length ? statuses() : allStatuses"
+  (changed)="onBoardChanged($event)"
+/>
+@if (nextBefore() !== null) {
+<div class="more">
+  @if (moreError(); as message) {
+  <p class="more-error" role="alert">{{ message }}</p>
+  }
+  <button
+    appearance="secondary"
+    size="s"
+    tuiButton
+    type="button"
+    [disabled]="loadingMore()"
+    (click)="loadMore()"
+  >
+    {{ loadingMore() ? 'Loading…' : 'Show more' }}
+  </button>
+</div>
+} } @else {
 <ul
   aria-label="Issues"
   class="panel list issues"
