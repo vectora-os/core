@@ -6,6 +6,7 @@ import {
 } from './database/database.module.js';
 import { HealthController } from './health/health.controller.js';
 import { IdempotencyModule } from './idempotency/idempotency.module.js';
+import { IssuesModule } from './issues/issues.module.js';
 import { ObjectKeysModule } from './object-keys/object-keys.module.js';
 import { identityConfigFromEnv } from './identity/identity.config.js';
 import { IdentityModule } from './identity/identity.module.js';
@@ -30,6 +31,7 @@ const httpData = database !== null && !worker;
     IdempotencyModule.forRoot(httpData),
     ObjectKeysModule.forRoot(httpData),
     ProjectsModule.forRoot(httpData),
+    IssuesModule.forRoot(httpData),
     McpModule,
     QueueModule.forRoot(queueConfigFromEnv()),
   ],
