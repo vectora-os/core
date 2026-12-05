@@ -40,7 +40,10 @@ test('an admin creates a project, finds it in the list, opens and renames it', a
   await expect(members.getByText(ADMIN.email)).toBeVisible();
   await expect(members.getByText('Owner')).toBeVisible();
 
-  await page.getByRole('link', { name: 'Projects', exact: true }).click();
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Projects', exact: true })
+    .click();
   await page.getByRole('link', { name: 'Smoke project' }).first().waitFor();
   const item = page
     .getByRole('main')

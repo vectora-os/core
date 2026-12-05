@@ -67,11 +67,10 @@ describe('App shell', () => {
     expect(root.querySelector('a.skip-link')?.getAttribute('href')).toBe(
       '#main',
     );
-    const logo = root.querySelector<HTMLImageElement>('header a.brand img');
+    // The brand sits on the sidebar, which is dark in every theme: the dark-background mark.
+    const logo = root.querySelector<HTMLImageElement>('aside a.brand img');
     expect(logo?.getAttribute('alt')).toBe('Vectora OS');
-    expect(logo?.getAttribute('src')).toBe(
-      'assets/brand/vectora-mark-light.svg',
-    );
+    expect(logo?.getAttribute('src')).toBe('assets/brand/vectora-mark.svg');
   });
 
   it('links every MVP module from the sidebar', async () => {
@@ -87,11 +86,32 @@ describe('App shell', () => {
     );
   });
 
+  it('groups the sections under titled headings', async () => {
+    const { root } = await render();
+    const titles = [...root.querySelectorAll('nav[aria-label="Main"] h2')].map(
+      (h) => h.textContent?.trim(),
+    );
+    expect(titles).toEqual(['Work', 'Knowledge', 'Agents']);
+  });
+
+  it('shows where the page is in the breadcrumb', async () => {
+    const { root } = await render('/decisions');
+    const crumbs = root.querySelector('nav[aria-label="Breadcrumb"]');
+    expect(
+      [...(crumbs?.querySelectorAll('li') ?? [])].map((li) =>
+        li.textContent?.trim(),
+      ),
+    ).toEqual(['Knowledge', 'Decisions']);
+    expect(crumbs?.querySelector('a')?.getAttribute('aria-current')).toBe(
+      'page',
+    );
+  });
+
   it('toggles the theme and labels the button with the next action', async () => {
     const { fixture, root } = await render();
     const darkMode = TestBed.inject(TUI_DARK_MODE);
     const toggle = () =>
-      root.querySelector<HTMLButtonElement>('header button[tuiIconButton]');
+      root.querySelector<HTMLButtonElement>('.account button[tuiIconButton]');
 
     darkMode.set(false);
     await fixture.whenStable();
@@ -116,11 +136,13 @@ describe('App shell', () => {
 
   it('shows who is signed in and reloads into sign-in after signing out', async () => {
     const { fixture, root } = await render();
-    expect(root.querySelector('header .user')?.textContent?.trim()).toBe(
+    expect(root.querySelector('.account .user')?.textContent?.trim()).toBe(
       `Signed in as ${ADMIN.email}`,
     );
     root
-      .querySelector<HTMLButtonElement>('header button[aria-label="Sign out"]')
+      .querySelector<HTMLButtonElement>(
+        '.account button[aria-label="Sign out"]',
+      )
       ?.click();
     await vi.waitFor(() =>
       expect(hardNavigate).toHaveBeenCalledWith('/sign-in'),
@@ -134,7 +156,9 @@ describe('App shell', () => {
     auth.signOut.mockRejectedValueOnce(new Error('offline'));
     const { fixture, root } = await render();
     root
-      .querySelector<HTMLButtonElement>('header button[aria-label="Sign out"]')
+      .querySelector<HTMLButtonElement>(
+        '.account button[aria-label="Sign out"]',
+      )
       ?.click();
     await vi.waitFor(() =>
       expect(root.querySelector('[role="alert"]')?.textContent).toContain(

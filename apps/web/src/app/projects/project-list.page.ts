@@ -7,10 +7,11 @@ import {
   signal,
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { TuiButton, TuiLink, TuiLoader, TuiNotification } from '@taiga-ui/core';
+import { TuiButton, TuiIcon, TuiNotification } from '@taiga-ui/core';
 import type { ProjectSummary } from '@vectora-os/contracts';
 import { AuthService } from '../auth/auth.service';
 import { errorMessage } from '../auth/error-message';
+import { relativeTime } from '../format/relative-time';
 import { ProjectsApi } from './projects.api';
 
 /** Navigation state the create screen leaves when the new project belongs to someone else. */
@@ -29,10 +30,24 @@ function createdElsewhere(state: unknown): CreatedElsewhere | null {
 /** `/projects`: the projects the user has a role in (VX-93). */
 @Component({
   selector: 'vec-project-list-page',
-  imports: [RouterLink, TuiButton, TuiLink, TuiLoader, TuiNotification],
+  imports: [RouterLink, TuiButton, TuiIcon, TuiNotification],
   template: `
-    <div class="heading">
-      <h1 class="title">Projects</h1>
+    <header class="page-header">
+      <div class="page-heading">
+        <p class="eyebrow">Workspace</p>
+        <div class="title-row">
+          <h1 class="title">Projects</h1>
+          @if (state() === 'ready' && projects().length > 0) {
+            <span class="count" aria-hidden="true">{{
+              projects().length
+            }}</span>
+          }
+        </div>
+        <p class="lead">
+          Each project keeps its issues, documents, decisions and agent work
+          together.
+        </p>
+      </div>
       @if (canCreate()) {
         <a
           appearance="primary"
@@ -44,7 +59,7 @@ function createdElsewhere(state: unknown): CreatedElsewhere | null {
           New project
         </a>
       }
-    </div>
+    </header>
     @if (created(); as c) {
       <div
         appearance="positive"
@@ -59,7 +74,15 @@ function createdElsewhere(state: unknown): CreatedElsewhere | null {
     }
     @switch (state()) {
       @case ('loading') {
-        <tui-loader size="l" textContent="Loading projects" />
+        <div class="panel" role="status">
+          <span class="visually-hidden">Loading projects</span>
+          @for (row of skeletonRows; track row) {
+            <div class="row row_skeleton" aria-hidden="true">
+              <span class="skeleton skeleton_key"></span>
+              <span class="skeleton skeleton_text"></span>
+            </div>
+          }
+        </div>
       }
       @case ('error') {
         <div
@@ -83,24 +106,37 @@ function createdElsewhere(state: unknown): CreatedElsewhere | null {
       }
       @default {
         @if (projects().length === 0) {
-          <p class="text">
-            @if (canCreate()) {
-              No projects yet. Create the first one.
-            } @else {
-              You are not in any project yet. Ask an instance admin to add you.
-            }
-          </p>
+          <div class="empty">
+            <tui-icon class="empty-icon" icon="@tui.folder-plus" />
+            <h2 class="empty-title">No projects yet</h2>
+            <p class="text">
+              @if (canCreate()) {
+                Create the first one: its issues, documents and decisions will
+                live there, for people and agents alike.
+              } @else {
+                You are not in any project yet. Ask an instance admin to add
+                you.
+              }
+            </p>
+          </div>
         } @else {
-          <ul class="list">
+          <ul class="panel list">
             @for (project of projects(); track project.id) {
-              <li class="item">
-                <h2 class="item-title">
-                  <span class="key">{{ project.key }}</span>&ngsp;
-                  <a tuiLink [routerLink]="[project.id]">{{ project.name }}</a>
-                </h2>
-                @if (project.description) {
-                  <p class="description">{{ project.description }}</p>
-                }
+              <li class="row item">
+                <div class="row-main">
+                  <h2 class="item-title">
+                    <span class="key">{{ project.key }}</span>&ngsp;
+                    <a class="row-link" [routerLink]="[project.id]">{{
+                      project.name
+                    }}</a>
+                  </h2>
+                  @if (project.description) {
+                    <p class="description">{{ project.description }}</p>
+                  }
+                </div>
+                <time class="updated" [attr.datetime]="project.updatedAt">
+                  Updated {{ updated(project.updatedAt) }}
+                </time>
               </li>
             }
           </ul>
@@ -125,6 +161,8 @@ export class ProjectListPage {
   protected readonly state = signal<'loading' | 'error' | 'ready'>('loading');
   protected readonly error = signal('');
   protected readonly projects = signal<ProjectSummary[]>([]);
+  protected readonly skeletonRows = [1, 2, 3];
+  protected readonly updated = (iso: string) => relativeTime(iso);
 
   constructor() {
     this.load();

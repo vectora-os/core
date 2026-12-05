@@ -1,10 +1,9 @@
+// The shell: a full-height sidebar in the theme's brand colour (the 30 % structure role), and a
+// content column with a thin top bar. Values come only from the tokens in packages/ui (docs/ux.md).
+
 .layout {
   display: grid;
-  grid-template-areas:
-    'header header'
-    'sidebar main';
-  grid-template-columns: 15rem 1fr;
-  grid-template-rows: auto 1fr;
+  grid-template-columns: 15rem minmax(0, 1fr);
   min-block-size: 100vh;
   // The shell paints its own background rather than relying on the browser's color-scheme canvas.
   background: var(--color-background);
@@ -12,23 +11,56 @@
   font-family: var(--font-sans);
 }
 
-.header {
-  grid-area: header;
+// ── Sidebar ──────────────────────────────────────────────────────────────────
+
+.sidebar {
+  position: sticky;
+  inset-block-start: 0;
   display: flex;
-  align-items: center;
+  flex-direction: column;
   gap: var(--space-4);
-  padding: var(--space-3) var(--space-4);
-  border-block-end: 1px solid var(--color-border);
-  background: var(--color-surface);
+  block-size: 100vh;
+  padding: var(--space-3) var(--space-2) var(--space-2);
+  overflow-y: auto;
+  background: var(--color-sidebar);
+  color: var(--color-sidebar-foreground);
+
+  // Taiga controls inside the sidebar take its colour pair, not the page's.
+  --tui-text-primary: var(--color-sidebar-foreground);
+  --tui-text-secondary: var(--sidebar-muted);
+  --tui-text-tertiary: var(--sidebar-muted);
+  --tui-background-neutral-1: var(--sidebar-hover);
+  --tui-background-neutral-1-hover: var(--sidebar-hover);
+  --tui-background-neutral-1-pressed: var(--sidebar-active);
+  --sidebar-muted: color-mix(
+    in srgb,
+    var(--color-sidebar-foreground) 74%,
+    var(--color-sidebar)
+  );
+  --sidebar-hover: color-mix(
+    in srgb,
+    var(--color-sidebar-foreground) 10%,
+    transparent
+  );
+  --sidebar-active: color-mix(
+    in srgb,
+    var(--color-sidebar-foreground) 16%,
+    transparent
+  );
 }
 
 .brand {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-md);
+  color: var(--color-sidebar-foreground);
+  text-decoration: none;
 
   &:focus-visible {
-    outline: var(--focus-outline);
-    outline-offset: var(--focus-outline-offset);
+    outline: 2px solid var(--color-sidebar-foreground);
+    outline-offset: 2px;
   }
 }
 
@@ -36,29 +68,38 @@
   display: block;
 }
 
-.palette-button {
-  margin-inline-start: auto;
+.brand-name {
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: -0.01em;
 }
 
-.shortcut {
-  margin-inline-start: var(--space-2);
-  font-family: var(--font-sans);
+.nav {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.nav-group_bottom {
+  margin-block-start: auto;
+}
+
+.nav-group-title {
+  margin: 0 0 var(--space-1);
+  padding-inline: var(--space-3);
   font-size: var(--font-size-xs);
-  color: var(--color-text-muted);
-}
-
-// The sidebar carries the brand colour (the 30 % structure role); its colours are its own pair.
-.sidebar {
-  grid-area: sidebar;
-  padding: var(--space-3) var(--space-2);
-  background: var(--color-sidebar);
-  color: var(--color-sidebar-foreground);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-tight);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--sidebar-muted);
 }
 
 .nav-list {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: 1px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -69,7 +110,8 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  padding: var(--space-2) var(--space-3);
+  min-block-size: 2rem;
+  padding: var(--space-1) var(--space-3);
   border-radius: var(--radius-md);
   font-size: var(--font-size-md);
   line-height: var(--line-height-tight);
@@ -78,11 +120,7 @@
   transition: background-color var(--duration-fast);
 
   &:hover {
-    background: color-mix(
-      in srgb,
-      var(--color-sidebar-foreground) 10%,
-      transparent
-    );
+    background: var(--sidebar-hover);
   }
 
   &:focus-visible {
@@ -92,11 +130,7 @@
 
   // Selected: a bar as well as a background and weight, so colour is not the only cue (docs/ux.md).
   &_active {
-    background: color-mix(
-      in srgb,
-      var(--color-sidebar-foreground) 16%,
-      transparent
-    );
+    background: var(--sidebar-active);
     font-weight: var(--font-weight-semibold);
 
     &::before {
@@ -111,15 +145,140 @@
   }
 }
 
+.nav-icon {
+  flex: none;
+  font-size: 1rem;
+  opacity: 0.9;
+}
+
+.account {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border-block-start: 1px solid var(--sidebar-hover);
+}
+
+.avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-sidebar);
+  background: var(--color-sidebar-foreground);
+}
+
+.user {
+  overflow: hidden;
+  flex: 1;
+  min-inline-size: 0;
+  font-size: var(--font-size-sm);
+  color: var(--sidebar-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-button {
+  flex: none;
+
+  &:focus-visible {
+    outline: 2px solid var(--color-sidebar-foreground);
+    outline-offset: -2px;
+  }
+}
+
+// ── Content column ───────────────────────────────────────────────────────────
+
+.content {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.topbar {
+  position: sticky;
+  z-index: 1;
+  inset-block-start: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-block-size: 3rem;
+  padding: var(--space-2) var(--space-8);
+  border-block-end: 1px solid var(--color-border);
+  background: color-mix(in srgb, var(--color-background) 88%, transparent);
+  backdrop-filter: blur(8px);
+}
+
+.breadcrumbs {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.crumbs {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  font-size: var(--font-size-sm);
+  list-style: none;
+}
+
+.crumb {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-muted);
+
+  & + &::before {
+    content: '/';
+    color: var(--color-text-muted);
+  }
+}
+
+.crumb-link {
+  border-radius: var(--radius-sm);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text);
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+
+  &:focus-visible {
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-outline-offset);
+  }
+}
+
+.palette-button {
+  flex: none;
+}
+
+.shortcut {
+  margin-inline-start: var(--space-3);
+  padding: 0 var(--space-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
 .main {
-  grid-area: main;
+  flex: 1;
   padding: var(--space-8);
   outline: none;
 }
 
 .skip-link {
   position: absolute;
-  z-index: 1;
+  z-index: 2;
   inset-block-start: var(--space-2);
   inset-inline-start: var(--space-2);
   padding: var(--space-2) var(--space-3);
@@ -133,48 +292,10 @@
   }
 }
 
-@media (max-width: 47.9625em) {
-  .layout {
-    grid-template-areas:
-      'header'
-      'sidebar'
-      'main';
-    grid-template-columns: 1fr;
-  }
-
-  .nav-list {
-    flex-direction: row;
-    flex-wrap: wrap;
-  }
-
-  // WCAG 1.4.10 Reflow: at 320 px the header must fit without horizontal scrolling.
-  .header {
-    gap: var(--space-2);
-  }
-
-  .palette-label,
-  .shortcut {
-    display: none;
-  }
-}
-
-.user {
-  overflow: hidden;
-  max-inline-size: 16rem;
-  font-size: var(--font-size-md);
-  color: var(--color-text-muted);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-
-  @media (max-width: 40rem) {
-    display: none;
-  }
-}
-
 /* Plain markup: a Taiga notification here would add its code to the always-loaded bundle. */
 .sign-out-error {
   position: fixed;
-  z-index: 1;
+  z-index: 3;
   inset-block-start: 4rem;
   inset-inline-end: var(--space-4);
   max-inline-size: 24rem;
@@ -184,4 +305,69 @@
   color: var(--color-text);
   background: var(--color-danger-soft);
   box-shadow: var(--shadow-md);
+}
+
+// ── Narrow screens: the sidebar becomes a bar on top ─────────────────────────
+
+@media (max-width: 47.9625em) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sidebar {
+    position: static;
+    flex-flow: row wrap;
+    align-items: center;
+    gap: var(--space-2);
+    block-size: auto;
+  }
+
+  .nav {
+    flex: 1 1 100%;
+    flex-flow: row wrap;
+    gap: var(--space-1);
+    order: 3;
+  }
+
+  .nav-group_bottom {
+    margin-block-start: 0;
+  }
+
+  .nav-group-title {
+    position: absolute;
+    overflow: hidden;
+    inline-size: 1px;
+    block-size: 1px;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .nav-list {
+    flex-flow: row wrap;
+  }
+
+  .account {
+    margin-inline-start: auto;
+    padding: 0;
+    border: none;
+  }
+
+  .user {
+    display: none;
+  }
+
+  // WCAG 1.4.10 Reflow: at 320 px the top bar must fit without horizontal scrolling.
+  .topbar {
+    position: static;
+    padding-inline: var(--space-4);
+  }
+
+  .palette-label,
+  .shortcut {
+    display: none;
+  }
+
+  .main {
+    padding: var(--space-4);
+  }
 }

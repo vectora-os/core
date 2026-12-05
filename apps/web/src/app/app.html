@@ -6,90 +6,131 @@
     Skip to content
   </a>
   <div class="layout">
-    <header class="header">
+    <aside class="sidebar">
       <a class="brand" routerLink="/">
-        <!-- docs/assets/vectora-mark*.svg, copied by the build (project.json assets) -->
+        <!-- docs/assets/vectora-mark.svg, copied by the build (project.json assets) -->
         <img
           class="brand-logo"
           alt="Vectora OS"
-          width="59"
-          height="32"
-          [src]="logo()"
+          width="44"
+          height="24"
+          src="assets/brand/vectora-mark.svg"
         />
+        <span class="brand-name" aria-hidden="true">Vectora</span>
       </a>
-      <button
-        appearance="secondary-grayscale"
-        class="palette-button"
-        iconStart="@tui.search"
-        size="s"
-        tuiButton
-        type="button"
-        aria-label="Search or run a command"
-        aria-keyshortcuts="Control+K Meta+K"
-        (click)="openPalette()"
-      >
-        <span class="palette-label">Search or run a command</span>
-        <kbd class="shortcut">Ctrl K</kbd>
-      </button>
-      <button
-        appearance="flat-grayscale"
-        size="s"
-        tuiIconButton
-        type="button"
-        [iconStart]="darkMode() ? '@tui.sun' : '@tui.moon'"
-        [attr.aria-label]="
-          darkMode() ? 'Switch to light theme' : 'Switch to dark theme'
-        "
-        (click)="toggleTheme()"
-      >
-        {{ darkMode() ? 'Switch to light theme' : 'Switch to dark theme' }}
-      </button>
-      @if (user(); as signedIn) {
-      <span class="user"
-        ><span class="visually-hidden">Signed in as </span>{{ signedIn.email
-        }}</span
-      >
-      }
-      <button
-        appearance="flat-grayscale"
-        size="s"
-        tuiIconButton
-        type="button"
-        iconStart="@tui.log-out"
-        aria-label="Sign out"
-        [disabled]="signingOut()"
-        (click)="signOut()"
-      >
-        Sign out
-      </button>
-    </header>
-    @if (signOutFailed()) {
-    <div class="sign-out-error" role="alert">
-      Sign-out failed: you are still signed in. Check the connection and try
-      again.
-    </div>
-    }
-    <nav class="sidebar" aria-label="Main">
-      <ul class="nav-list">
-        @for (item of nav; track item.path) {
-        <li>
-          <a
-            #rla="routerLinkActive"
-            class="nav-link"
-            routerLinkActive="nav-link_active"
-            [routerLink]="['/', item.path]"
-            [attr.aria-current]="rla.isActive ? 'page' : null"
+
+      <nav class="nav" aria-label="Main">
+        @for (group of navGroups; track group.id) {
+        <div class="nav-group" [class.nav-group_bottom]="!group.title">
+          @if (group.title) {
+          <h2 class="nav-group-title" [id]="'nav-' + group.id">
+            {{ group.title }}
+          </h2>
+          }
+          <ul
+            class="nav-list"
+            [attr.aria-labelledby]="group.title ? 'nav-' + group.id : null"
           >
-            <tui-icon [icon]="item.icon" />
-            {{ item.label }}
-          </a>
-        </li>
+            @for (item of group.items; track item.path) {
+            <li>
+              <a
+                #rla="routerLinkActive"
+                class="nav-link"
+                routerLinkActive="nav-link_active"
+                [routerLink]="['/', item.path]"
+                [attr.aria-current]="rla.isActive ? 'page' : null"
+              >
+                <tui-icon class="nav-icon" [icon]="item.icon" />
+                {{ item.label }}
+              </a>
+            </li>
+            }
+          </ul>
+        </div>
         }
-      </ul>
-    </nav>
-    <main #main id="main" class="main" tabindex="-1">
-      <router-outlet />
-    </main>
+      </nav>
+
+      <div class="account">
+        @if (user(); as signedIn) {
+        <span class="avatar" aria-hidden="true">{{ initial() }}</span>
+        <span class="user"
+          ><span class="visually-hidden">Signed in as </span>{{ signedIn.email
+          }}</span
+        >
+        }
+        <button
+          appearance="flat-grayscale"
+          size="s"
+          tuiIconButton
+          type="button"
+          class="account-button"
+          [iconStart]="darkMode() ? '@tui.sun' : '@tui.moon'"
+          [attr.aria-label]="
+            darkMode() ? 'Switch to light theme' : 'Switch to dark theme'
+          "
+          (click)="toggleTheme()"
+        >
+          {{ darkMode() ? 'Switch to light theme' : 'Switch to dark theme' }}
+        </button>
+        <button
+          appearance="flat-grayscale"
+          size="s"
+          tuiIconButton
+          type="button"
+          class="account-button"
+          iconStart="@tui.log-out"
+          aria-label="Sign out"
+          [disabled]="signingOut()"
+          (click)="signOut()"
+        >
+          Sign out
+        </button>
+      </div>
+    </aside>
+
+    <div class="content">
+      <header class="topbar">
+        <nav class="breadcrumbs" aria-label="Breadcrumb">
+          <ol class="crumbs">
+            @if (section(); as current) { @if (current.group) {
+            <li class="crumb crumb_group">{{ current.group }}</li>
+            }
+            <li class="crumb">
+              <a
+                class="crumb-link"
+                [routerLink]="['/', current.item.path]"
+                [attr.aria-current]="current.exact ? 'page' : null"
+                >{{ current.item.label }}</a
+              >
+            </li>
+            }
+          </ol>
+        </nav>
+        <button
+          appearance="secondary-grayscale"
+          class="palette-button"
+          iconStart="@tui.search"
+          size="s"
+          tuiButton
+          type="button"
+          aria-label="Search or run a command"
+          aria-keyshortcuts="Control+K Meta+K"
+          (click)="openPalette()"
+        >
+          <span class="palette-label">Search or run a command</span>
+          <kbd class="shortcut">Ctrl K</kbd>
+        </button>
+      </header>
+      @if (signOutFailed()) {
+      <div class="sign-out-error" role="alert">
+        Sign-out failed: you are still signed in. Check the connection and try
+        again.
+      </div>
+      }
+      <main #main id="main" class="main" tabindex="-1">
+        <router-outlet />
+      </main>
+    </div>
   </div>
   @defer (when paletteLoaded()) {
   <vec-command-palette [(open)]="paletteOpen" />
