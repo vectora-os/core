@@ -40,6 +40,13 @@ let base: string;
 
 interface Body {
   [key: string]: unknown;
+  code?: string;
+  currentVersion?: number;
+  history?: {
+    fromStatus: string | null;
+    toStatus: string;
+    changedBy: string | null;
+  }[];
   issue?: Issue;
   issues?: Issue[];
   nextBefore?: number | null;
@@ -116,6 +123,8 @@ let member: Browser;
 let viewer: Browser;
 let outsider: Browser;
 let projectId: string;
+let memberId: string;
+let outsiderId: string;
 
 beforeAll(async () => {
   container = await new PostgreSqlContainer(POSTGRES_IMAGE).start();
@@ -151,9 +160,9 @@ beforeAll(async () => {
 
   await addUser('admin@example.test', true);
   await addUser('owner@example.test');
-  await addUser('member@example.test');
+  memberId = await addUser('member@example.test');
   await addUser('viewer@example.test');
-  await addUser('outsider@example.test');
+  outsiderId = await addUser('outsider@example.test');
   admin = await signIn('admin@example.test');
   owner = await signIn('owner@example.test');
   member = await signIn('member@example.test');
@@ -367,5 +376,160 @@ describe('issues (VX-121)', () => {
       (await call(owner, 'POST', '/projects/NOPE/issues', { title: 'x' }))
         .status,
     ).toBe(404);
+  });
+});
+
+describe('changes and history (VX-122)', () => {
+  let issue: Issue;
+  const patch = (who: Browser, body: object, key?: string) =>
+    call(who, 'PATCH', `/issues/${issue.key}`, body, key ?? randomUUID());
+
+  beforeAll(async () => {
+    const created = await call(member, 'POST', '/projects/VX/issues', {
+      title: 'Change me',
+    });
+    issue = created.body.issue as Issue;
+  });
+
+  it('a member changes fields at the version seen; a new status enters the history', async () => {
+    const key = randomUUID();
+    const body = {
+      title: 'Changed',
+      status: 'in_progress',
+      priority: 'urgent',
+      expectedVersion: 1,
+    };
+    const changed = await patch(member, body, key);
+    expect(changed.status).toBe(200);
+    expect(changed.body.issue).toMatchObject({
+      key: issue.key,
+      title: 'Changed',
+      status: 'in_progress',
+      priority: 'urgent',
+      version: 2,
+    });
+    // A repeat is the stored answer: no second change, no second history entry.
+    const again = await call(member, 'PATCH', `/issues/${issue.id}`, body, key);
+    expect(again.headers.get('idempotent-replayed')).toBe('true');
+    expect(again.body).toEqual(changed.body);
+
+    const history = await call(
+      viewer,
+      'GET',
+      `/issues/${issue.key.toLowerCase()}/history`,
+    );
+    expect(history.status).toBe(200);
+    expect(history.body.history).toEqual([
+      expect.objectContaining({ fromStatus: null, toStatus: 'backlog' }),
+      expect.objectContaining({
+        fromStatus: 'backlog',
+        toStatus: 'in_progress',
+        changedBy: memberId,
+      }),
+    ]);
+  });
+
+  it('a change without a new status leaves the history alone', async () => {
+    const changed = await patch(owner, {
+      description: 'More detail',
+      status: 'in_progress',
+      expectedVersion: 2,
+    });
+    expect(changed.status).toBe(200);
+    const history = await call(owner, 'GET', `/issues/${issue.key}/history`);
+    expect(history.body.history).toHaveLength(2);
+  });
+
+  it('refuses a stale version and names the current one', async () => {
+    const stale = await patch(owner, { title: 'Late', expectedVersion: 1 });
+    expect(stale.status).toBe(409);
+    expect(stale.body.code).toBe('VERSION_CONFLICT');
+    expect(stale.body.currentVersion).toBe(3);
+  });
+
+  it('of two parallel changes at one version exactly one wins', async () => {
+    const other = (
+      await call(member, 'POST', '/projects/VX/issues', { title: 'Race' })
+    ).body.issue as Issue;
+    const replies = await Promise.all(
+      ['todo', 'done'].map((status) =>
+        call(member, 'PATCH', `/issues/${other.key}`, {
+          status,
+          expectedVersion: 1,
+        }),
+      ),
+    );
+    expect(replies.map((r) => r.status).sort()).toEqual([200, 409]);
+    const history = await call(member, 'GET', `/issues/${other.key}/history`);
+    expect(history.body.history).toHaveLength(2);
+  });
+
+  it('assigns only people of the project; null unassigns', async () => {
+    const assigned = await patch(owner, {
+      assigneeId: memberId,
+      expectedVersion: 3,
+    });
+    expect(assigned.status).toBe(200);
+    expect(assigned.body.issue?.assigneeId).toBe(memberId);
+
+    for (const someone of [outsiderId, randomUUID()]) {
+      const refused = await patch(owner, {
+        assigneeId: someone,
+        expectedVersion: 4,
+      });
+      expect(refused.status).toBe(422);
+      expect(refused.body.code).toBe('ASSIGNEE_NOT_MEMBER');
+    }
+
+    const unassigned = await patch(owner, {
+      assigneeId: null,
+      expectedVersion: 4,
+    });
+    expect(unassigned.body.issue?.assigneeId).toBeNull();
+  });
+
+  it('a viewer cannot change; without a role the issue does not exist', async () => {
+    expect(
+      (await patch(viewer, { title: 'No', expectedVersion: 5 })).status,
+    ).toBe(403);
+    for (const who of [outsider, admin]) {
+      const foreign = await patch(who, { title: 'No', expectedVersion: 5 });
+      const missing = await call(who, 'PATCH', '/issues/VX-999', {
+        title: 'No',
+        expectedVersion: 1,
+      });
+      expect(foreign.status).toBe(404);
+      expect(foreign.body).toEqual(missing.body);
+      expect(
+        (await call(who, 'GET', `/issues/${issue.key}/history`)).status,
+      ).toBe(404);
+    }
+    const { rows } = await pool.query(
+      'select version from issue where id = $1',
+      [issue.id],
+    );
+    expect(rows[0].version).toBe(5);
+  });
+
+  it('validates the change and needs an Idempotency-Key', async () => {
+    for (const body of [
+      { expectedVersion: 5 },
+      { title: 'No version' },
+      { status: 'triage', expectedVersion: 5 },
+      { assigneeId: 'someone', expectedVersion: 5 },
+    ]) {
+      expect((await patch(owner, body)).status, JSON.stringify(body)).toBe(400);
+    }
+    expect(
+      (
+        await call(
+          owner,
+          'PATCH',
+          `/issues/${issue.key}`,
+          { title: 'x', expectedVersion: 5 },
+          null,
+        )
+      ).status,
+    ).toBe(400);
   });
 });

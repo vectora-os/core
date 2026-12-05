@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import {
+  ConflictException,
   ForbiddenException,
+  HttpStatus,
   Inject,
   Injectable,
   InternalServerErrorException,
   Logger,
   NotFoundException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import {
   type AuthorizeDecision,
@@ -17,11 +20,13 @@ import {
   type CreateIssueRequest,
   formatObjectKey,
   type Issue,
+  type IssueHistoryEntry,
   type IssueListQuery,
   type IssuePriority,
   type IssueStatus,
   isUuid,
   parseObjectKey,
+  type UpdateIssueRequest,
 } from '@vectora-os/contracts';
 import {
   type Database,
@@ -29,7 +34,7 @@ import {
   issueStatusHistory,
   project,
 } from '@vectora-os/db';
-import { and, desc, eq, inArray, lt } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, lt, sql } from 'drizzle-orm';
 import { DATABASE } from '../database/database.module.js';
 import type { Tx } from '../idempotency/idempotency.service.js';
 import { ObjectKeysService } from '../object-keys/object-keys.service.js';
@@ -161,8 +166,107 @@ export class IssuesService {
   }
 
   async get(principal: UserPrincipal, ref: string): Promise<Issue> {
+    const found = await this.readable(principal, ref);
+    return toIssue(found.row, found.projectKey);
+  }
+
+  /** The issue's id for a key, UUID or old key, or `undefined`; no authorization (idempotency scope). */
+  async idOf(ref: string): Promise<string | undefined> {
+    return (await this.find(ref))?.row.id;
+  }
+
+  /**
+   * Changes the given fields if the issue is still at `expectedVersion`; a new status is recorded
+   * in the history in the same transaction. An assignee must be a person in the issue's project.
+   */
+  async update(
+    tx: Tx,
+    principal: UserPrincipal,
+    ref: string,
+    input: UpdateIssueRequest,
+  ): Promise<Issue> {
+    const { row: before, projectKey } = await this.readable(principal, ref);
+    const projectId = before.projectId;
+    ensureAllowed(
+      authorize(principal, { action: 'issue.write', projectId }),
+      'Issue',
+    );
+    if (
+      input.assigneeId &&
+      !(await this.projects.isMember(projectId, input.assigneeId))
+    ) {
+      throw new UnprocessableEntityException({
+        statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
+        error: 'Unprocessable Entity',
+        code: 'ASSIGNEE_NOT_MEMBER',
+        message: 'The assignee must be a member of the project',
+      });
+    }
+    const [row] = await tx
+      .update(issue)
+      .set({
+        ...(input.title !== undefined && { title: input.title }),
+        ...(input.description !== undefined && {
+          description: input.description,
+        }),
+        ...(input.status !== undefined && { status: input.status }),
+        ...(input.priority !== undefined && { priority: input.priority }),
+        ...(input.assigneeId !== undefined && { assigneeId: input.assigneeId }),
+        version: sql`${issue.version} + 1`,
+        updatedAt: sql`now()`,
+      })
+      .where(
+        and(eq(issue.id, before.id), eq(issue.version, input.expectedVersion)),
+      )
+      .returning();
+    if (!row) {
+      const [current] = await tx
+        .select({ version: issue.version })
+        .from(issue)
+        .where(eq(issue.id, before.id));
+      throw new ConflictException({
+        statusCode: HttpStatus.CONFLICT,
+        error: 'Conflict',
+        code: 'VERSION_CONFLICT',
+        message: 'The issue changed meanwhile',
+        currentVersion: current?.version,
+      });
+    }
+    // The version matched, so `before` is the state this change replaced.
+    if (row.status !== before.status) {
+      await tx.insert(issueStatusHistory).values({
+        issueId: row.id,
+        fromStatus: before.status,
+        toStatus: row.status,
+        changedBy: principal.userId,
+      });
+    }
+    this.logger.log(`issue ${row.id} updated by user ${principal.userId}`);
+    return toIssue(row, projectKey);
+  }
+
+  /** The statuses the issue went through, oldest first. */
+  async history(
+    principal: UserPrincipal,
+    ref: string,
+  ): Promise<IssueHistoryEntry[]> {
+    const { row } = await this.readable(principal, ref);
+    const rows = await this.db
+      .select()
+      .from(issueStatusHistory)
+      .where(eq(issueStatusHistory.issueId, row.id))
+      .orderBy(asc(issueStatusHistory.changedAt), asc(issueStatusHistory.id));
+    return rows.map((r) => ({
+      fromStatus: r.fromStatus as IssueStatus | null,
+      toStatus: r.toStatus as IssueStatus,
+      changedBy: r.changedBy,
+      changedAt: r.changedAt.toISOString(),
+    }));
+  }
+
+  /** The issue if the principal may read it; missing and forbidden both answer 404. */
+  private async readable(principal: UserPrincipal, ref: string) {
     const found = await this.find(ref);
-    // Missing and forbidden look the same to the caller.
     if (
       !found ||
       !authorize(principal, {
@@ -172,7 +276,7 @@ export class IssuesService {
     ) {
       throw new NotFoundException('Issue not found');
     }
-    return toIssue(found.row, found.projectKey);
+    return found;
   }
 
   /**

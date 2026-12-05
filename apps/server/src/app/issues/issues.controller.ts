@@ -7,6 +7,7 @@ import {
   Inject,
   NotFoundException,
   Param,
+  Patch,
   Post,
   Query,
   Req,
@@ -19,9 +20,11 @@ import {
   CreateIssueRequest,
   IDEMPOTENCY_KEY_HEADER,
   IDEMPOTENT_REPLAYED_HEADER,
+  type IssueHistoryResponse,
   IssueListQuery,
   type IssueListResponse,
   type IssueResponse,
+  UpdateIssueRequest,
 } from '@vectora-os/contracts';
 import type { ServerResponse } from 'node:http';
 import { parseRequest } from '../http/parse-request.js';
@@ -36,8 +39,8 @@ import { ProjectsService } from '../projects/projects.service.js';
 import { IssuesService } from './issues.service.js';
 
 /**
- * Issues over REST (VX-121). `:projectId` is the project's key or UUID; `:issueRef` the issue's key
- * (`VX-12`), UUID or old key (VX-ADR-34). Sessions only; creation needs `Idempotency-Key`.
+ * Issues over REST (VX-121, VX-122). `:projectId` is the project's key or UUID; `:issueRef` the issue's key
+ * (`VX-12`), UUID or old key (VX-ADR-34). Sessions only; mutations need `Idempotency-Key`, changes also `expectedVersion`.
  */
 @Controller()
 @UseGuards(SessionGuard)
@@ -98,6 +101,47 @@ export class IssuesController {
   ): Promise<IssueResponse> {
     return {
       issue: await this.issues.get(await this.principal(req), issueRef),
+    };
+  }
+
+  @Patch('issues/:issueRef')
+  async update(
+    @Req() req: SessionRequest,
+    @Param('issueRef') issueRef: string,
+    @Body() body: unknown,
+    @Res({ passthrough: true }) res: ServerResponse,
+  ): Promise<IssueResponse> {
+    const input = parseRequest(UpdateIssueRequest, body);
+    // The resolved id scopes the idempotency key, so the key and the UUID path are one operation.
+    const issueId = await this.issues.idOf(issueRef);
+    if (!issueId) throw new NotFoundException('Issue not found');
+    const principal = await this.principal(req);
+    const result = await this.idempotency.run(
+      {
+        principal: `user:${principal.userId}`,
+        operation: `issues.update:${issueId}`,
+        key: header(req, IDEMPOTENCY_KEY_HEADER),
+        request: input,
+      },
+      async (tx) => ({
+        status: HttpStatus.OK,
+        body: {
+          issue: await this.issues.update(tx, principal, issueId, input),
+        },
+      }),
+    );
+    res.statusCode = result.status;
+    if (result.replayed) res.setHeader(IDEMPOTENT_REPLAYED_HEADER, 'true');
+    return result.body;
+  }
+
+  @Get('issues/:issueRef/history')
+  async history(
+    @Req() req: SessionRequest,
+    @Param('issueRef') issueRef: string,
+  ): Promise<IssueHistoryResponse> {
+    return {
+      history: await this.issues.history(await this.principal(req), issueRef),
     };
   }
 

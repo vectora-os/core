@@ -85,3 +85,42 @@ export const IssueListResponse = z.object({
   nextBefore: z.number().int().positive().nullable(),
 });
 export type IssueListResponse = z.infer<typeof IssueListResponse>;
+
+/**
+ * `PATCH /api/issues/:issueRef` (member and above): the fields to change and the version the client
+ * saw. `assigneeId: null` unassigns; an assignee must be a person in the project.
+ */
+export const UpdateIssueRequest = z
+  .object({
+    title: IssueTitle.optional(),
+    description: IssueDescription.optional(),
+    status: IssueStatus.optional(),
+    priority: IssuePriority.optional(),
+    assigneeId: z.uuid().nullable().optional(),
+    expectedVersion: z.number().int().positive(),
+  })
+  .refine(
+    (r) =>
+      r.title !== undefined ||
+      r.description !== undefined ||
+      r.status !== undefined ||
+      r.priority !== undefined ||
+      r.assigneeId !== undefined,
+    { message: 'Nothing to change' },
+  );
+export type UpdateIssueRequest = z.infer<typeof UpdateIssueRequest>;
+
+/** One status an issue entered; `fromStatus` is `null` for the first one, at creation. */
+export const IssueHistoryEntry = z.object({
+  fromStatus: IssueStatus.nullable(),
+  toStatus: IssueStatus,
+  changedBy: z.uuid().nullable(),
+  changedAt: z.iso.datetime(),
+});
+export type IssueHistoryEntry = z.infer<typeof IssueHistoryEntry>;
+
+/** `GET /api/issues/:issueRef/history`: oldest first. */
+export const IssueHistoryResponse = z.object({
+  history: z.array(IssueHistoryEntry),
+});
+export type IssueHistoryResponse = z.infer<typeof IssueHistoryResponse>;
