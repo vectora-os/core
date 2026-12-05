@@ -8,6 +8,12 @@ import {
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { TuiButton, TuiIcon, TuiNotification } from '@taiga-ui/core';
+import {
+  VecBulkBar,
+  VecList,
+  VecListPrimary,
+  VecListRow,
+} from '@vectora-os/ui';
 import type { ProjectSummary } from '@vectora-os/contracts';
 import { AuthService } from '../auth/auth.service';
 import { errorMessage } from '../auth/error-message';
@@ -30,7 +36,16 @@ function createdElsewhere(state: unknown): CreatedElsewhere | null {
 /** `/projects`: the projects the user has a role in (VX-93). */
 @Component({
   selector: 'vec-project-list-page',
-  imports: [RouterLink, TuiButton, TuiIcon, TuiNotification],
+  imports: [
+    RouterLink,
+    TuiButton,
+    TuiIcon,
+    TuiNotification,
+    VecBulkBar,
+    VecList,
+    VecListPrimary,
+    VecListRow,
+  ],
   template: `
     <header class="page-header">
       <div class="page-heading">
@@ -120,15 +135,34 @@ function createdElsewhere(state: unknown): CreatedElsewhere | null {
             </p>
           </div>
         } @else {
-          <ul class="panel list">
+          <ul class="panel list" vecList #list="vecList">
             @for (project of projects(); track project.id) {
-              <li class="row item">
+              <li
+                class="row item"
+                [class.item_selected]="list.isSelected(project.id)"
+                [vecListRow]="project.id"
+              >
+                <!-- Out of the tab order: x selects from the keyboard (hint below the list).
+                     The label is the 24 px pointer target around the 16 px box (WCAG 2.5.8). -->
+                <label class="select-target">
+                  <input
+                    class="select"
+                    tabindex="-1"
+                    type="checkbox"
+                    [attr.aria-label]="'Select ' + project.key"
+                    [checked]="list.isSelected(project.id)"
+                    (click)="list.toggle(project.id, $event.shiftKey)"
+                  />
+                </label>
                 <div class="row-main">
                   <h2 class="item-title">
                     <span class="key">{{ project.key }}</span>&ngsp;
-                    <a class="row-link" [routerLink]="[project.id]">{{
-                      project.name
-                    }}</a>
+                    <a
+                      class="row-link"
+                      vecListPrimary
+                      [routerLink]="[project.id]"
+                      >{{ project.name }}</a
+                    >
                   </h2>
                   @if (project.description) {
                     <p class="description">{{ project.description }}</p>
@@ -140,6 +174,28 @@ function createdElsewhere(state: unknown): CreatedElsewhere | null {
               </li>
             }
           </ul>
+          <p class="list-hint">
+            <span><kbd>J</kbd><kbd>K</kbd>move</span>
+            <span><kbd>X</kbd>select</span>
+            <span><kbd>Enter</kbd>open</span>
+          </p>
+          <vec-bulk-bar
+            [count]="list.selected().length"
+            (cleared)="list.clear(); list.focusActive()"
+          >
+            <button
+              appearance="secondary-grayscale"
+              class="bulk-action"
+              iconStart="@tui.copy"
+              size="xs"
+              tuiButton
+              type="button"
+              (click)="copyKeys(list.selected())"
+            >
+              Copy keys
+            </button>
+          </vec-bulk-bar>
+          <span class="visually-hidden" aria-live="polite">{{ copied() }}</span>
         }
       }
     }
@@ -163,6 +219,22 @@ export class ProjectListPage {
   protected readonly projects = signal<ProjectSummary[]>([]);
   protected readonly skeletonRows = [1, 2, 3];
   protected readonly updated = (iso: string) => relativeTime(iso);
+  /** Announced after copying, for screen readers. */
+  protected readonly copied = signal('');
+
+  /** Puts the keys of the selected projects on the clipboard, in list order: "VX, CORE". */
+  protected async copyKeys(ids: readonly string[]): Promise<void> {
+    const byId = new Map(this.projects().map((p) => [p.id, p.key]));
+    const keys = ids.map((id) => byId.get(id)).filter(Boolean);
+    try {
+      await navigator.clipboard.writeText(keys.join(', '));
+      this.copied.set(
+        `Copied ${keys.length} ${keys.length === 1 ? 'key' : 'keys'}`,
+      );
+    } catch {
+      this.copied.set('Could not copy: the browser did not allow it.');
+    }
+  }
 
   constructor() {
     this.load();
