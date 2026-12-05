@@ -52,3 +52,26 @@ export const ISSUE_DESCRIPTION_MAX_LENGTH = 50_000;
 /** Page size of issue lists: the default and the most a request may ask for. */
 export const ISSUE_PAGE_SIZE = 50;
 export const ISSUE_PAGE_SIZE_MAX = 200;
+
+/**
+ * Relations between issues of one project (VX-125), as seen from one of them. `blocked_by` and
+ * `duplicated_by` are the other side of `blocks` and `duplicates`; `relates` is the same from both.
+ */
+export const ISSUE_RELATION_TYPES = [
+  'blocks',
+  'blocked_by',
+  'relates',
+  'duplicates',
+  'duplicated_by',
+] as const;
+
+export const ISSUE_RELATION_LABEL: Record<
+  (typeof ISSUE_RELATION_TYPES)[number],
+  string
+> = {
+  blocks: 'Blocks',
+  blocked_by: 'Blocked by',
+  relates: 'Related to',
+  duplicates: 'Duplicates',
+  duplicated_by: 'Duplicated by',
+};

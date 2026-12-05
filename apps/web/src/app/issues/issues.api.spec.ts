@@ -6,7 +6,7 @@ import {
 } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { IDEMPOTENCY_KEY_HEADER, type Issue } from '@vectora-os/contracts';
-import { IssuesApi, historyEntry, issue } from './issues.api';
+import { IssuesApi, historyEntry, issue, relation } from './issues.api';
 
 const ISSUE: Issue = {
   id: '5e1c7a2b-3d4f-4a6b-8c9d-0e1f2a3b4c5d',
@@ -153,5 +153,45 @@ describe('IssuesApi', () => {
     expect(patch.request.headers.get(IDEMPOTENCY_KEY_HEADER)).toBe('key-2');
     patch.flush({ issue: { ...ISSUE, status: 'done', version: 2 } });
     expect((await updated).version).toBe(2);
+  });
+
+  it('lists, adds and removes relations with the version and the idempotency key', async () => {
+    const stored = {
+      id: '0b6f3c1e-7a52-4d8e-9f1a-3c5e7b9d1f20',
+      type: 'blocked_by',
+      issue: { id: ISSUE.id, key: 'VX-3', title: 'T', status: 'todo' },
+      version: 1,
+      createdBy: null,
+      createdAt: '2026-12-04T09:00:00.000Z',
+    };
+    expect(relation({ ...stored, extra: 1 })).toEqual(stored);
+    expect(() => relation({ ...stored, type: 'parent' })).toThrow();
+
+    const list = api.relations('VX-12');
+    http
+      .expectOne('/api/issues/VX-12/relations')
+      .flush({ relations: [stored] });
+    expect(await list).toEqual([stored]);
+
+    const added = api.addRelation(
+      'VX-12',
+      { type: 'blocked_by', target: 'VX-3' },
+      'key-3',
+    );
+    const post = http.expectOne('/api/issues/VX-12/relations');
+    expect(post.request.method).toBe('POST');
+    expect(post.request.headers.get(IDEMPOTENCY_KEY_HEADER)).toBe('key-3');
+    post.flush({ relation: stored }, { status: 201, statusText: 'Created' });
+    expect(await added).toEqual(stored);
+
+    const removed = api.removeRelation('VX-12', stored.id, 1, 'key-4');
+    const del = http.expectOne(
+      (r) => r.url === `/api/issues/VX-12/relations/${stored.id}`,
+    );
+    expect(del.request.method).toBe('DELETE');
+    expect(del.request.params.get('expectedVersion')).toBe('1');
+    expect(del.request.headers.get(IDEMPOTENCY_KEY_HEADER)).toBe('key-4');
+    del.flush(null, { status: 204, statusText: 'No Content' });
+    await removed;
   });
 });

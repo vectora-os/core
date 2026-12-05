@@ -93,3 +93,51 @@ export const issueStatusHistory = pgTable(
     check('issue_status_history_to', sql`${t.toStatus} in ${STATUSES}`),
   ],
 );
+
+/**
+ * Relations between issues of one project (VX-125). Each is stored once, in one direction:
+ * `blocks` and `duplicates` read "from <type> to"; `relates` has the smaller id first. A pair of
+ * issues has at most one relation of each type, in either direction, so A blocks B and B blocks A
+ * cannot both exist; longer `blocks` cycles are refused by the Issues module.
+ */
+export const issueRelation = pgTable(
+  'issue_relation',
+  {
+    id: uuid('id')
+      .primaryKey()
+      .default(sql`uuidv7()`),
+    fromIssueId: uuid('from_issue_id')
+      .notNull()
+      .references(() => issue.id, { onDelete: 'cascade' }),
+    toIssueId: uuid('to_issue_id')
+      .notNull()
+      .references(() => issue.id, { onDelete: 'cascade' }),
+    type: text('type').notNull(),
+    /** Relations do not change; the version guards removal (VX-ADR-33). */
+    version: integer('version').notNull().default(1),
+    createdBy: uuid('created_by').references(() => appUser.id, {
+      onDelete: 'set null',
+    }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('issue_relation_pair_key').on(
+      t.type,
+      sql`least(${t.fromIssueId}, ${t.toIssueId})`,
+      sql`greatest(${t.fromIssueId}, ${t.toIssueId})`,
+    ),
+    index('issue_relation_from_issue_id_idx').on(t.fromIssueId),
+    index('issue_relation_to_issue_id_idx').on(t.toIssueId),
+    check(
+      'issue_relation_type',
+      sql`${t.type} in ('blocks', 'relates', 'duplicates')`,
+    ),
+    check('issue_relation_not_self', sql`${t.fromIssueId} <> ${t.toIssueId}`),
+    check(
+      'issue_relation_relates_ordered',
+      sql`${t.type} <> 'relates' or ${t.fromIssueId} < ${t.toIssueId}`,
+    ),
+  ],
+);

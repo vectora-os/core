@@ -15,6 +15,7 @@ import {
   input,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
@@ -62,6 +63,8 @@ import { VecMarkdown } from '../markdown/markdown';
 import { LastProject } from '../projects/last-project';
 import { IdempotentAttempt, ProjectsApi } from '../projects/projects.api';
 import { IssueConflictDialog } from './conflict-dialog';
+import { dialogsClosed } from './dialog-focus';
+import { IssueRelations } from './issue-relations';
 import { PRIORITY_ICON, STATUS_ICON } from './issue-display';
 import { IssuesApi } from './issues.api';
 
@@ -79,13 +82,14 @@ export const PICK_DELAY_MS = 300;
 /**
  * `/issues/:issueRef` (VX-124): an issue by key, any case, UUID or old key. Title and description
  * (Markdown, VX-ADR-36) are edited in place (`E`); status, priority and assignee are changed from
- * the side panel (`S`, `P`, `A`) and saved at once. Every change carries the version it was made at;
+ * the side panel (`S`, `P`, `A`) and saved at once; relations are added with `R` (VX-125). Every change carries the version it was made at;
  * if someone changed the issue meanwhile, a dialog offers the latest version or the change on top.
  */
 @Component({
   selector: 'vec-issue-page',
   imports: [
     IssueConflictDialog,
+    IssueRelations,
     ReactiveFormsModule,
     RouterLink,
     TuiButton,
@@ -121,6 +125,7 @@ export class IssuePage {
   private readonly injector = inject(Injector);
   private readonly lastProject = inject(LastProject);
   private readonly attempt = new IdempotentAttempt();
+  private readonly relationsBlock = viewChild(IssueRelations);
 
   /** Bound from the route parameter (withComponentInputBinding). */
   readonly issueRef = input.required<string>();
@@ -239,28 +244,36 @@ export class IssuePage {
             label: `Edit ${issue.key}`,
             icon: '@tui.pencil',
             shortcut: 'E',
-            run: () => this.edit(),
+            run: () => this.afterPalette(() => this.edit()),
           },
           {
             id: 'issue:status',
             label: `Change status of ${issue.key}`,
             icon: '@tui.circle-dot',
             shortcut: 'S',
-            run: () => this.focusPicker('status'),
+            run: () => this.afterPalette(() => this.focusPicker('status')),
           },
           {
             id: 'issue:priority',
             label: `Change priority of ${issue.key}`,
             icon: '@tui.signal-high',
             shortcut: 'P',
-            run: () => this.focusPicker('priority'),
+            run: () => this.afterPalette(() => this.focusPicker('priority')),
+          },
+          {
+            id: 'issue:relate',
+            label: `Add a relation to ${issue.key}`,
+            icon: '@tui.link',
+            shortcut: 'R',
+            run: () =>
+              this.afterPalette(() => this.relationsBlock()?.focusAdd()),
           },
           {
             id: 'issue:assign',
             label: `Assign ${issue.key}`,
             icon: '@tui.user-round',
             shortcut: 'A',
-            run: () => this.focusPicker('assignee'),
+            run: () => this.afterPalette(() => this.focusPicker('assignee')),
           },
         ];
       }),
@@ -465,6 +478,14 @@ export class IssuePage {
     );
   }
 
+  /**
+   * A palette command runs while the palette is closing; Taiga gives focus back to where it was once
+   * the dialog leaves, so the command moves focus only after that.
+   */
+  private afterPalette(action: () => void): void {
+    void dialogsClosed(this.document).then(action);
+  }
+
   private focusPicker(field: 'status' | 'priority' | 'assignee'): void {
     const select = this.host.nativeElement.querySelector<HTMLSelectElement>(
       `select[formcontrolname="${field}"]`,
@@ -508,6 +529,7 @@ export class IssuePage {
       KeyS: () => this.focusPicker('status'),
       KeyP: () => this.focusPicker('priority'),
       KeyA: () => this.focusPicker('assignee'),
+      KeyR: () => this.relationsBlock()?.focusAdd(),
     }[event.code];
     if (!action) return;
     event.preventDefault();

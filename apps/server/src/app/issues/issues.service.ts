@@ -44,7 +44,7 @@ import type { Executor } from '../database/executor.js';
 type IssueRow = typeof issue.$inferSelect;
 
 /** One place that turns a denial into the HTTP answer: 404 hides issues the caller cannot see. */
-function ensureAllowed(decision: AuthorizeDecision, what: string): void {
+export function ensureAllowed(decision: AuthorizeDecision, what: string): void {
   if (decision.allowed) return;
   switch (denialStatus(decision.reason)) {
     case 'not_found':
@@ -265,8 +265,11 @@ export class IssuesService {
     }));
   }
 
-  /** The issue if the principal may read it; missing and forbidden both answer 404. */
-  private async readable(
+  /**
+   * The issue if the principal may read it; missing and forbidden both answer 404. Also for the
+   * module's relations; pass the open transaction as `db` (see Executor).
+   */
+  async readable(
     principal: UserPrincipal,
     ref: string,
     db: Executor = this.db,

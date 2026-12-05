@@ -6,7 +6,12 @@ import {
   PostgreSqlContainer,
   type StartedPostgreSqlContainer,
 } from '@testcontainers/postgresql';
-import { CSRF_COOKIE, type Issue, SESSION_COOKIE } from '@vectora-os/contracts';
+import {
+  CSRF_COOKIE,
+  type Issue,
+  type IssueRelation,
+  SESSION_COOKIE,
+} from '@vectora-os/contracts';
 import type { Database, MigrationLogger } from '@vectora-os/db';
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -51,6 +56,8 @@ interface Body {
   issues?: Issue[];
   nextBefore?: number | null;
   project?: { id: string; key: string };
+  relation?: IssueRelation;
+  relations?: IssueRelation[];
 }
 
 interface Reply {
@@ -532,5 +539,253 @@ describe('changes and history (VX-122)', () => {
         )
       ).status,
     ).toBe(400);
+  });
+});
+
+describe('relations (VX-125)', () => {
+  const issues: Record<string, Issue> = {};
+  const relate = (
+    who: Browser,
+    from: string,
+    type: string,
+    target: string,
+    key: string = randomUUID(),
+  ) => call(who, 'POST', `/issues/${from}/relations`, { type, target }, key);
+  const relationsOf = async (ref: string) =>
+    (await call(viewer, 'GET', `/issues/${ref}/relations`)).body.relations ??
+    [];
+
+  beforeAll(async () => {
+    for (const name of ['a', 'b', 'c', 'd']) {
+      const created = await call(member, 'POST', '/projects/VX/issues', {
+        title: `Relation ${name}`,
+      });
+      issues[name] = created.body.issue as Issue;
+    }
+    // A second project the member sees, and one the member does not.
+    for (const [key, ownerEmail] of [
+      ['OT', 'member@example.test'],
+      ['HID', 'outsider@example.test'],
+    ]) {
+      await call(admin, 'POST', '/projects', { key, name: key, ownerEmail });
+    }
+    issues['other'] = (
+      await call(member, 'POST', '/projects/OT/issues', {
+        title: 'Other project',
+      })
+    ).body.issue as Issue;
+    issues['hidden'] = (
+      await call(outsider, 'POST', '/projects/HID/issues', { title: 'Hidden' })
+    ).body.issue as Issue;
+  });
+
+  it('adds a relation by key, shows it from both issues; a repeat returns the same relation', async () => {
+    const { a, b } = issues;
+    const key = randomUUID();
+    const added = await relate(
+      member,
+      a.key,
+      'blocks',
+      b.key.toLowerCase(),
+      key,
+    );
+    expect(added.status).toBe(201);
+    expect(added.body.relation).toMatchObject({
+      type: 'blocks',
+      issue: { id: b.id, key: b.key, title: b.title, status: 'backlog' },
+      version: 1,
+      createdBy: memberId,
+    });
+    const again = await relate(
+      member,
+      a.key,
+      'blocks',
+      b.key.toLowerCase(),
+      key,
+    );
+    expect(again.headers.get('idempotent-replayed')).toBe('true');
+    expect(again.body).toEqual(added.body);
+
+    expect(
+      (await relationsOf(a.key)).map((r) => [r.type, r.issue.key]),
+    ).toEqual([['blocks', b.key]]);
+    expect((await relationsOf(b.id)).map((r) => [r.type, r.issue.key])).toEqual(
+      [['blocked_by', a.key]],
+    );
+  });
+
+  it('stores the other side once: blocked_by, duplicated_by and relates from either issue', async () => {
+    const { b, c, d } = issues;
+    expect((await relate(member, c.key, 'blocked_by', b.key)).status).toBe(201);
+    expect((await relate(member, d.key, 'duplicated_by', c.key)).status).toBe(
+      201,
+    );
+    expect((await relate(member, d.key, 'relates', b.key)).status).toBe(201);
+    // The same relation asked from the other issue, or the other way round, already exists.
+    for (const [from, type, to] of [
+      [b.key, 'blocks', c.key],
+      [c.key, 'duplicates', d.key],
+      [b.key, 'relates', d.key],
+    ]) {
+      const twice = await relate(member, from, type, to);
+      expect(twice.status, `${from} ${type} ${to}`).toBe(409);
+      expect(twice.body.code).toBe('RELATION_EXISTS');
+    }
+    expect(
+      (await relationsOf(b.key)).map((r) => [r.type, r.issue.key]),
+    ).toEqual([
+      ['blocks', c.key],
+      ['blocked_by', issues['a'].key],
+      ['relates', d.key],
+    ]);
+    expect((await relationsOf(c.key)).map((r) => r.type)).toEqual([
+      'blocked_by',
+      'duplicates',
+    ]);
+  });
+
+  it('refuses a blocks cycle, direct or through other issues', async () => {
+    const { a, c } = issues;
+    // a blocks b, b blocks c: c must not block a.
+    const cycle = await relate(member, c.key, 'blocks', a.key);
+    expect(cycle.status).toBe(422);
+    expect(cycle.body.code).toBe('RELATION_CYCLE');
+    const direct = await relate(member, issues['b'].key, 'blocks', a.key);
+    // The reverse of an existing blocks is the shortest cycle.
+    expect(direct.status).toBe(422);
+    expect(direct.body.code).toBe('RELATION_CYCLE');
+    // Other types between the same issues are fine.
+    expect((await relate(member, c.key, 'relates', a.key)).status).toBe(201);
+  });
+
+  it('two parallel blocks that would close a cycle: exactly one is added', async () => {
+    const x = (
+      await call(member, 'POST', '/projects/VX/issues', { title: 'X' })
+    ).body.issue as Issue;
+    const y = (
+      await call(member, 'POST', '/projects/VX/issues', { title: 'Y' })
+    ).body.issue as Issue;
+    const z = (
+      await call(member, 'POST', '/projects/VX/issues', { title: 'Z' })
+    ).body.issue as Issue;
+    expect((await relate(member, x.key, 'blocks', y.key)).status).toBe(201);
+    const replies = await Promise.all([
+      relate(member, y.key, 'blocks', z.key),
+      relate(member, z.key, 'blocks', x.key),
+    ]);
+    expect(replies.map((r) => r.status).sort()).toEqual([201, 422]);
+  });
+
+  it('relates issues of one project only; an issue the caller cannot see is not found', async () => {
+    const { a } = issues;
+    const other = await relate(member, a.key, 'relates', issues['other'].key);
+    expect(other.status).toBe(422);
+    expect(other.body.code).toBe('RELATION_OTHER_PROJECT');
+    for (const target of [
+      issues['hidden'].key,
+      issues['hidden'].id,
+      'VX-9999',
+    ]) {
+      const hidden = await relate(member, a.key, 'relates', target);
+      expect(hidden.status, target).toBe(404);
+      expect(hidden.body.message).toBe('Issue not found');
+    }
+    const self = await relate(member, a.key, 'relates', a.id);
+    expect(self.status).toBe(422);
+    expect(self.body.code).toBe('RELATION_SELF');
+  });
+
+  it('roles: a viewer reads but cannot relate or remove; without a role nothing exists', async () => {
+    const { a, d } = issues;
+    expect((await relate(viewer, a.key, 'relates', d.key)).status).toBe(403);
+    const [first] = await relationsOf(a.key);
+    expect(
+      (
+        await call(
+          viewer,
+          'DELETE',
+          `/issues/${a.key}/relations/${first?.id}?expectedVersion=1`,
+        )
+      ).status,
+    ).toBe(403);
+    expect(
+      (await call(outsider, 'GET', `/issues/${a.key}/relations`)).status,
+    ).toBe(404);
+    expect((await relate(outsider, a.key, 'relates', d.key)).status).toBe(404);
+  });
+
+  it('removes a relation at its version, from either issue; repeats and strangers are handled', async () => {
+    const { a, b } = issues;
+    const relation = (await relationsOf(b.key)).find(
+      (r) => r.issue.id === a.id,
+    );
+    if (!relation) throw new Error('no relation a → b');
+    const path = `/issues/${b.key}/relations/${relation.id}`;
+    const stale = await call(member, 'DELETE', `${path}?expectedVersion=2`);
+    expect(stale.status).toBe(409);
+    expect(stale.body).toMatchObject({
+      code: 'VERSION_CONFLICT',
+      currentVersion: 1,
+    });
+    expect((await call(member, 'DELETE', path)).status).toBe(400);
+
+    const key = randomUUID();
+    const removed = await call(
+      member,
+      'DELETE',
+      `${path}?expectedVersion=1`,
+      undefined,
+      key,
+    );
+    expect(removed.status).toBe(204);
+    const again = await call(
+      member,
+      'DELETE',
+      `${path}?expectedVersion=1`,
+      undefined,
+      key,
+    );
+    expect(again.status).toBe(204);
+    expect(again.headers.get('idempotent-replayed')).toBe('true');
+    expect((await relationsOf(a.key)).some((r) => r.issue.id === b.id)).toBe(
+      false,
+    );
+
+    // Through an issue it does not belong to, or with a made-up id, there is nothing to remove.
+    const [cRelation] = await relationsOf(issues['c'].key);
+    for (const wrong of [
+      `/issues/${issues['d'].key}/relations/${randomUUID()}?expectedVersion=1`,
+      `/issues/${a.key}/relations/${cRelation?.id}?expectedVersion=1`,
+      `/issues/${a.key}/relations/not-a-uuid?expectedVersion=1`,
+    ]) {
+      const lost = await call(member, 'DELETE', wrong);
+      expect(lost.status, wrong).toBe(404);
+    }
+  });
+
+  it('validates input and needs an Idempotency-Key', async () => {
+    const { a, d } = issues;
+    for (const body of [
+      { type: 'parent', target: d.key },
+      { type: 'blocks' },
+      {},
+    ]) {
+      expect(
+        (await call(member, 'POST', `/issues/${a.key}/relations`, body)).status,
+        JSON.stringify(body),
+      ).toBe(400);
+    }
+    expect(
+      (await relate(member, a.key, 'relates', d.key, null as unknown as string))
+        .status,
+    ).toBe(400);
+  });
+
+  it('deleting an issue removes its relations', async () => {
+    const { d } = issues;
+    await pool.query('delete from issue where id = $1', [d.id]);
+    expect(
+      (await relationsOf(issues['b'].key)).some((r) => r.issue.id === d.id),
+    ).toBe(false);
   });
 });

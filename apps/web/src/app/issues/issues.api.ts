@@ -4,11 +4,15 @@ import { Injectable, inject } from '@angular/core';
 import {
   IDEMPOTENCY_KEY_HEADER,
   ISSUE_PRIORITIES,
+  ISSUE_RELATION_TYPES,
   ISSUE_STATUSES,
+  type CreateIssueRelationRequest,
   type CreateIssueRequest,
   type Issue,
   type IssueHistoryEntry,
   type IssuePriority,
+  type IssueRelation,
+  type IssueRelationType,
   type IssueStatus,
   type UpdateIssueRequest,
 } from '@vectora-os/contracts';
@@ -82,6 +86,40 @@ export function historyEntry(value: unknown): IssueHistoryEntry {
     toStatus: e.toStatus,
     changedBy: e.changedBy,
     changedAt: e.changedAt,
+  };
+}
+
+const isRelationType = (v: unknown): v is IssueRelationType =>
+  ISSUE_RELATION_TYPES.includes(v as IssueRelationType);
+
+export function relation(value: unknown): IssueRelation {
+  const r = value as Partial<IssueRelation> | null;
+  const other = r?.issue;
+  if (
+    !isString(r?.id) ||
+    !isRelationType(r.type) ||
+    !isString(other?.id) ||
+    !isString(other.key) ||
+    !isString(other.title) ||
+    !isIssueStatus(other.status) ||
+    !isPositive(r.version) ||
+    !isNullableString(r.createdBy) ||
+    !isString(r.createdAt)
+  ) {
+    throw new Error('Unexpected relation in the response');
+  }
+  return {
+    id: r.id,
+    type: r.type,
+    issue: {
+      id: other.id,
+      key: other.key,
+      title: other.title,
+      status: other.status,
+    },
+    version: r.version,
+    createdBy: r.createdBy,
+    createdAt: r.createdAt,
   };
 }
 
@@ -165,6 +203,49 @@ export class IssuesApi {
       throw new Error('Unexpected history response');
     }
     return body.history.map(historyEntry);
+  }
+
+  /** The issue's relations from its side, by type. */
+  async relations(issueRef: string): Promise<IssueRelation[]> {
+    const body = (await firstValueFrom(
+      this.http.get(`${this.issue(issueRef)}/relations`),
+    )) as { relations?: unknown } | null;
+    if (!Array.isArray(body?.relations)) {
+      throw new Error('Unexpected relations response');
+    }
+    return body.relations.map(relation);
+  }
+
+  async addRelation(
+    issueRef: string,
+    request: CreateIssueRelationRequest,
+    idempotencyKey: string,
+  ): Promise<IssueRelation> {
+    const body = await firstValueFrom(
+      this.http.post(`${this.issue(issueRef)}/relations`, request, {
+        headers: new HttpHeaders({ [IDEMPOTENCY_KEY_HEADER]: idempotencyKey }),
+      }),
+    );
+    return relation((body as { relation?: unknown } | null)?.relation);
+  }
+
+  async removeRelation(
+    issueRef: string,
+    relationId: string,
+    expectedVersion: number,
+    idempotencyKey: string,
+  ): Promise<void> {
+    await firstValueFrom(
+      this.http.delete(
+        `${this.issue(issueRef)}/relations/${encodeURIComponent(relationId)}`,
+        {
+          params: new HttpParams().set('expectedVersion', expectedVersion),
+          headers: new HttpHeaders({
+            [IDEMPOTENCY_KEY_HEADER]: idempotencyKey,
+          }),
+        },
+      ),
+    );
   }
 
   private issue(issueRef: string): string {
