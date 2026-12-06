@@ -14,14 +14,21 @@ import {
   type CreateIssueRelationRequest,
   type IssueRelation,
   type IssueRelationType,
-  type IssueStatus,
 } from '@vectora-os/contracts';
-import { type Database, issue, issueRelation, project } from '@vectora-os/db';
+import {
+  type Database,
+  issue,
+  issueRelation,
+  issueStatus,
+  project,
+} from '@vectora-os/db';
 import { and, eq, or, sql } from 'drizzle-orm';
 import { DATABASE } from '../database/database.module.js';
 import type { Executor } from '../database/executor.js';
 import type { Tx } from '../idempotency/idempotency.service.js';
-import { ensureAllowed, IssuesService } from './issues.service.js';
+import { ensureAllowed } from './access.js';
+import { IssuesService } from './issues.service.js';
+import { toStatusRef } from './statuses.service.js';
 
 type StoredType = 'blocks' | 'relates' | 'duplicates';
 
@@ -234,13 +241,14 @@ export class IssueRelationsService {
           id: issue.id,
           number: issue.number,
           title: issue.title,
-          status: issue.status,
         },
+        status: issueStatus,
         projectKey: project.key,
       })
       .from(issueRelation)
       .innerJoin(issue, eq(issue.id, otherId))
       .innerJoin(project, eq(project.id, issue.projectId))
+      .innerJoin(issueStatus, eq(issueStatus.id, issue.statusId))
       .where(
         or(
           eq(issueRelation.fromIssueId, issueId),
@@ -248,7 +256,7 @@ export class IssueRelationsService {
         ),
       );
     return rows
-      .map(({ relation, other, projectKey }) => ({
+      .map(({ relation, other, projectKey, status }) => ({
         number: other.number,
         relation: {
           id: relation.id,
@@ -261,7 +269,7 @@ export class IssueRelationsService {
             id: other.id,
             key: `${projectKey}-${other.number}`,
             title: other.title,
-            status: other.status as IssueStatus,
+            status: toStatusRef(status),
           },
           version: relation.version,
           createdBy: relation.createdBy,

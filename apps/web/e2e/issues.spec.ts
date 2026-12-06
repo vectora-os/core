@@ -39,18 +39,35 @@ async function createIssue(
   issue: {
     title: string;
     description?: string;
+    /** A status of the project, by name. */
     status?: string;
     priority?: string;
   },
 ): Promise<void> {
+  const { status, ...rest } = issue;
   const reply = await page.request.post(`/api/projects/${key}/issues`, {
-    data: issue,
+    data: {
+      ...rest,
+      ...(status && { statusId: await statusId(page, key, status) }),
+    },
     headers: {
       'Idempotency-Key': crypto.randomUUID(),
       'X-XSRF-TOKEN': await xsrf(page),
     },
   });
   expect(reply.status()).toBe(201);
+}
+
+/** The id of the project's status with this name (VX-130). */
+async function statusId(page: Page, key: string, name: string) {
+  const reply = await page.request.get(`/api/projects/${key}/issue-statuses`);
+  expect(reply.status()).toBe(200);
+  const { statuses } = (await reply.json()) as {
+    statuses: { id: string; name: string }[];
+  };
+  const found = statuses.find((s) => s.name === name);
+  if (!found) throw new Error(`no status ${name} in ${key}`);
+  return found.id;
 }
 
 async function xsrf(page: Page): Promise<string> {
@@ -136,8 +153,10 @@ test('the status filter lives in the URL and survives a reload', async ({
   page,
 }) => {
   const key = await createProject(page, 'Filter');
-  await createIssue(page, key, { title: 'Planned', status: 'todo' });
-  await createIssue(page, key, { title: 'Shipped', status: 'done' });
+  await createIssue(page, key, { title: 'Planned', status: 'Todo' });
+  await createIssue(page, key, { title: 'Shipped', status: 'Done' });
+  const todo = await statusId(page, key, 'Todo');
+  const done = await statusId(page, key, 'Done');
   await createIssue(page, key, { title: 'Someday' });
   await page.goto(`/projects/${key}/issues`);
   await expect(rows(page)).toHaveCount(3);
@@ -145,11 +164,11 @@ test('the status filter lives in the URL and survives a reload', async ({
   const filters = page.getByRole('group', { name: 'Filter by status' });
   await filters.getByRole('button', { name: 'Todo' }).click();
   await expect(page).toHaveURL(
-    new RegExp(`/projects/${key}/issues\\?status=todo$`),
+    new RegExp(`/projects/${key}/issues\\?status=${todo}$`),
   );
   await expect(rows(page)).toHaveCount(1);
   await filters.getByRole('button', { name: 'Done' }).click();
-  await expect(page).toHaveURL(/status=todo%2Cdone$|status=todo,done$/);
+  await expect(page).toHaveURL(new RegExp(`status=${todo}(%2C|,)${done}$`));
   await expect(rows(page)).toHaveCount(2);
   await expect(filters.getByRole('button', { name: 'Done' })).toHaveAttribute(
     'aria-pressed',
@@ -269,7 +288,7 @@ for (const family of THEME_FAMILIES) {
       const key = await createProject(page, 'Contrast check');
       await createIssue(page, key, {
         title: 'In progress, urgent',
-        status: 'in_progress',
+        status: 'In progress',
         priority: 'urgent',
       });
       await page.evaluate(
@@ -279,7 +298,8 @@ for (const family of THEME_FAMILIES) {
         },
         [family, mode === 'dark'] as const,
       );
-      await page.goto(`/projects/${key}/issues?status=in_progress`);
+      const started = await statusId(page, key, 'In progress');
+      await page.goto(`/projects/${key}/issues?status=${started}`);
       await expect(page.locator('html')).toHaveAttribute(
         'data-theme',
         `${family}-${mode}`,

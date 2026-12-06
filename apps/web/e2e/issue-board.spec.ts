@@ -12,7 +12,7 @@ function freshKey(): string {
 
 async function api(
   page: Page,
-  method: 'POST' | 'PATCH',
+  method: 'GET' | 'POST' | 'PATCH',
   path: string,
   data: object,
 ) {
@@ -21,7 +21,7 @@ async function api(
   );
   const reply = await page.request.fetch(`/api${path}`, {
     method,
-    data,
+    data: method === 'GET' ? undefined : data,
     headers: {
       'Idempotency-Key': crypto.randomUUID(),
       'X-XSRF-TOKEN': cookie?.value ?? '',
@@ -31,7 +31,20 @@ async function api(
   return reply.json();
 }
 
-/** A project with issues `<KEY>-1` … in the given statuses, through the API. */
+/** The id of the project's status with this name (VX-130). */
+async function statusId(page: Page, key: string, name: string) {
+  const { statuses } = (await api(
+    page,
+    'GET',
+    `/projects/${key}/issue-statuses`,
+    {},
+  )) as { statuses: { id: string; name: string }[] };
+  const found = statuses.find((s) => s.name === name);
+  if (!found) throw new Error(`no status ${name} in ${key}`);
+  return found.id;
+}
+
+/** A project with issues `<KEY>-1` … in the given statuses (by name), through the API. */
 async function projectWith(
   page: Page,
   issues: { title: string; status?: string; priority?: string }[],
@@ -39,8 +52,11 @@ async function projectWith(
   const key = freshKey();
   await page.goto('/projects');
   await api(page, 'POST', '/projects', { key, name: 'Board', description: '' });
-  for (const issue of issues) {
-    await api(page, 'POST', `/projects/${key}/issues`, issue);
+  for (const { status, ...issue } of issues) {
+    await api(page, 'POST', `/projects/${key}/issues`, {
+      ...issue,
+      ...(status && { statusId: await statusId(page, key, status) }),
+    });
   }
   return key;
 }
@@ -64,8 +80,8 @@ test('the board is a view of the issues in the URL, with a column per status', a
   page,
 }) => {
   const key = await projectWith(page, [
-    { title: 'Planned', status: 'todo' },
-    { title: 'Doing', status: 'in_progress' },
+    { title: 'Planned', status: 'Todo' },
+    { title: 'Doing', status: 'In progress' },
   ]);
   await page.goto(`/projects/${key}/issues`);
   await page
@@ -102,9 +118,9 @@ test('an issue moves from the keyboard, by dragging and with the picker; it stay
   page,
 }) => {
   const key = await projectWith(page, [
-    { title: 'By keyboard', status: 'todo' },
-    { title: 'By mouse', status: 'todo' },
-    { title: 'By picker', status: 'todo' },
+    { title: 'By keyboard', status: 'Todo' },
+    { title: 'By mouse', status: 'Todo' },
+    { title: 'By picker', status: 'Todo' },
   ]);
   await page.goto(`/projects/${key}/issues?view=board`);
 
@@ -150,12 +166,12 @@ test('an issue moves from the keyboard, by dragging and with the picker; it stay
 test('a move after someone else changed the issue overwrites nothing', async ({
   page,
 }) => {
-  const key = await projectWith(page, [{ title: 'Shared', status: 'todo' }]);
+  const key = await projectWith(page, [{ title: 'Shared', status: 'Todo' }]);
   await page.goto(`/projects/${key}/issues?view=board`);
   await expect(column(page, 'Todo')).toContainText('Shared');
   // Someone else finishes it while the board still shows version 1.
   await api(page, 'PATCH', `/issues/${key}-1`, {
-    status: 'done',
+    statusId: await statusId(page, key, 'Done'),
     expectedVersion: 1,
   });
 
@@ -171,7 +187,7 @@ test('a move after someone else changed the issue overwrites nothing', async ({
 test('the board reflows at 320 px: the page does not scroll sideways', async ({
   page,
 }) => {
-  const key = await projectWith(page, [{ title: 'Narrow', status: 'todo' }]);
+  const key = await projectWith(page, [{ title: 'Narrow', status: 'Todo' }]);
   await page.setViewportSize({ width: 320, height: 640 });
   await page.goto(`/projects/${key}/issues?view=board`);
   await expect(column(page, 'Todo')).toBeVisible();
@@ -192,7 +208,7 @@ for (const family of THEME_FAMILIES) {
       page,
     }) => {
       const key = await projectWith(page, [
-        { title: 'Contrast', status: 'todo', priority: 'urgent' },
+        { title: 'Contrast', status: 'Todo', priority: 'urgent' },
       ]);
       await page.evaluate(
         ([f, dark]) => {

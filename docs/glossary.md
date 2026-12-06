@@ -30,6 +30,7 @@ Project terms. A new term is added here first and only then used in documents, c
 | Fallback agent | The core agent that covers an extended agent's zone when the extended agent is not in the active profile. | [Structure](../vectora-kit/docs/organization/structure.md#activation-profiles) |
 | Handoff report | Result, changed files, evidence of checks, limitations, open questions and the next owner. | [Template](../vectora-kit/templates/handoff-report.md) |
 | Independent review | A check of a result by another agent or human in a separate session with a fresh context; the author never approves their own change. | [Workflow](../vectora-kit/docs/agents.md#workflow) |
+| Issue status | One of a project's own ordered statuses an issue is in (e.g. *In review*); has a name, a colour and a status type; one is the project's default. | [Issues](issues.md#statuses) |
 | KPI | A metric from the metrics dictionary attached to an agent; targets are set by humans. | [Metrics](../vectora-kit/docs/organization/metrics.md) |
 | Lock file | `vectora-kit/lock.json` — installed framework version and hashes of installed framework files; the basis of safe updates. | [Installation](../vectora-kit/docs/installation.md#update) |
 | Major decision | A decision classified in the approval matrix as requiring a council recommendation and a human approver. | [Approval matrix](../policies/approval-matrix.md) |
@@ -46,6 +47,7 @@ Project terms. A new term is added here first and only then used in documents, c
 | Seed file | A starting file the installer creates once if missing; afterwards it belongs to the project and is never updated. | [Installation](../vectora-kit/docs/installation.md#what-gets-installed) |
 | Skill | An agent's reusable method in `.agents/skills/<name>/SKILL.md`: purpose, inputs, outputs, steps with "Done when", best practices, mistakes, example, prompt. | [Skill standard](../vectora-kit/templates/skill.md) |
 | Standard | A normative engineering rule set (naming, testing, logging…). | [Standards](../vectora-kit/standards/README.md) |
+| Status type | The shared kind of an issue status — `backlog`, `unstarted`, `started`, `done`, `canceled` — that views and progress across projects work with. | [Issues](issues.md#statuses) |
 | Task card | The contract for one piece of work: owner, allowed files, input contract, acceptance criteria. | [Template](../vectora-kit/templates/task-card.md) |
 | Tier | `core` (generalist, active by default) or `extended` (specialist with a fallback). | [Structure](../vectora-kit/docs/organization/structure.md#activation-profiles) |
 | Triage | The queue where work created by agents waits until a human accepts, edits or rejects it. | [UX principles](ux.md#6-humans-and-agents) |

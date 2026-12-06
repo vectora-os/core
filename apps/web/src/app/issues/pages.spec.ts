@@ -24,12 +24,14 @@ import { IssuesHomePage } from './issues-home.page';
 import { IssuesApi, type IssueListOptions, type IssuePage } from './issues.api';
 import { NewIssueDialog } from './new-issue-dialog';
 import { ProjectIssuesPage, parseStatusFilter } from './project-issues.page';
+import { S, STATUSES, ref } from './statuses.testing';
 
 /** The dialog's inputs and outputs without Taiga's portal, which needs `tui-root`. */
 @Component({ selector: 'vec-new-issue-dialog', template: '' })
 class StubDialog {
   readonly open = model(false);
   readonly projectKey = input.required<string>();
+  readonly statuses = input<unknown>([]);
   readonly created = output<Issue>();
 }
 
@@ -60,7 +62,7 @@ const issue = (n: number, extra: Partial<Issue> = {}): Issue => ({
   number: n,
   title: `Issue ${n}`,
   description: '',
-  status: 'todo',
+  status: ref('todo'),
   priority: 'none',
   assigneeId: null,
   createdBy: ME.id,
@@ -93,7 +95,7 @@ function setup(role: ProjectMember['role'] = 'member') {
     >(async () => ({
       issues: [
         issue(2, {
-          status: 'in_progress',
+          status: ref('in_progress'),
           priority: 'urgent',
           assigneeId: OTHER.id,
         }),
@@ -102,6 +104,7 @@ function setup(role: ProjectMember['role'] = 'member') {
       nextBefore: null as number | null,
     })),
     create: vi.fn(),
+    statuses: vi.fn(async () => STATUSES),
   };
   const lastProject = { get: vi.fn(() => null as string | null), set: vi.fn() };
   TestBed.overrideComponent(ProjectIssuesPage, {
@@ -137,13 +140,16 @@ async function open(url: string) {
 }
 
 describe('parseStatusFilter', () => {
-  it('keeps known statuses in workflow order, once each', () => {
-    expect(parseStatusFilter('done,todo,todo,nonsense')).toEqual([
-      'todo',
-      'done',
-    ]);
-    expect(parseStatusFilter(null)).toEqual([]);
-    expect(parseStatusFilter('')).toEqual([]);
+  it("keeps the project's statuses the URL names, in the project's order, once each", () => {
+    expect(
+      parseStatusFilter(
+        `${S.done.id},${S.todo.id.toUpperCase()},${S.todo.id},nonsense,todo`,
+        STATUSES,
+      ),
+    ).toEqual([S.todo, S.done]);
+    expect(parseStatusFilter(null, STATUSES)).toEqual([]);
+    expect(parseStatusFilter('', STATUSES)).toEqual([]);
+    expect(parseStatusFilter(S.todo.id, [])).toEqual([]);
   });
 });
 
@@ -169,9 +175,11 @@ describe('ProjectIssuesPage', () => {
 
   it('reads the status filter from the URL and asks the server for it', async () => {
     const { issues } = setup();
-    const { root } = await open('/projects/VX/issues?status=done,todo');
+    const { root } = await open(
+      `/projects/VX/issues?status=${S.done.id},${S.todo.id}`,
+    );
     expect(issues.list).toHaveBeenCalledWith('VX', {
-      statuses: ['todo', 'done'],
+      statuses: [S.todo.id, S.done.id],
     });
     const pressed = [
       ...root.querySelectorAll('.filters button[aria-pressed="true"]'),
@@ -188,10 +196,10 @@ describe('ProjectIssuesPage', () => {
     button?.click();
     await harness.fixture.whenStable();
     expect(TestBed.inject(Router).url).toBe(
-      '/projects/VX/issues?status=in_review',
+      `/projects/VX/issues?status=${S.in_review.id}`,
     );
     expect(issues.list).toHaveBeenLastCalledWith('VX', {
-      statuses: ['in_review'],
+      statuses: [S.in_review.id],
     });
     expect(projects.get).toHaveBeenCalledTimes(1);
 
@@ -205,10 +213,10 @@ describe('ProjectIssuesPage', () => {
   it('switches between list and board in the URL; the board loads the largest page', async () => {
     const { issues } = setup();
     const { harness, root } = await open(
-      '/projects/VX/issues?view=board&status=todo',
+      `/projects/VX/issues?view=board&status=${S.todo.id}`,
     );
     expect(issues.list).toHaveBeenCalledWith('VX', {
-      statuses: ['todo'],
+      statuses: [S.todo.id],
       limit: 200,
     });
     expect(root.querySelector('vec-issue-board')).not.toBeNull();
@@ -222,15 +230,19 @@ describe('ProjectIssuesPage', () => {
     view('List')?.click();
     await harness.fixture.whenStable();
     harness.detectChanges();
-    expect(TestBed.inject(Router).url).toBe('/projects/VX/issues?status=todo');
-    expect(issues.list).toHaveBeenLastCalledWith('VX', { statuses: ['todo'] });
+    expect(TestBed.inject(Router).url).toBe(
+      `/projects/VX/issues?status=${S.todo.id}`,
+    );
+    expect(issues.list).toHaveBeenLastCalledWith('VX', {
+      statuses: [S.todo.id],
+    });
     expect(root.querySelector('vec-issue-board')).toBeNull();
   });
 
   it('says when the filter matches nothing and offers to show all', async () => {
     const { issues } = setup();
     issues.list.mockResolvedValue({ issues: [], nextBefore: null });
-    const { root } = await open('/projects/VX/issues?status=canceled');
+    const { root } = await open(`/projects/VX/issues?status=${S.canceled.id}`);
     expect(text(root)).toContain('No issues with this status');
     expect(text(root)).toContain('Show all issues');
   });
@@ -300,18 +312,18 @@ describe('ProjectIssuesPage', () => {
     const { harness, root } = await open('/projects/VX/issues');
     const dialog = harness.fixture.debugElement.query(By.directive(StubDialog))
       .componentInstance as StubDialog;
-    dialog.created.emit(issue(3, { status: 'backlog' }));
+    dialog.created.emit(issue(3, { status: ref('backlog') }));
     harness.detectChanges();
     expect(text(root.querySelector('li.issue') as Element)).toContain('VX-3');
     expect(text(root)).toContain('VX-3 created');
 
     TestBed.resetTestingModule();
     setup();
-    const filtered = await open('/projects/VX/issues?status=todo');
+    const filtered = await open(`/projects/VX/issues?status=${S.todo.id}`);
     const hidden = filtered.harness.fixture.debugElement.query(
       By.directive(StubDialog),
     ).componentInstance as StubDialog;
-    hidden.created.emit(issue(4, { status: 'backlog' }));
+    hidden.created.emit(issue(4, { status: ref('backlog') }));
     filtered.harness.detectChanges();
     expect(
       [...filtered.root.querySelectorAll('li.issue')].map((r) =>
@@ -350,10 +362,12 @@ describe('ProjectIssuesPage', () => {
 
   it('moves an old link with the UUID to the key, keeping the filter', async () => {
     setup();
-    await open(`/projects/${PROJECT.id}/issues?status=todo`);
+    await open(`/projects/${PROJECT.id}/issues?status=${S.todo.id}`);
     await TestBed.inject(Router).navigated;
     await new Promise((r) => setTimeout(r));
-    expect(TestBed.inject(Router).url).toBe('/projects/VX/issues?status=todo');
+    expect(TestBed.inject(Router).url).toBe(
+      `/projects/VX/issues?status=${S.todo.id}`,
+    );
   });
 });
 

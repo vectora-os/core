@@ -138,23 +138,30 @@
   block-size: 1rem;
 }
 
-// Icons tint by meaning; the word next to them says the same.
-.status_backlog,
-.status_todo,
-.status_canceled {
+// Icons tint by the status's colour token (VX-130); the icon follows its type and the word next to it
+// says the same, so colour is never the only cue.
+.status_neutral {
   color: var(--color-text-muted);
 }
 
-.status_in_progress {
-  color: var(--color-warning);
-}
-
-.status_in_review {
+.status_info {
   color: var(--color-info);
 }
 
-.status_done {
+.status_warning {
+  color: var(--color-warning);
+}
+
+.status_success {
   color: var(--color-success);
+}
+
+.status_danger {
+  color: var(--color-danger);
+}
+
+.status_accent {
+  color: var(--color-accent);
 }
 
 .issue-title {

@@ -1,6 +1,6 @@
 # Issues
 
-> Status: VX-121, VX-122 — model, creation, list, reading, changes, assignment and status history over REST; VX-123 — the project issues screen; VX-124 — the issue page; VX-125 — relations; VX-126 — the board. MCP tools (VX-127) come with their own tasks.
+> Status: VX-121, VX-122 — model, creation, list, reading, changes, assignment and status history over REST; VX-123 — the project issues screen; VX-124 — the issue page; VX-125 — relations; VX-126 — the board; VX-130 — each project's own statuses (model, migration, API). The screen to edit a project's statuses comes with VX-131; MCP tools (VX-127) with their own tasks.
 
 An issue belongs to a project and is known by its [object key](projects.md#object-keys): `VX-12` is issue 12 of project `VX`. Its UUID stays the internal id. Decisions: VX-ADR-34 (keys), VX-ADR-33 (idempotency and versions), VX-ADR-31 (roles).
 
@@ -10,12 +10,45 @@ An issue belongs to a project and is known by its [object key](projects.md#objec
 | --- | --- |
 | `title` | 1–300 characters, trimmed |
 | `description` | Markdown, up to 50 000 characters; rendered as data, never as instructions, and sanitised |
-| `status` | `backlog` (default), `todo`, `in_progress`, `in_review`, `done`, `canceled` |
+| `status` | one of the project's [statuses](#statuses): `{ id, name, type, color }`; a new issue starts in the project's default status |
 | `priority` | `none` (default), `urgent`, `high`, `medium`, `low` |
 | `assigneeId` | a person in the project, or `null`; agents are never assignees |
 | `createdBy`, `createdAt`, `updatedAt`, `version` | set by the server |
 
-The statuses and priorities are a fixed set in the MVP (product owner, 05.12.2026). Every status an issue enters is kept in `issue_status_history` with who and when; creation writes the first entry.
+Priorities are a fixed set. Every status an issue enters is kept in `issue_status_history` with who and when, and with the status's name and type at that moment; creation writes the first entry.
+
+## Statuses
+
+Each project has its own ordered set of statuses (VX-ADR-37). A status has a name (unique in the project, ignoring case, up to 40 characters), a colour — a theme token: `neutral`, `info`, `warning`, `success`, `danger`, `accent` — and one of the shared **status types**:
+
+| Type | Meaning |
+| --- | --- |
+| `backlog` | not planned yet |
+| `unstarted` | planned, not started |
+| `started` | in work, including review |
+| `done` | finished |
+| `canceled` | will not be done |
+
+Views across projects, progress of departments and goals, and filters over several projects work by type. A new project gets these statuses:
+
+| Name | Type | Colour |
+| --- | --- | --- |
+| Backlog (default) | `backlog` | `neutral` |
+| Todo | `unstarted` | `neutral` |
+| In progress | `started` | `warning` |
+| In review | `started` | `info` |
+| Done | `done` | `success` |
+| Canceled | `canceled` | `neutral` |
+
+Projects that existed before VX-130 got the same set from migration `0006`; their issues and history moved to it without loss (`todo` → *Todo*, `in_progress` → *In progress*, and so on).
+
+Rules the server keeps, whatever the order of requests:
+
+- A project always has exactly one default status, of type `backlog` or `unstarted` (`422 DEFAULT_STATUS_TYPE` otherwise), and at least one status of type `done` (`422 LAST_DONE_STATUS`). The default cannot be unset or deleted directly: another status is made the default (`isDefault: true`), and the previous one stops being it.
+- An issue's status belongs to the issue's project (`422 STATUS_NOT_IN_PROJECT`; the database enforces it too).
+- Deleting a status that issues have needs `moveTo`, another status of the project (`422 STATUS_IN_USE` with the number of `issues`, `422 MOVE_TO_INVALID`). The issues move in the same transaction, each with a new version and a history entry. The history keeps the deleted status's name and type; its `id` there becomes `null`.
+- Renaming a status renames it on every issue; the history keeps the name of each change's moment.
+- Positions run `0…n-1`; moving one status shifts the others. A project has at most 50 statuses (`422 TOO_MANY_STATUSES`).
 
 ## Who may do what
 
@@ -23,22 +56,27 @@ The statuses and priorities are a fixed set in the MVP (product owner, 05.12.202
 | --- | --- |
 | `viewer` and above | read and list the project's issues |
 | `member` and above | create and change issues, assign them |
+| `maintainer` and above | change the project's statuses (`issue_status.manage`); agents never may |
 | no role in the project, including the instance admin | nothing: the project and its issues answer `404`, like ones that do not exist |
 
 ## API
 
-Schemas: `packages/contracts` (`issues.ts`, `issue-constants.ts`). All endpoints need a session; creation also needs the CSRF header and `Idempotency-Key` (see [Projects](projects.md#changing-data-safely)). `:projectId` is the project's key or UUID; `:issueRef` is the issue's key in any case (`VX-12`, `vx-12`), its UUID, or a key it had before it moved.
+Schemas: `packages/contracts` (`issues.ts`, `issue-statuses.ts`, `issue-constants.ts`). All endpoints need a session; creation also needs the CSRF header and `Idempotency-Key` (see [Projects](projects.md#changing-data-safely)). `:projectId` is the project's key or UUID; `:issueRef` is the issue's key in any case (`VX-12`, `vx-12`), its UUID, or a key it had before it moved.
 
 | Endpoint | What |
 | --- | --- |
-| `POST /api/projects/:projectId/issues` | `{ title, description?, status?, priority? }` → `201 { issue }` (member) |
-| `GET /api/projects/:projectId/issues` | `?status=todo,in_progress&limit=50&before=<number>` → `{ issues, nextBefore }`, newest first; pass `nextBefore` as `before` for the next page (viewer) |
+| `POST /api/projects/:projectId/issues` | `{ title, description?, statusId?, priority? }` → `201 { issue }` (member) |
+| `GET /api/projects/:projectId/issues` | `?status=<id>,<id>&statusType=started,unstarted&limit=50&before=<number>` → `{ issues, nextBefore }`, newest first; pass `nextBefore` as `before` for the next page (viewer). An issue matches any listed status and any listed type; with both, it must match both |
 | `GET /api/issues/:issueRef` | `{ issue }` (viewer) |
-| `PATCH /api/issues/:issueRef` | `{ title?, description?, status?, priority?, assigneeId?, expectedVersion }` → `{ issue }` (member) |
+| `PATCH /api/issues/:issueRef` | `{ title?, description?, statusId?, priority?, assigneeId?, expectedVersion }` → `{ issue }` (member) |
 | `GET /api/issues/:issueRef/relations` | `{ relations: [{ id, type, issue: { id, key, title, status }, version, createdBy, createdAt }] }`, by type (viewer) |
 | `POST /api/issues/:issueRef/relations` | `{ type, target }` → `201 { relation }` (member) |
 | `DELETE /api/issues/:issueRef/relations/:relationId?expectedVersion=1` | `204` (member) |
-| `GET /api/issues/:issueRef/history` | `{ history: [{ fromStatus, toStatus, changedBy, changedAt }] }`, oldest first (viewer) |
+| `GET /api/issues/:issueRef/history` | `{ history: [{ fromStatus, toStatus, changedBy, changedAt }] }`, oldest first; a status is `{ id, name, type }` as it was then, `id` `null` once deleted; `fromStatus` is `null` at creation (viewer) |
+| `GET /api/projects/:projectId/issue-statuses` | `{ statuses: [{ id, projectId, name, type, color, position, isDefault, version }] }`, in order (viewer) |
+| `POST /api/projects/:projectId/issue-statuses` | `{ name, type, color?, position? }` → `201 { status }`; without `position` it goes last (maintainer) |
+| `PATCH /api/projects/:projectId/issue-statuses/:statusId` | `{ name?, type?, color?, position?, isDefault?: true, expectedVersion }` → `{ status }` (maintainer) |
+| `DELETE /api/projects/:projectId/issue-statuses/:statusId?expectedVersion=1&moveTo=<statusId>` | `204` (maintainer) |
 
 An issue in the answers carries both `id` and `key` (`VX-12`), with `projectId`, `projectKey` and `number`.
 
@@ -61,8 +99,8 @@ An issue can **block** another (the other is **blocked by** it), **relate** to i
 ## Screens
 
 - `/projects/VX/issues` — the issues of project VX, newest first, as a dense list: key, status (icon and word), title, priority, assignee, last change. The list follows [docs/ux.md §4](ux.md#4-lists-peek-and-detail): `J` / `K` move, `X` selects, `Enter` opens; selected keys can be copied.
-- The status filter is part of the address (`?status=todo,in_progress`), so a filtered view can be shared and reloaded; unknown values are ignored.
-- **Board** (`?view=board`, the **List / Board** switch or the command palette): a column per status — the filtered ones, or all — loading up to 200 issues at once. Members move an issue by dragging its card, with `Shift` + `←` / `→` on a focused card, or with the status picker on the card (one press, no dragging, WCAG 2.5.7). The card moves at once; the change carries the version on screen, and if someone changed the issue meanwhile it is not moved, the card shows the latest state and a message says so. Arrow keys move focus between cards.
+- The status filter is part of the address (`?status=<status id>,<status id>`), so a filtered view can be shared and reloaded and survives a rename; ids the project does not have are ignored. The chips are the project's statuses in its order.
+- **Board** (`?view=board`, the **List / Board** switch or the command palette): a column per status of the project, in its order — the filtered ones, or all — loading up to 200 issues at once. Members move an issue by dragging its card, with `Shift` + `←` / `→` on a focused card, or with the status picker on the card (one press, no dragging, WCAG 2.5.7). The card moves at once; the change carries the version on screen, and if someone changed the issue meanwhile it is not moved, the card shows the latest state and a message says so. Arrow keys move focus between cards.
 - **New issue** (member and above): the button, `C` anywhere on the page, or *New issue in VX* in the command palette. The dialog asks for title, description, status and priority; `Enter` in the title or `Ctrl` / `⌘` + `Enter` creates. A retry after a lost answer reuses the idempotency key, so one issue is created. A viewer sees no create actions.
 - `/issues` in the sidebar opens the issues of the project last opened in this browser, or of the only project; otherwise it asks which project. The last project is kept per user in the browser's local storage and checked against the user's projects.
 - `/issues/VX-12` — the issue: title, description, status history and a side panel of properties. The address takes the key in any case, the UUID or an old key, and shows the current key.

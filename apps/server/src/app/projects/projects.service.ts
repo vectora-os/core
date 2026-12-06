@@ -84,17 +84,30 @@ const isUniqueViolation = (error: unknown, constraint: string) => {
 };
 
 /**
+ * Called inside the transaction that creates a project, so another module sets up what it owns
+ * for the project (the Issues module: the default statuses, VX-130) or the creation fails as a whole.
+ * Projects never writes to other modules' tables and does not depend on them.
+ */
+export type ProjectCreatedHook = (tx: Tx, projectId: string) => Promise<void>;
+
+/**
  * Projects module (VX-92): owns `project` and `project_member`. Every operation is authorized with
  * `authorize()` (VX-ADR-31); every mutation runs in the caller's idempotent transaction (VX-ADR-33).
  */
 @Injectable()
 export class ProjectsService {
   private readonly logger = new Logger('Projects');
+  private readonly createdHooks: ProjectCreatedHook[] = [];
 
   constructor(
     @Inject(DATABASE) private readonly db: Database,
     @Inject(UsersService) private readonly users: UsersService,
   ) {}
+
+  /** Registers a hook run in every project-creating transaction, after the project is inserted. */
+  onProjectCreated(hook: ProjectCreatedHook): void {
+    this.createdHooks.push(hook);
+  }
 
   /** The signed-in user as a principal, with the roles of every project they belong to. */
   async principalFor(user: {
@@ -225,6 +238,7 @@ export class ProjectsService {
     await tx
       .insert(projectMember)
       .values({ projectId: row.id, userId: ownerId, role: 'owner' });
+    for (const hook of this.createdHooks) await hook(tx, row.id);
     // Until the audit log (VX-30): who created which project and whom they made owner.
     this.logger.log(
       `project ${row.id} created by user ${principal.userId}, owner user ${ownerId}`,

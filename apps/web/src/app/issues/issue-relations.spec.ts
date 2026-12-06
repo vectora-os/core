@@ -13,6 +13,7 @@ import {
 } from '@vectora-os/contracts';
 import { IssueRelations } from './issue-relations';
 import { IssuesApi } from './issues.api';
+import { ref } from './statuses.testing';
 
 const ISSUE_ID = '5e1c7a2b-3d4f-4a6b-8c9d-0e1f2a3b4c5d';
 
@@ -27,7 +28,7 @@ const relation = (
     id: `1b6f3c1e-7a52-4d8e-9f1a-${String(n).padStart(12, '0')}`,
     key: `VX-${n}`,
     title: `Issue ${n}`,
-    status: 'todo',
+    status: ref('todo'),
   },
   version: 1,
   createdBy: null,
@@ -119,7 +120,7 @@ describe('IssueRelations', () => {
     setup([
       relation(7, 'relates'),
       relation(3, 'blocks', {
-        issue: { ...relation(3, 'blocks').issue, status: 'done' },
+        issue: { ...relation(3, 'blocks').issue, status: ref('done') },
       }),
       relation(5, 'blocked_by'),
     ]);

@@ -33,6 +33,7 @@ export const PROJECT_ACTION_MIN_ROLE = {
   'approval.decide': 'maintainer',
   'decision.decide': 'maintainer',
   'repository.manage': 'maintainer',
+  'issue_status.manage': 'maintainer',
   'token.manage': 'maintainer',
 
   'member.manage': 'owner',

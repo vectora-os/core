@@ -9,7 +9,9 @@ import {
 import {
   CSRF_COOKIE,
   type Issue,
+  type IssueHistoryEntry,
   type IssueRelation,
+  type IssueStatus,
   SESSION_COOKIE,
 } from '@vectora-os/contracts';
 import type { Database, MigrationLogger } from '@vectora-os/db';
@@ -47,17 +49,15 @@ interface Body {
   [key: string]: unknown;
   code?: string;
   currentVersion?: number;
-  history?: {
-    fromStatus: string | null;
-    toStatus: string;
-    changedBy: string | null;
-  }[];
+  history?: IssueHistoryEntry[];
   issue?: Issue;
   issues?: Issue[];
   nextBefore?: number | null;
   project?: { id: string; key: string };
   relation?: IssueRelation;
   relations?: IssueRelation[];
+  status?: IssueStatus;
+  statuses?: IssueStatus[];
 }
 
 interface Reply {
@@ -132,6 +132,13 @@ let outsider: Browser;
 let projectId: string;
 let memberId: string;
 let outsiderId: string;
+/** VX's statuses by name, from the default set every new project gets. */
+let st: Record<string, IssueStatus>;
+/** How an issue in VX's status `name` carries it. */
+const ref = (name: string) => {
+  const { id, type, color } = st[name] as IssueStatus;
+  return { id, name, type, color };
+};
 
 beforeAll(async () => {
   container = await new PostgreSqlContainer(POSTGRES_IMAGE).start();
@@ -192,6 +199,10 @@ beforeAll(async () => {
       role,
     });
   }
+  const statuses = await call(viewer, 'GET', '/projects/VX/issue-statuses');
+  st = Object.fromEntries(
+    (statuses.body.statuses ?? []).map((s) => [s.name, s]),
+  );
 }, 180_000);
 
 afterAll(async () => {
@@ -222,7 +233,7 @@ describe('issues (VX-121)', () => {
       number: 1,
       title: 'Fix the login form',
       description: '**Steps**',
-      status: 'backlog',
+      status: ref('Backlog'),
       priority: 'none',
       assigneeId: null,
       version: 1,
@@ -251,11 +262,18 @@ describe('issues (VX-121)', () => {
 
   it('records the first status in the history', async () => {
     const { rows } = await pool.query(
-      'select from_status, to_status, changed_by from issue_status_history where issue_id = $1',
+      'select from_status_id, from_status_name, to_status_id, to_status_name, to_status_type, changed_by from issue_status_history where issue_id = $1',
       [first.id],
     );
     expect(rows).toEqual([
-      { from_status: null, to_status: 'backlog', changed_by: first.createdBy },
+      {
+        from_status_id: null,
+        from_status_name: null,
+        to_status_id: st['Backlog']?.id,
+        to_status_name: 'Backlog',
+        to_status_type: 'backlog',
+        changed_by: first.createdBy,
+      },
     ]);
   });
 
@@ -264,7 +282,7 @@ describe('issues (VX-121)', () => {
       Array.from({ length: 12 }, (_, i) =>
         call(owner, 'POST', '/projects/VX/issues', {
           title: `Parallel ${i}`,
-          status: i % 2 ? 'todo' : 'in_progress',
+          statusId: st[i % 2 ? 'Todo' : 'In progress']?.id,
           priority: 'high',
         }),
       ),
@@ -298,7 +316,7 @@ describe('issues (VX-121)', () => {
     expect(reply.body.issue?.key).toBe('VX-1');
   });
 
-  it('lists newest first, filters by status and pages with nextBefore', async () => {
+  it('lists newest first, filters by status and by type and pages with nextBefore', async () => {
     const all = await call(viewer, 'GET', '/projects/vx/issues');
     expect(all.status).toBe(200);
     expect(all.body.issues?.map((i) => i.number)).toEqual(
@@ -306,18 +324,48 @@ describe('issues (VX-121)', () => {
     );
     expect(all.body.nextBefore).toBeNull();
 
-    const todo = await call(viewer, 'GET', '/projects/VX/issues?status=todo');
-    expect(new Set(todo.body.issues?.map((i) => i.status))).toEqual(
-      new Set(['todo']),
+    const names = (r: Reply) =>
+      new Set(r.body.issues?.map((i) => i.status.name));
+    const todo = await call(
+      viewer,
+      'GET',
+      `/projects/VX/issues?status=${st['Todo']?.id}`,
     );
+    expect(names(todo)).toEqual(new Set(['Todo']));
+    expect(todo.body.issues).toHaveLength(6);
     const two = await call(
       viewer,
       'GET',
-      '/projects/VX/issues?status=todo,backlog',
+      `/projects/VX/issues?status=${st['Todo']?.id},${st['Backlog']?.id}`,
     );
-    expect(new Set(two.body.issues?.map((i) => i.status))).toEqual(
-      new Set(['todo', 'backlog']),
+    expect(names(two)).toEqual(new Set(['Todo', 'Backlog']));
+    const started = await call(
+      viewer,
+      'GET',
+      '/projects/VX/issues?statusType=started',
     );
+    expect(names(started)).toEqual(new Set(['In progress']));
+    const notStarted = await call(
+      viewer,
+      'GET',
+      '/projects/VX/issues?statusType=backlog,unstarted',
+    );
+    expect(names(notStarted)).toEqual(new Set(['Todo', 'Backlog']));
+    // Both: an issue must match a listed status and a listed type.
+    const both = await call(
+      viewer,
+      'GET',
+      `/projects/VX/issues?status=${st['Todo']?.id}&statusType=started`,
+    );
+    expect(both.body.issues).toEqual([]);
+    // A status of no issue here (or of another project) simply matches nothing.
+    const unknown = await call(
+      viewer,
+      'GET',
+      `/projects/VX/issues?status=${randomUUID()}`,
+    );
+    expect(unknown.status).toBe(200);
+    expect(unknown.body.issues).toEqual([]);
 
     const page1 = await call(viewer, 'GET', '/projects/VX/issues?limit=5');
     expect(page1.body.issues?.map((i) => i.number)).toEqual([
@@ -331,7 +379,13 @@ describe('issues (VX-121)', () => {
     );
     expect(page2.body.issues?.map((i) => i.number)).toEqual([8, 7, 6, 5, 4]);
 
-    for (const query of ['status=triage', 'limit=0', 'limit=999', 'before=x']) {
+    for (const query of [
+      'status=todo',
+      'statusType=in_progress',
+      'limit=0',
+      'limit=999',
+      'before=x',
+    ]) {
       expect(
         (await call(viewer, 'GET', `/projects/VX/issues?${query}`)).status,
         query,
@@ -360,7 +414,7 @@ describe('issues (VX-121)', () => {
   it('validates input and needs an Idempotency-Key', async () => {
     for (const body of [
       { title: '   ' },
-      { title: 'x', status: 'triage' },
+      { title: 'x', statusId: 'triage' },
       { title: 'x', priority: 'p0' },
       {},
     ]) {
@@ -385,6 +439,24 @@ describe('issues (VX-121)', () => {
         .status,
     ).toBe(404);
   });
+
+  it('refuses a status that is not one of the project’s', async () => {
+    await call(admin, 'POST', '/projects', {
+      key: 'ELSE',
+      name: 'Elsewhere',
+      ownerEmail: 'owner@example.test',
+    });
+    const foreign = (await call(owner, 'GET', '/projects/ELSE/issue-statuses'))
+      .body.statuses?.[0]?.id;
+    for (const statusId of [foreign, randomUUID()]) {
+      const refused = await call(owner, 'POST', '/projects/VX/issues', {
+        title: 'x',
+        statusId,
+      });
+      expect(refused.status).toBe(422);
+      expect(refused.body.code).toBe('STATUS_NOT_IN_PROJECT');
+    }
+  });
 });
 
 describe('changes and history (VX-122)', () => {
@@ -403,7 +475,7 @@ describe('changes and history (VX-122)', () => {
     const key = randomUUID();
     const body = {
       title: 'Changed',
-      status: 'in_progress',
+      statusId: st['In progress']?.id,
       priority: 'urgent',
       expectedVersion: 1,
     };
@@ -412,7 +484,7 @@ describe('changes and history (VX-122)', () => {
     expect(changed.body.issue).toMatchObject({
       key: issue.key,
       title: 'Changed',
-      status: 'in_progress',
+      status: ref('In progress'),
       priority: 'urgent',
       version: 2,
     });
@@ -428,10 +500,17 @@ describe('changes and history (VX-122)', () => {
     );
     expect(history.status).toBe(200);
     expect(history.body.history).toEqual([
-      expect.objectContaining({ fromStatus: null, toStatus: 'backlog' }),
       expect.objectContaining({
-        fromStatus: 'backlog',
-        toStatus: 'in_progress',
+        fromStatus: null,
+        toStatus: { id: st['Backlog']?.id, name: 'Backlog', type: 'backlog' },
+      }),
+      expect.objectContaining({
+        fromStatus: { id: st['Backlog']?.id, name: 'Backlog', type: 'backlog' },
+        toStatus: {
+          id: st['In progress']?.id,
+          name: 'In progress',
+          type: 'started',
+        },
         changedBy: memberId,
       }),
     ]);
@@ -440,7 +519,7 @@ describe('changes and history (VX-122)', () => {
   it('a change without a new status leaves the history alone', async () => {
     const changed = await patch(owner, {
       description: 'More detail',
-      status: 'in_progress',
+      statusId: st['In progress']?.id,
       expectedVersion: 2,
     });
     expect(changed.status).toBe(200);
@@ -460,9 +539,9 @@ describe('changes and history (VX-122)', () => {
       await call(member, 'POST', '/projects/VX/issues', { title: 'Race' })
     ).body.issue as Issue;
     const replies = await Promise.all(
-      ['todo', 'done'].map((status) =>
+      ['Todo', 'Done'].map((name) =>
         call(member, 'PATCH', `/issues/${other.key}`, {
-          status,
+          statusId: st[name]?.id,
           expectedVersion: 1,
         }),
       ),
@@ -523,7 +602,7 @@ describe('changes and history (VX-122)', () => {
     for (const body of [
       { expectedVersion: 5 },
       { title: 'No version' },
-      { status: 'triage', expectedVersion: 5 },
+      { statusId: 'triage', expectedVersion: 5 },
       { assigneeId: 'someone', expectedVersion: 5 },
     ]) {
       expect((await patch(owner, body)).status, JSON.stringify(body)).toBe(400);
@@ -592,7 +671,7 @@ describe('relations (VX-125)', () => {
     expect(added.status).toBe(201);
     expect(added.body.relation).toMatchObject({
       type: 'blocks',
-      issue: { id: b.id, key: b.key, title: b.title, status: 'backlog' },
+      issue: { id: b.id, key: b.key, title: b.title, status: ref('Backlog') },
       version: 1,
       createdBy: memberId,
     });
@@ -787,5 +866,352 @@ describe('relations (VX-125)', () => {
     expect(
       (await relationsOf(issues['b'].key)).some((r) => r.issue.id === d.id),
     ).toBe(false);
+  });
+});
+
+describe('project statuses (VX-130)', () => {
+  let maintainer: Browser;
+  /** ST's statuses by name, refreshed by `load()`. */
+  let set: Record<string, IssueStatus>;
+  const path = '/projects/ST/issue-statuses';
+  const load = async () => {
+    const reply = await call(viewer, 'GET', path);
+    expect(reply.status).toBe(200);
+    const statuses = reply.body.statuses ?? [];
+    set = Object.fromEntries(statuses.map((s) => [s.name, s]));
+    return statuses;
+  };
+  const change = (who: Browser, name: string, body: object) =>
+    call(who, 'PATCH', `${path}/${set[name]?.id}`, {
+      expectedVersion: set[name]?.version,
+      ...body,
+    });
+  const remove = (who: Browser, name: string, moveTo?: string) =>
+    call(
+      who,
+      'DELETE',
+      `${path}/${set[name]?.id}?expectedVersion=${set[name]?.version}${moveTo ? `&moveTo=${moveTo}` : ''}`,
+    );
+
+  beforeAll(async () => {
+    await addUser('maintainer@example.test');
+    maintainer = await signIn('maintainer@example.test');
+    await call(admin, 'POST', '/projects', {
+      key: 'ST',
+      name: 'Statuses',
+      ownerEmail: 'owner@example.test',
+    });
+    for (const [email, role] of [
+      ['maintainer@example.test', 'maintainer'],
+      ['member@example.test', 'member'],
+      ['viewer@example.test', 'viewer'],
+    ]) {
+      await call(owner, 'POST', '/projects/ST/members', { email, role });
+    }
+  });
+
+  it('a new project gets the default set, in order, Backlog the default', async () => {
+    const statuses = await load();
+    expect(
+      statuses.map(({ name, type, color, position, isDefault, version }) => ({
+        name,
+        type,
+        color,
+        position,
+        isDefault,
+        version,
+      })),
+    ).toEqual([
+      {
+        name: 'Backlog',
+        type: 'backlog',
+        color: 'neutral',
+        position: 0,
+        isDefault: true,
+        version: 1,
+      },
+      {
+        name: 'Todo',
+        type: 'unstarted',
+        color: 'neutral',
+        position: 1,
+        isDefault: false,
+        version: 1,
+      },
+      {
+        name: 'In progress',
+        type: 'started',
+        color: 'warning',
+        position: 2,
+        isDefault: false,
+        version: 1,
+      },
+      {
+        name: 'In review',
+        type: 'started',
+        color: 'info',
+        position: 3,
+        isDefault: false,
+        version: 1,
+      },
+      {
+        name: 'Done',
+        type: 'done',
+        color: 'success',
+        position: 4,
+        isDefault: false,
+        version: 1,
+      },
+      {
+        name: 'Canceled',
+        type: 'canceled',
+        color: 'neutral',
+        position: 5,
+        isDefault: false,
+        version: 1,
+      },
+    ]);
+    // Different projects, different statuses.
+    expect(set['Backlog']?.id).not.toBe(st['Backlog']?.id);
+  });
+
+  it('roles: viewers read, maintainers change; members and viewers get 403, no role 404', async () => {
+    for (const who of [member, viewer]) {
+      expect(
+        (await call(who, 'POST', path, { name: 'No', type: 'started' })).status,
+      ).toBe(403);
+      expect((await change(who, 'Todo', { name: 'No' })).status).toBe(403);
+      expect((await remove(who, 'Canceled')).status).toBe(403);
+    }
+    for (const who of [outsider, admin]) {
+      expect((await call(who, 'GET', path)).status).toBe(404);
+      expect(
+        (await call(who, 'POST', path, { name: 'No', type: 'started' })).status,
+      ).toBe(404);
+      expect((await change(who, 'Todo', { name: 'No' })).status).toBe(404);
+      expect((await remove(who, 'Canceled')).status).toBe(404);
+    }
+    expect(
+      (await call(viewer, 'GET', '/projects/NOPE/issue-statuses')).status,
+    ).toBe(404);
+    expect(await load()).toHaveLength(6);
+  });
+
+  it('a maintainer adds a status at a place; a repeat returns the same status; names are unique', async () => {
+    const key = randomUUID();
+    const body = {
+      name: ' QA ',
+      type: 'started',
+      color: 'accent',
+      position: 3,
+    };
+    const created = await call(maintainer, 'POST', path, body, key);
+    expect(created.status).toBe(201);
+    expect(created.body.status).toMatchObject({
+      name: 'QA',
+      type: 'started',
+      color: 'accent',
+      position: 3,
+      isDefault: false,
+      version: 1,
+    });
+    const again = await call(maintainer, 'POST', path, body, key);
+    expect(again.headers.get('idempotent-replayed')).toBe('true');
+    expect(again.body).toEqual(created.body);
+    expect((await load()).map((s) => s.name)).toEqual([
+      'Backlog',
+      'Todo',
+      'In progress',
+      'QA',
+      'In review',
+      'Done',
+      'Canceled',
+    ]);
+
+    const taken = await call(owner, 'POST', path, { name: 'qa', type: 'done' });
+    expect(taken.status).toBe(409);
+    expect(taken.body.code).toBe('STATUS_NAME_TAKEN');
+    for (const bad of [
+      { name: 'x', type: 'in_progress' },
+      { name: ' ', type: 'started' },
+      { name: 'x', type: 'started', color: 'pink' },
+    ]) {
+      expect(
+        (await call(owner, 'POST', path, bad)).status,
+        JSON.stringify(bad),
+      ).toBe(400);
+    }
+    expect(
+      (
+        await call(
+          owner,
+          'POST',
+          path,
+          { name: 'No key', type: 'started' },
+          null,
+        )
+      ).status,
+    ).toBe(400);
+  });
+
+  it('renames, recolours and moves a status at the version seen; issues show the new name, history the old', async () => {
+    const issue = (
+      await call(member, 'POST', '/projects/ST/issues', {
+        title: 'In QA',
+        statusId: set['QA']?.id,
+      })
+    ).body.issue as Issue;
+    expect(issue.status).toEqual({
+      id: set['QA']?.id,
+      name: 'QA',
+      type: 'started',
+      color: 'accent',
+    });
+
+    const renamed = await change(maintainer, 'QA', {
+      name: 'Testing',
+      color: 'info',
+      position: 0,
+    });
+    expect(renamed.status).toBe(200);
+    expect(renamed.body.status).toMatchObject({
+      name: 'Testing',
+      color: 'info',
+      position: 0,
+      version: 2,
+    });
+    const statuses = await load();
+    expect(statuses.map((s) => s.name)).toEqual([
+      'Testing',
+      'Backlog',
+      'Todo',
+      'In progress',
+      'In review',
+      'Done',
+      'Canceled',
+    ]);
+    expect(statuses.map((s) => s.position)).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    expect(
+      (await call(viewer, 'GET', `/issues/${issue.key}`)).body.issue?.status
+        .name,
+    ).toBe('Testing');
+    const history = await call(viewer, 'GET', `/issues/${issue.key}/history`);
+    expect(history.body.history?.[0]?.toStatus.name).toBe('QA');
+
+    // Moving to the end clamps to the last place.
+    expect(
+      (await change(maintainer, 'Testing', { position: 99 })).body.status
+        ?.position,
+    ).toBe(6);
+    await load();
+
+    const stale = await call(
+      maintainer,
+      'PATCH',
+      `${path}/${set['Testing']?.id}`,
+      {
+        name: 'Late',
+        expectedVersion: 1,
+      },
+    );
+    expect(stale.status).toBe(409);
+    expect(stale.body.code).toBe('VERSION_CONFLICT');
+    expect(stale.body.currentVersion).toBe(3);
+  });
+
+  it('keeps one default of type backlog or unstarted, and a done status', async () => {
+    const tooEarly = await change(maintainer, 'In progress', {
+      isDefault: true,
+    });
+    expect(tooEarly.status).toBe(422);
+    expect(tooEarly.body.code).toBe('DEFAULT_STATUS_TYPE');
+    const typed = await change(maintainer, 'Backlog', { type: 'started' });
+    expect(typed.status).toBe(422);
+    expect(typed.body.code).toBe('DEFAULT_STATUS_TYPE');
+    const lastDone = await change(maintainer, 'Done', { type: 'started' });
+    expect(lastDone.status).toBe(422);
+    expect(lastDone.body.code).toBe('LAST_DONE_STATUS');
+
+    const made = await change(maintainer, 'Todo', { isDefault: true });
+    expect(made.status).toBe(200);
+    const statuses = await load();
+    expect(statuses.filter((s) => s.isDefault).map((s) => s.name)).toEqual([
+      'Todo',
+    ]);
+    // A new issue without a status starts in the new default.
+    const created = await call(member, 'POST', '/projects/ST/issues', {
+      title: 'Where?',
+    });
+    expect(created.body.issue?.status.name).toBe('Todo');
+  });
+
+  it('deletes a status, moving its issues with a history entry; the default and the last done stay', async () => {
+    expect((await remove(maintainer, 'Todo')).body.code).toBe('DEFAULT_STATUS');
+    expect((await remove(maintainer, 'Done')).body.code).toBe(
+      'LAST_DONE_STATUS',
+    );
+
+    const issue = (
+      await call(
+        member,
+        'GET',
+        `/projects/ST/issues?status=${set['Testing']?.id}`,
+      )
+    ).body.issues?.[0] as Issue;
+    const inUse = await remove(maintainer, 'Testing');
+    expect(inUse.status).toBe(422);
+    expect(inUse.body).toMatchObject({ code: 'STATUS_IN_USE', issues: 1 });
+    const elsewhere = await remove(maintainer, 'Testing', st['Done']?.id);
+    expect(elsewhere.body.code).toBe('MOVE_TO_INVALID');
+    expect(
+      (await remove(maintainer, 'Testing', set['Testing']?.id)).body.code,
+    ).toBe('MOVE_TO_INVALID');
+
+    const key = randomUUID();
+    const url = `${path}/${set['Testing']?.id}?expectedVersion=${set['Testing']?.version}&moveTo=${set['In review']?.id}`;
+    const deleted = await call(maintainer, 'DELETE', url, undefined, key);
+    expect(deleted.status).toBe(204);
+    const again = await call(maintainer, 'DELETE', url, undefined, key);
+    expect(again.status).toBe(204);
+    expect(again.headers.get('idempotent-replayed')).toBe('true');
+
+    const statuses = await load();
+    expect(statuses.map((s) => s.name)).not.toContain('Testing');
+    expect(statuses.map((s) => s.position)).toEqual([0, 1, 2, 3, 4, 5]);
+    const moved = (await call(viewer, 'GET', `/issues/${issue.key}`)).body
+      .issue as Issue;
+    expect(moved.status.name).toBe('In review');
+    expect(moved.version).toBe(issue.version + 1);
+    const history = (await call(viewer, 'GET', `/issues/${issue.key}/history`))
+      .body.history;
+    expect(history?.map((h) => [h.fromStatus, h.toStatus])).toEqual([
+      [null, { id: null, name: 'QA', type: 'started' }],
+      [
+        { id: null, name: 'Testing', type: 'started' },
+        { id: set['In review']?.id, name: 'In review', type: 'started' },
+      ],
+    ]);
+
+    // An unused status needs no target; another `done` status can go once one remains.
+    const unused = await call(maintainer, 'POST', path, {
+      name: 'Shipped',
+      type: 'done',
+    });
+    expect(unused.status).toBe(201);
+    await load();
+    expect((await remove(maintainer, 'Shipped')).status).toBe(204);
+    expect((await remove(maintainer, 'Canceled')).status).toBe(204);
+  });
+
+  it('an issue cannot move to a status of another project', async () => {
+    const issue = (
+      await call(member, 'POST', '/projects/ST/issues', { title: 'Stay' })
+    ).body.issue as Issue;
+    const refused = await call(member, 'PATCH', `/issues/${issue.key}`, {
+      statusId: st['Done']?.id,
+      expectedVersion: 1,
+    });
+    expect(refused.status).toBe(422);
+    expect(refused.body.code).toBe('STATUS_NOT_IN_PROJECT');
   });
 });

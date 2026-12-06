@@ -13,7 +13,6 @@ import type { FormGroup } from '@angular/forms';
 import { provideTaiga } from '@taiga-ui/core';
 import {
   ISSUE_PRIORITY_LABEL,
-  ISSUE_STATUS_LABEL,
   type CurrentUser,
   type Issue,
   type IssueHistoryEntry,
@@ -28,6 +27,7 @@ import { ProjectsApi } from '../projects/projects.api';
 import { IssueConflictDialog } from './conflict-dialog';
 import { IssuePage, PICK_DELAY_MS, UNASSIGNED } from './issue.page';
 import { IssuesApi } from './issues.api';
+import { S, STATUSES, codeOf, hist, ref } from './statuses.testing';
 
 /** The dialog's inputs and outputs without Taiga's portal, which needs `tui-root`. */
 @Component({ selector: 'vec-issue-conflict-dialog', template: '' })
@@ -65,7 +65,7 @@ const ISSUE: Issue = {
   number: 12,
   title: 'Fix the login timing',
   description: 'Steps:\n\n1. **Open** sign-in',
-  status: 'todo',
+  status: ref('todo'),
   priority: 'high',
   assigneeId: null,
   createdBy: ANA.id,
@@ -77,13 +77,13 @@ const ISSUE: Issue = {
 const HISTORY: IssueHistoryEntry[] = [
   {
     fromStatus: null,
-    toStatus: 'backlog',
+    toStatus: hist('backlog'),
     changedBy: ANA.id,
     changedAt: '2026-12-04T09:00:00.000Z',
   },
   {
-    fromStatus: 'backlog',
-    toStatus: 'todo',
+    fromStatus: hist('backlog'),
+    toStatus: hist('todo'),
     changedBy: ME.id,
     changedAt: '2026-12-04T10:00:00.000Z',
   },
@@ -103,13 +103,18 @@ function setup(role: ProjectMember['role'] = 'member') {
     get: vi.fn<(ref: string) => Promise<Issue>>(async () => ISSUE),
     history: vi.fn(async (): Promise<IssueHistoryEntry[]> => HISTORY),
     relations: vi.fn(async () => []),
+    statuses: vi.fn(async () => STATUSES),
     update: vi.fn<
       (ref: string, request: UpdateIssueRequest, key: string) => Promise<Issue>
-    >(async (_, request) => ({
-      ...ISSUE,
-      ...request,
-      version: request.expectedVersion + 1,
-    })),
+    >(async (_, { statusId, ...request }) => {
+      const code = codeOf(statusId);
+      return {
+        ...ISSUE,
+        ...request,
+        ...(code && { status: ref(code) }),
+        version: request.expectedVersion + 1,
+      };
+    }),
   };
   const projects = {
     get: vi.fn(async (): Promise<ProjectSummary> => PROJECT),
@@ -164,9 +169,7 @@ let page: { properties: FormGroup } | undefined;
 /** Chooses a value in a picker by its label, as a click on the option does. */
 function pick(_root: HTMLElement, field: string, label: string) {
   const values: Record<string, string> = {
-    ...Object.fromEntries(
-      Object.entries(ISSUE_STATUS_LABEL).map(([v, l]) => [l, v]),
-    ),
+    ...Object.fromEntries(STATUSES.map((s) => [s.name, s.id])),
     ...Object.fromEntries(
       Object.entries(ISSUE_PRIORITY_LABEL).map(([v, l]) => [l, v]),
     ),
@@ -234,7 +237,7 @@ describe('IssuePage', () => {
     expect(issues.update).toHaveBeenCalledOnce();
     const [ref, request, key] = issues.update.mock.calls[0];
     expect(ref).toBe(ISSUE.id);
-    expect(request).toEqual({ status: 'done', expectedVersion: 1 });
+    expect(request).toEqual({ statusId: S.done.id, expectedVersion: 1 });
     expect(key).toMatch(/^[0-9a-f-]{36}$/);
     expect(issues.history).toHaveBeenCalledTimes(2);
     expect(text(root)).toContain('VX-12 saved');
@@ -311,7 +314,7 @@ describe('IssuePage', () => {
     harness.detectChanges();
     expect(issues.update).toHaveBeenCalledTimes(2);
     expect(issues.update.mock.calls[1][1]).toEqual({
-      status: 'in_review',
+      statusId: ref('in_review').id,
       expectedVersion: 2,
     });
     // A new body means a new key: the first attempt was refused, not lost.

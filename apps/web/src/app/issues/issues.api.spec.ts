@@ -6,7 +6,14 @@ import {
 } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { IDEMPOTENCY_KEY_HEADER, type Issue } from '@vectora-os/contracts';
-import { IssuesApi, historyEntry, issue, relation } from './issues.api';
+import {
+  IssuesApi,
+  historyEntry,
+  issue,
+  projectStatus,
+  relation,
+} from './issues.api';
+import { STATUSES, hist, ref } from './statuses.testing';
 
 const ISSUE: Issue = {
   id: '5e1c7a2b-3d4f-4a6b-8c9d-0e1f2a3b4c5d',
@@ -16,7 +23,7 @@ const ISSUE: Issue = {
   number: 12,
   title: 'Fix the login timing',
   description: '',
-  status: 'todo',
+  status: ref('todo'),
   priority: 'high',
   assigneeId: null,
   createdBy: '7d3f8a52-1c3e-4b8f-9a4e-2f6d1c0b5e91',
@@ -51,7 +58,17 @@ describe('issue shape', () => {
 
   it('refuses an issue of another shape', () => {
     expect(() => issue(null)).toThrow();
-    expect(() => issue({ ...ISSUE, status: 'triage' })).toThrow();
+    expect(() => issue({ ...ISSUE, status: 'todo' })).toThrow();
+    expect(() =>
+      issue({ ...ISSUE, status: { ...ref('todo'), type: 'in_progress' } }),
+    ).toThrow();
+    expect(() =>
+      issue({ ...ISSUE, status: { ...ref('todo'), color: '#f00' } }),
+    ).toThrow();
+    // Only the status's own fields are kept.
+    expect(
+      issue({ ...ISSUE, status: { ...ref('todo'), extra: 1 } }).status,
+    ).toEqual(ref('todo'));
     expect(() => issue({ ...ISSUE, priority: 'p0' })).toThrow();
     expect(() => issue({ ...ISSUE, number: 0 })).toThrow();
     expect(() => issue({ ...ISSUE, assigneeId: 7 })).toThrow();
@@ -62,13 +79,28 @@ describe('history entry shape', () => {
   it('accepts the first entry without a previous status and refuses other shapes', () => {
     const entry = {
       fromStatus: null,
-      toStatus: 'backlog',
+      toStatus: hist('backlog'),
       changedBy: null,
       changedAt: '2026-12-04T09:00:00.000Z',
     };
     expect(historyEntry({ ...entry, extra: 1 })).toEqual(entry);
-    expect(() => historyEntry({ ...entry, toStatus: 'triage' })).toThrow();
+    // A deleted status keeps its name and type; its id is gone.
+    const gone = { ...entry, fromStatus: { ...hist('todo'), id: null } };
+    expect(historyEntry(gone)).toEqual(gone);
+    expect(() => historyEntry({ ...entry, toStatus: 'backlog' })).toThrow();
+    expect(() =>
+      historyEntry({ ...entry, toStatus: { ...hist('todo'), type: 'todo' } }),
+    ).toThrow();
     expect(() => historyEntry({ ...entry, changedAt: 1 })).toThrow();
+  });
+});
+
+describe('project status shape', () => {
+  it('keeps a status of the set and refuses other shapes', () => {
+    const [first] = STATUSES;
+    expect(projectStatus({ ...first, extra: 1 })).toEqual(first);
+    expect(() => projectStatus({ ...first, isDefault: 'yes' })).toThrow();
+    expect(() => projectStatus({ ...first, position: 1.5 })).toThrow();
   });
 });
 
@@ -87,9 +119,10 @@ describe('IssuesApi', () => {
   afterEach(() => http.verify());
 
   it('lists a page of issues, filtered by status and continued below a number', async () => {
-    const page = api.list('VX', { statuses: ['todo', 'done'], before: 40 });
+    const ids = [ref('todo').id, ref('done').id];
+    const page = api.list('VX', { statuses: ids, before: 40 });
     const request = http.expectOne((r) => r.url === '/api/projects/VX/issues');
-    expect(request.request.params.get('status')).toBe('todo,done');
+    expect(request.request.params.get('status')).toBe(ids.join(','));
     expect(request.request.params.get('before')).toBe('40');
     request.flush({ issues: [ISSUE], nextBefore: 12 });
     expect(await page).toEqual({ issues: [ISSUE], nextBefore: 12 });
@@ -112,7 +145,7 @@ describe('IssuesApi', () => {
   it('creates an issue with the idempotency key, escaping the project in the path', async () => {
     const created = api.create(
       '../auth',
-      { title: 'T', description: '', status: 'backlog', priority: 'none' },
+      { title: 'T', description: '', priority: 'none' },
       'key-1',
     );
     const post = http.expectOne('/api/projects/..%2Fauth/issues');
@@ -132,34 +165,48 @@ describe('IssuesApi', () => {
       history: [
         {
           fromStatus: null,
-          toStatus: 'todo',
+          toStatus: hist('todo'),
           changedBy: null,
           changedAt: '2026-12-04T09:00:00.000Z',
         },
       ],
     });
-    expect((await history)[0]?.toStatus).toBe('todo');
+    expect((await history)[0]?.toStatus).toEqual(hist('todo'));
   });
 
   it('sends a change with its version and idempotency key', async () => {
     const updated = api.update(
       'VX-12',
-      { status: 'done', expectedVersion: 1 },
+      { statusId: ref('done').id, expectedVersion: 1 },
       'key-2',
     );
     const patch = http.expectOne('/api/issues/VX-12');
     expect(patch.request.method).toBe('PATCH');
-    expect(patch.request.body).toEqual({ status: 'done', expectedVersion: 1 });
+    expect(patch.request.body).toEqual({
+      statusId: ref('done').id,
+      expectedVersion: 1,
+    });
     expect(patch.request.headers.get(IDEMPOTENCY_KEY_HEADER)).toBe('key-2');
-    patch.flush({ issue: { ...ISSUE, status: 'done', version: 2 } });
+    patch.flush({ issue: { ...ISSUE, status: ref('done'), version: 2 } });
     expect((await updated).version).toBe(2);
+  });
+
+  it("reads the project's statuses, escaping the project", async () => {
+    const statuses = api.statuses('../auth');
+    http
+      .expectOne('/api/projects/..%2Fauth/issue-statuses')
+      .flush({ statuses: STATUSES });
+    expect(await statuses).toEqual(STATUSES);
+    const broken = api.statuses('VX');
+    http.expectOne('/api/projects/VX/issue-statuses').flush({});
+    await expect(broken).rejects.toThrow('Unexpected statuses response');
   });
 
   it('lists, adds and removes relations with the version and the idempotency key', async () => {
     const stored = {
       id: '0b6f3c1e-7a52-4d8e-9f1a-3c5e7b9d1f20',
       type: 'blocked_by',
-      issue: { id: ISSUE.id, key: 'VX-3', title: 'T', status: 'todo' },
+      issue: { id: ISSUE.id, key: 'VX-3', title: 'T', status: ref('todo') },
       version: 1,
       createdBy: null,
       createdAt: '2026-12-04T09:00:00.000Z',

@@ -12,16 +12,24 @@ import type {
 } from '@vectora-os/contracts';
 import { IssueBoard } from './issue-board';
 import { IssuesApi } from './issues.api';
+import {
+  S,
+  STATUSES,
+  STATUS_PROJECT_ID,
+  type StatusCode,
+  codeOf,
+  ref,
+} from './statuses.testing';
 
-const issue = (n: number, status: IssueStatus): Issue => ({
+const issue = (n: number, status: StatusCode): Issue => ({
   id: `5e1c7a2b-3d4f-4a6b-8c9d-${String(n).padStart(12, '0')}`,
   key: `VX-${n}`,
-  projectId: '0b6f3c1e-7a52-4d8e-9f1a-3c5e7b9d1f20',
+  projectId: STATUS_PROJECT_ID,
   projectKey: 'VX',
   number: n,
   title: `Issue ${n}`,
   description: '',
-  status,
+  status: ref(status),
   priority: n === 1 ? 'urgent' : 'none',
   assigneeId: null,
   createdBy: null,
@@ -46,14 +54,7 @@ class Host {
     issue(2, 'todo'),
     issue(3, 'in_progress'),
   ]);
-  readonly statuses = signal<IssueStatus[]>([
-    'backlog',
-    'todo',
-    'in_progress',
-    'in_review',
-    'done',
-    'canceled',
-  ]);
+  readonly statuses = signal<IssueStatus[]>(STATUSES);
   readonly canEdit = signal(true);
   readonly changed: Issue[] = [];
   readonly board = viewChild.required(IssueBoard);
@@ -75,7 +76,7 @@ function setup() {
     update: vi.fn<
       (ref: string, request: UpdateIssueRequest, key: string) => Promise<Issue>
     >(async (ref, request) => ({
-      ...issue(1, request.status ?? 'todo'),
+      ...issue(1, codeOf(request.statusId) ?? 'todo'),
       id: ref,
       version: request.expectedVersion + 1,
     })),
@@ -129,7 +130,7 @@ describe('IssueBoard', () => {
   it('shows only the columns of the status filter', async () => {
     setup();
     const fixture = TestBed.createComponent(Host);
-    fixture.componentInstance.statuses.set(['todo', 'done']);
+    fixture.componentInstance.statuses.set([S.todo, S.done]);
     await fixture.whenStable();
     const titles = [
       ...(fixture.nativeElement as HTMLElement).querySelectorAll('h2'),
@@ -163,10 +164,12 @@ describe('IssueBoard', () => {
     await fixture.whenStable();
     expect(api.update).toHaveBeenCalledWith(
       issue(1, 'todo').id,
-      { status: 'in_progress', expectedVersion: 1 },
+      { statusId: S.in_progress.id, expectedVersion: 1 },
       expect.stringMatching(/^[0-9a-f-]{36}$/),
     );
-    expect(fixture.componentInstance.changed[0]?.status).toBe('in_progress');
+    expect(fixture.componentInstance.changed[0]?.status).toEqual(
+      ref('in_progress'),
+    );
     expect(document.activeElement).toBe(card('VX-1'));
     expect(text(fixture.nativeElement)).toContain('VX-1 moved to In progress');
   });
@@ -183,12 +186,12 @@ describe('IssueBoard', () => {
         container: { data: to },
         item: { data: issue(2, 'todo') },
       } as unknown as CdkDragDrop<IssueStatus, IssueStatus, Issue>);
-    drop('todo', 'todo');
+    drop(S.todo, S.todo);
     expect(api.update).not.toHaveBeenCalled();
-    drop('todo', 'done');
+    drop(S.todo, S.done);
     await fixture.whenStable();
     expect(api.update.mock.calls[0]?.[1]).toEqual({
-      status: 'done',
+      statusId: S.done.id,
       expectedVersion: 1,
     });
   });

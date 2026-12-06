@@ -5,18 +5,16 @@ import {
   ISSUE_PAGE_SIZE,
   ISSUE_PAGE_SIZE_MAX,
   ISSUE_PRIORITIES,
-  ISSUE_STATUSES,
   ISSUE_TITLE_MAX_LENGTH,
 } from './issue-constants.js';
+import { IssueStatusRef, IssueStatusType } from './issue-statuses.js';
 
 /**
  * Issues (VX-23, VX-121). An issue has a UUID inside and a key outside (`VX-12`, VX-ADR-34); every
  * mutation carries `Idempotency-Key` and, when it changes an existing issue, `expectedVersion`
- * (VX-ADR-33). Paths take the key or the UUID.
+ * (VX-ADR-33). Paths take the key or the UUID. Statuses are the project's own (VX-130, issue-statuses.ts).
  */
 
-export const IssueStatus = z.enum(ISSUE_STATUSES);
-export type IssueStatus = z.infer<typeof IssueStatus>;
 export const IssuePriority = z.enum(ISSUE_PRIORITIES);
 export type IssuePriority = z.infer<typeof IssuePriority>;
 
@@ -36,7 +34,7 @@ export const Issue = z.object({
   number: z.number().int().positive(),
   title: z.string().min(1),
   description: z.string(),
-  status: IssueStatus,
+  status: IssueStatusRef,
   priority: IssuePriority,
   /** A person; agents become delegates later (VX-104), never assignees. */
   assigneeId: z.uuid().nullable(),
@@ -47,25 +45,35 @@ export const Issue = z.object({
 });
 export type Issue = z.infer<typeof Issue>;
 
-/** `POST /api/projects/:projectId/issues` (member and above). */
+/**
+ * `POST /api/projects/:projectId/issues` (member and above). `statusId` is a status of the project;
+ * without it the issue starts in the project's default status.
+ */
 export const CreateIssueRequest = z.object({
   title: IssueTitle,
   description: IssueDescription.default(''),
-  status: IssueStatus.default('backlog'),
+  statusId: z.uuid().optional(),
   priority: IssuePriority.default('none'),
 });
 export type CreateIssueRequest = z.infer<typeof CreateIssueRequest>;
 
-/**
- * `GET /api/projects/:projectId/issues`: newest first. `status` is one status or several separated
- * by commas; `before` is the number to continue below, from `nextBefore` of the previous page.
- */
-export const IssueListQuery = z.object({
-  status: z
+/** `a,b,c` → `[a, b, c]`; absent or empty → `[]`. */
+function commaList<T extends z.ZodType<unknown, string>>(item: T) {
+  return z
     .string()
     .optional()
     .transform((value) => (value ? value.split(',') : []))
-    .pipe(z.array(IssueStatus)),
+    .pipe(z.array(item));
+}
+
+/**
+ * `GET /api/projects/:projectId/issues`: newest first. `status` is one status id of the project or
+ * several separated by commas, `statusType` one type or several; an issue matches any of the listed
+ * statuses and any of the listed types. `before` is the number to continue below, from `nextBefore` of the previous page.
+ */
+export const IssueListQuery = z.object({
+  status: commaList(z.uuid()),
+  statusType: commaList(IssueStatusType),
   limit: z.coerce
     .number()
     .int()
@@ -94,7 +102,7 @@ export const UpdateIssueRequest = z
   .object({
     title: IssueTitle.optional(),
     description: IssueDescription.optional(),
-    status: IssueStatus.optional(),
+    statusId: z.uuid().optional(),
     priority: IssuePriority.optional(),
     assigneeId: z.uuid().nullable().optional(),
     expectedVersion: z.number().int().positive(),
@@ -103,17 +111,28 @@ export const UpdateIssueRequest = z
     (r) =>
       r.title !== undefined ||
       r.description !== undefined ||
-      r.status !== undefined ||
+      r.statusId !== undefined ||
       r.priority !== undefined ||
       r.assigneeId !== undefined,
     { message: 'Nothing to change' },
   );
 export type UpdateIssueRequest = z.infer<typeof UpdateIssueRequest>;
 
+/**
+ * A status as it was when an issue entered or left it: the name and type of that moment. `id` is
+ * `null` once the status has been deleted.
+ */
+export const IssueHistoryStatus = z.object({
+  id: z.uuid().nullable(),
+  name: z.string().min(1),
+  type: IssueStatusType,
+});
+export type IssueHistoryStatus = z.infer<typeof IssueHistoryStatus>;
+
 /** One status an issue entered; `fromStatus` is `null` for the first one, at creation. */
 export const IssueHistoryEntry = z.object({
-  fromStatus: IssueStatus.nullable(),
-  toStatus: IssueStatus,
+  fromStatus: IssueHistoryStatus.nullable(),
+  toStatus: IssueHistoryStatus,
   changedBy: z.uuid().nullable(),
   changedAt: z.iso.datetime(),
 });
