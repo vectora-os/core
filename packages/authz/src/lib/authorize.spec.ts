@@ -37,7 +37,7 @@ const onProject = (action: ProjectAction, projectId = 'a'): AuthorizeRequest =>
     ? { action, projectId, requestedBy: other }
     : { action, projectId };
 
-// The accepted matrix (VX-ADR-31, refines VX-ADR-11), written out so a change to the policy table
+// The accepted matrix (VX-ADR-31, refines VX-ADR-11; issue statuses VX-ADR-37), written out so a change to the policy table
 // has to change this test too.
 const EXPECTED: Record<ProjectRole, ProjectAction[]> = {
   viewer: [
@@ -60,6 +60,7 @@ const EXPECTED: Record<ProjectRole, ProjectAction[]> = {
     'approval.decide',
     'decision.decide',
     'repository.manage',
+    'issue_status.manage',
     'token.manage',
   ],
   owner: ['member.manage', 'project.settings', 'project.delete'],

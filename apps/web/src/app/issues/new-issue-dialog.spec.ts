@@ -6,6 +6,7 @@ import { TuiRoot, provideTaiga } from '@taiga-ui/core';
 import type { Issue } from '@vectora-os/contracts';
 import { IssuesApi } from './issues.api';
 import { NewIssueDialog } from './new-issue-dialog';
+import { STATUSES, ref } from './statuses.testing';
 
 const ISSUE: Issue = {
   id: '5e1c7a2b-3d4f-4a6b-8c9d-0e1f2a3b4c5d',
@@ -15,7 +16,7 @@ const ISSUE: Issue = {
   number: 7,
   title: 'Write the docs',
   description: '',
-  status: 'todo',
+  status: ref('todo'),
   priority: 'high',
   assigneeId: null,
   createdBy: null,
@@ -29,12 +30,14 @@ const ISSUE: Issue = {
   template: `<tui-root
     ><vec-new-issue-dialog
       projectKey="VX"
+      [statuses]="statuses"
       [(open)]="open"
       (created)="created.push($event)"
   /></tui-root>`,
 })
 class Host {
   readonly open = signal(true);
+  readonly statuses = STATUSES;
   readonly created: Issue[] = [];
 }
 
@@ -94,13 +97,31 @@ describe('NewIssueDialog', () => {
       {
         title: 'Write the docs',
         description: 'Start with the API',
-        status: 'todo',
+        statusId: ref('todo').id,
         priority: 'high',
       },
       expect.any(String),
     );
     expect(fixture.componentInstance.created).toEqual([ISSUE]);
     expect(fixture.componentInstance.open()).toBe(false);
+  });
+
+  it("starts in the project's default status", async () => {
+    const { api, fixture } = setup();
+    await fixture.whenStable();
+    expect(
+      dialog().querySelector<HTMLInputElement>(
+        'input[formcontrolname="status"]',
+      )?.value,
+    ).toBe('Backlog');
+    fill('input[formcontrolname="title"]', 'Default');
+    submit();
+    await fixture.whenStable();
+    expect(api.create).toHaveBeenCalledWith(
+      'VX',
+      expect.objectContaining({ statusId: ref('backlog').id }),
+      expect.any(String),
+    );
   });
 
   it('refuses an empty title without asking the server', async () => {

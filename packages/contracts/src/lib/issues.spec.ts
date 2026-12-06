@@ -5,20 +5,25 @@ import {
   UpdateIssueRequest,
 } from './issues.js';
 
+const STATUS = '0193f4c2-7a1b-7c3d-8e4f-5a6b7c8d9e0f';
+const OTHER = '0193f4c2-7a1b-7c3d-8e4f-5a6b7c8d9e10';
+
 describe('issue contracts', () => {
-  it('defaults a new issue to backlog without priority and trims it', () => {
+  it('leaves the status to the project default and trims the title', () => {
     expect(CreateIssueRequest.parse({ title: '  Fix login  ' })).toEqual({
       title: 'Fix login',
       description: '',
-      status: 'backlog',
       priority: 'none',
     });
+    expect(
+      CreateIssueRequest.parse({ title: 'x', statusId: STATUS }).statusId,
+    ).toBe(STATUS);
   });
 
-  it('refuses a blank title, unknown statuses and priorities', () => {
+  it('refuses a blank title, status names instead of ids and unknown priorities', () => {
     for (const body of [
       { title: '   ' },
-      { title: 'x', status: 'triage' },
+      { title: 'x', statusId: 'backlog' },
       { title: 'x', priority: 'p0' },
       { title: 'x'.repeat(301) },
     ]) {
@@ -32,22 +37,39 @@ describe('issue contracts', () => {
   it('reads list queries from strings', () => {
     expect(
       IssueListQuery.parse({
-        status: 'todo,in_progress',
+        status: `${STATUS},${OTHER}`,
+        statusType: 'started,unstarted',
         limit: '20',
         before: '9',
       }),
-    ).toEqual({ status: ['todo', 'in_progress'], limit: 20, before: 9 });
-    expect(IssueListQuery.parse({})).toEqual({ status: [], limit: 50 });
-    expect(IssueListQuery.safeParse({ status: 'todo,nope' }).success).toBe(
-      false,
-    );
-    expect(IssueListQuery.safeParse({ limit: '500' }).success).toBe(false);
+    ).toEqual({
+      status: [STATUS, OTHER],
+      statusType: ['started', 'unstarted'],
+      limit: 20,
+      before: 9,
+    });
+    expect(IssueListQuery.parse({})).toEqual({
+      status: [],
+      statusType: [],
+      limit: 50,
+    });
+    for (const query of [
+      { status: 'todo' },
+      { statusType: 'started,nope' },
+      { statusType: 'in_progress' },
+      { limit: '500' },
+    ]) {
+      expect(
+        IssueListQuery.safeParse(query).success,
+        JSON.stringify(query),
+      ).toBe(false);
+    }
   });
 
   it('updates need something to change and the version seen', () => {
     expect(
-      UpdateIssueRequest.parse({ status: 'done', expectedVersion: 2 }),
-    ).toEqual({ status: 'done', expectedVersion: 2 });
+      UpdateIssueRequest.parse({ statusId: STATUS, expectedVersion: 2 }),
+    ).toEqual({ statusId: STATUS, expectedVersion: 2 });
     expect(
       UpdateIssueRequest.parse({ assigneeId: null, expectedVersion: 1 }),
     ).toEqual({ assigneeId: null, expectedVersion: 1 });
@@ -56,7 +78,7 @@ describe('issue contracts', () => {
       { title: 'x' },
       { title: ' ', expectedVersion: 1 },
       { assigneeId: 'someone', expectedVersion: 1 },
-      { status: 'triage', expectedVersion: 1 },
+      { statusId: 'done', expectedVersion: 1 },
     ]) {
       expect(
         UpdateIssueRequest.safeParse(body).success,

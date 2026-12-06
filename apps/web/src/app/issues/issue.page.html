@@ -155,14 +155,13 @@
         <li class="history-entry">
           <tui-icon
             class="status-icon"
-            [class]="'status_' + entry.toStatus"
-            [icon]="statusIcon[entry.toStatus]"
+            [class]="'status_' + statusColor(entry.toStatus.id)"
+            [icon]="statusIcon[entry.toStatus.type]"
           />
           <span class="history-text">
-            @if (entry.fromStatus === null) { Created in {{
-            statusLabel[entry.toStatus] }} } @else { {{
-            statusLabel[entry.fromStatus] }} → {{ statusLabel[entry.toStatus] }}
-            }
+            @if (entry.fromStatus; as from) { {{ from.name }} → {{
+            entry.toStatus.name }} } @else { Created in {{ entry.toStatus.name
+            }} }
             <span class="history-meta">
               · {{ person(entry.changedBy) }} ·
               <time [attr.datetime]="entry.changedAt"
@@ -198,7 +197,7 @@
             tuiSelect
             [attr.aria-busy]="saving() === 'status'"
           />
-          <tui-data-list-wrapper *tuiDropdown [items]="statuses" />
+          <tui-data-list-wrapper *tuiDropdown [items]="statusIds()" />
         </tui-textfield>
       </label>
       <label class="field" tuiLabel>
@@ -249,10 +248,10 @@
         <dd class="value">
           <tui-icon
             class="status-icon"
-            [class]="'status_' + i.status"
-            [icon]="statusIcon[i.status]"
+            [class]="'status_' + i.status.color"
+            [icon]="statusIcon[i.status.type]"
           />
-          {{ statusLabel[i.status] }}
+          {{ i.status.name }}
         </dd>
       </div>
       <div class="fact">

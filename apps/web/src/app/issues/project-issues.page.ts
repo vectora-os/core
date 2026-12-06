@@ -21,8 +21,6 @@ import { TuiButton, TuiIcon, TuiLink, TuiNotification } from '@taiga-ui/core';
 import {
   ISSUE_PAGE_SIZE_MAX,
   ISSUE_PRIORITY_LABEL,
-  ISSUE_STATUSES,
-  ISSUE_STATUS_LABEL,
   type Issue,
   type IssueStatus,
   type ProjectMember,
@@ -51,15 +49,21 @@ import { NewIssueDialog } from './new-issue-dialog';
 type State = 'loading' | 'not-found' | 'error' | 'ready';
 type IssueView = 'list' | 'board';
 
-/** `?status=todo,in_progress` → the known statuses, in workflow order, without repeats. */
-export function parseStatusFilter(value: string | null): IssueStatus[] {
-  const asked = new Set((value ?? '').split(','));
-  return ISSUE_STATUSES.filter((s) => asked.has(s));
+/**
+ * `?status=<id>,<id>` → those of the project's statuses, in the project's order, without repeats;
+ * ids the project does not have are ignored.
+ */
+export function parseStatusFilter(
+  value: string | null,
+  statuses: readonly IssueStatus[],
+): IssueStatus[] {
+  const asked = new Set((value ?? '').toLowerCase().split(','));
+  return statuses.filter((s) => asked.has(s.id));
 }
 
 /**
  * `/projects/:projectId/issues` (VX-123): a project's issues as a dense keyboard list (VX-99) with a
- * status filter in the URL and the "New issue" dialog (button, `C`, or the command palette).
+ * filter by the project's statuses (VX-130) in the URL and the "New issue" dialog (button, `C`, or the command palette).
  */
 @Component({
   selector: 'vec-project-issues-page',
@@ -97,12 +101,18 @@ export class ProjectIssuesPage {
   /** Bound from the route parameter (withComponentInputBinding): the key, or a UUID from old links. */
   readonly projectId = input.required<string>();
 
-  /** The status filter, from the URL (`?status=todo,in_progress`). */
-  protected readonly statuses = toSignal(
-    this.route.queryParamMap.pipe(
-      map((params) => parseStatusFilter(params.get('status'))),
-    ),
-    { initialValue: [] as IssueStatus[] },
+  /** The status filter as the URL has it (`?status=<id>,<id>`). */
+  private readonly statusParam = toSignal(
+    this.route.queryParamMap.pipe(map((params) => params.get('status'))),
+    { initialValue: null },
+  );
+
+  /** The project's statuses, in its order (VX-130). */
+  protected readonly projectStatuses = signal<IssueStatus[]>([]);
+
+  /** The status filter: the project's statuses the URL names. */
+  protected readonly statuses = computed(() =>
+    parseStatusFilter(this.statusParam(), this.projectStatuses()),
   );
 
   /** List or board, from the URL (`?view=board`); the list is the default. */
@@ -115,8 +125,6 @@ export class ProjectIssuesPage {
     { initialValue: 'list' as IssueView },
   );
 
-  protected readonly allStatuses = ISSUE_STATUSES;
-  protected readonly statusLabel = ISSUE_STATUS_LABEL;
   protected readonly statusIcon = STATUS_ICON;
   protected readonly priorityLabel = ISSUE_PRIORITY_LABEL;
   protected readonly priorityIcon = PRIORITY_ICON;
@@ -161,7 +169,7 @@ export class ProjectIssuesPage {
     inject(DestroyRef).onDestroy(() => (this.destroyed = true));
     effect(() => {
       const id = this.projectId();
-      const statuses = this.statuses();
+      this.statusParam();
       this.view();
       untracked(() => {
         // After the redirect from a UUID to the key, the project is the same one.
@@ -169,7 +177,7 @@ export class ProjectIssuesPage {
           this.state() === 'ready' &&
           (id === this.loadedProject || id === this.project()?.key);
         if (loaded) {
-          this.pending.run(() => this.runLoadIssues(statuses));
+          this.pending.run(() => this.runLoadIssues(this.statuses()));
         } else {
           this.load();
         }
@@ -207,16 +215,24 @@ export class ProjectIssuesPage {
   }
 
   protected isFiltered(status: IssueStatus): boolean {
-    return this.statuses().includes(status);
+    return this.statuses().some((s) => s.id === status.id);
+  }
+
+  /** Whether the filter shows issues in this status: all do without a filter. */
+  private shows(status: { id: string }): boolean {
+    const statuses = this.statuses();
+    return !statuses.length || statuses.some((s) => s.id === status.id);
   }
 
   /** Shows one more status, or one fewer; the URL carries the result. */
   protected toggleStatus(status: IssueStatus): void {
     const current = this.statuses();
-    const next = current.includes(status)
-      ? current.filter((s) => s !== status)
+    const next = this.isFiltered(status)
+      ? current.filter((s) => s.id !== status.id)
       : [...current, status];
-    this.setFilter(parseStatusFilter(next.join(',')));
+    this.setFilter(
+      this.projectStatuses().filter((s) => next.some((n) => n.id === s.id)),
+    );
   }
 
   protected setView(view: IssueView): void {
@@ -230,17 +246,17 @@ export class ProjectIssuesPage {
   }
 
   /** The board shows up to the largest page at once; the list pages by the default size. */
-  private pageOptions(statuses: IssueStatus[]) {
+  private pageOptions(statuses: readonly IssueStatus[]) {
+    const ids = statuses.map((s) => s.id);
     return this.view() === 'board'
-      ? { statuses, limit: ISSUE_PAGE_SIZE_MAX }
-      : { statuses };
+      ? { statuses: ids, limit: ISSUE_PAGE_SIZE_MAX }
+      : { statuses: ids };
   }
 
   /** A card moved on the board, or its latest state after a conflict. */
   protected onBoardChanged(changed: Issue): void {
-    const statuses = this.statuses();
     this.issues.update((all) =>
-      statuses.length && !statuses.includes(changed.status)
+      !this.shows(changed.status)
         ? all.filter((i) => i.id !== changed.id)
         : all.map((i) => (i.id === changed.id ? changed : i)),
     );
@@ -251,7 +267,9 @@ export class ProjectIssuesPage {
     void this.router
       .navigate([], {
         relativeTo: this.route,
-        queryParams: { status: statuses.length ? statuses.join(',') : null },
+        queryParams: {
+          status: statuses.length ? statuses.map((s) => s.id).join(',') : null,
+        },
         queryParamsHandling: 'merge',
       })
       .catch(() => undefined);
@@ -263,16 +281,19 @@ export class ProjectIssuesPage {
 
   private async runLoad(): Promise<void> {
     const id = this.projectId();
-    const statuses = this.statuses();
     const seq = ++this.sequence;
     this.state.set('loading');
     try {
-      const [project, members, page] = await Promise.all([
+      const [project, members, statuses] = await Promise.all([
         this.projects.get(id),
         this.projects.members(id),
-        this.issuesApi.list(id, this.pageOptions(statuses)),
+        this.issuesApi.statuses(id),
       ]);
+      // The filter names statuses by id: it is known once the project's statuses are.
+      const filter = parseStatusFilter(this.statusParam(), statuses);
+      const page = await this.issuesApi.list(id, this.pageOptions(filter));
       if (seq !== this.sequence) return;
+      this.projectStatuses.set(statuses);
       this.project.set(project);
       this.members.set(members);
       this.issues.set(page.issues);
@@ -302,7 +323,7 @@ export class ProjectIssuesPage {
     }
   }
 
-  private async runLoadIssues(statuses: IssueStatus[]): Promise<void> {
+  private async runLoadIssues(statuses: readonly IssueStatus[]): Promise<void> {
     const seq = ++this.sequence;
     this.refreshing.set(true);
     this.moreError.set(null);
@@ -392,8 +413,7 @@ export class ProjectIssuesPage {
   }
 
   protected onCreated(issue: Issue): void {
-    const statuses = this.statuses();
-    if (statuses.length && !statuses.includes(issue.status)) {
+    if (!this.shows(issue.status)) {
       this.hiddenCreated.set(issue.key);
       this.announcement.set(
         `${issue.key} created. The status filter hides it.`,

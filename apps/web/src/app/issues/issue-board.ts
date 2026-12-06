@@ -26,10 +26,9 @@ import { TuiDropdown, TuiIcon, TuiTextfield } from '@taiga-ui/core';
 import { TuiChevron, TuiDataListWrapper, TuiSelect } from '@taiga-ui/kit';
 import {
   ISSUE_PRIORITY_LABEL,
-  ISSUE_STATUSES,
-  ISSUE_STATUS_LABEL,
   type Issue,
   type IssueStatus,
+  type IssueStatusRef,
 } from '@vectora-os/contracts';
 import { errorCode, errorMessage } from '../auth/error-message';
 import { newIdempotencyKey } from '../projects/projects.api';
@@ -40,7 +39,7 @@ import { IssuesApi } from './issues.api';
 type Direction = 'up' | 'down' | 'left' | 'right';
 
 /**
- * The board of a project's issues (VX-126): a column per status. A member moves an issue by
+ * The board of a project's issues (VX-126): a column per status of the project, in its order (VX-130). A member moves an issue by
  * dragging its card, with `Shift` + `←` / `→` on a focused card, or with the status picker on the
  * card (a single-pointer alternative to dragging, WCAG 2.5.7). Every move is a change at the
  * version on screen; if someone changed the issue meanwhile, the card shows its latest state and
@@ -65,24 +64,24 @@ type Direction = 'up' | 'down' | 'left' | 'right';
   template: `
     <!-- cdkScrollable: dragging near the edge scrolls the board to the columns beyond it. -->
     <div class="board" cdkDropListGroup cdkScrollable>
-      @for (column of columns(); track column.status) {
+      @for (column of columns(); track column.status.id) {
         <section
           class="column"
-          [attr.aria-labelledby]="'column-' + column.status"
+          [attr.aria-labelledby]="'column-' + column.status.id"
         >
-          <h2 class="column-title" [id]="'column-' + column.status">
+          <h2 class="column-title" [id]="'column-' + column.status.id">
             <tui-icon
               class="status-icon"
-              [class]="'status_' + column.status"
-              [icon]="statusIcon[column.status]"
+              [class]="'status_' + column.status.color"
+              [icon]="statusIcon[column.status.type]"
             />
-            {{ statusLabel[column.status] }}
+            {{ column.status.name }}
             <span class="column-count">{{ column.issues.length }}</span>
           </h2>
           <ul
             class="cards"
             cdkDropList
-            [attr.aria-label]="statusLabel[column.status]"
+            [attr.aria-label]="column.status.name"
             [cdkDropListData]="column.status"
             [cdkDropListSortingDisabled]="true"
             (cdkDropListDropped)="dropped($event)"
@@ -136,10 +135,7 @@ type Direction = 'up' | 'down' | 'left' | 'right';
                         [ngModel]="shownStatus(issue)"
                         (ngModelChange)="move(issue, $event, false)"
                       />
-                      <tui-data-list-wrapper
-                        *tuiDropdown
-                        [items]="allStatuses"
-                      />
+                      <tui-data-list-wrapper *tuiDropdown [items]="choices()" />
                     </tui-textfield>
                   }
                 </div>
@@ -176,32 +172,36 @@ export class IssueBoard {
   private readonly injector = inject(Injector);
 
   readonly issues = input.required<readonly Issue[]>();
-  /** The columns to show: the status filter, or every status. */
-  readonly statuses = input<readonly IssueStatus[]>(ISSUE_STATUSES);
+  /** The columns to show, in order: the status filter, or every status of the project. */
+  readonly statuses = input.required<readonly IssueStatus[]>();
+  /** What the status picker offers: every status of the project; the columns when not given. */
+  readonly allStatuses = input<readonly IssueStatus[] | null>(null);
   /** People by id, for the assignee. */
   readonly emails = input<ReadonlyMap<string, string>>(new Map());
   readonly canEdit = input(false);
   /** An issue after a move, or its latest state after a conflict. */
   readonly changed = output<Issue>();
 
-  protected readonly allStatuses = ISSUE_STATUSES;
-  protected readonly statusLabel = ISSUE_STATUS_LABEL;
+  protected readonly choices = computed(
+    () => this.allStatuses() ?? this.statuses(),
+  );
   protected readonly statusIcon = STATUS_ICON;
   protected readonly priorityLabel = ISSUE_PRIORITY_LABEL;
   protected readonly priorityIcon = PRIORITY_ICON;
 
   /** Moves on their way to the server, shown at once (docs/ux.md §2). */
-  private readonly moving = signal<ReadonlyMap<string, IssueStatus>>(new Map());
+  private readonly moving = signal<ReadonlyMap<string, IssueStatusRef>>(
+    new Map(),
+  );
   protected readonly saving = computed(() => new Set(this.moving().keys()));
   protected readonly message = signal('');
 
   protected readonly columns = computed(() => {
     const moving = this.moving();
-    const shown = ISSUE_STATUSES.filter((s) => this.statuses().includes(s));
-    return shown.map((status) => ({
+    return this.statuses().map((status) => ({
       status,
       issues: this.issues().filter(
-        (i) => (moving.get(i.id) ?? i.status) === status,
+        (i) => (moving.get(i.id) ?? i.status).id === status.id,
       ),
     }));
   });
@@ -216,11 +216,12 @@ export class IssueBoard {
     this.move(event.item.data, event.container.data);
   }
 
-  protected readonly statusName = (s: IssueStatus) => ISSUE_STATUS_LABEL[s];
+  protected readonly statusName = (s: IssueStatusRef) => s.name;
 
-  /** The status a card shows: where it is moving to, or where it is. */
-  protected shownStatus(issue: Issue): IssueStatus {
-    return this.moving().get(issue.id) ?? issue.status;
+  /** The status a card shows, as one of the picker's items: where it is moving to, or where it is. */
+  protected shownStatus(issue: Issue): IssueStatusRef {
+    const id = (this.moving().get(issue.id) ?? issue.status).id;
+    return this.choices().find((s) => s.id === id) ?? issue.status;
   }
 
   protected onCardKeydown(event: KeyboardEvent, issue: Issue): void {
@@ -248,8 +249,9 @@ export class IssueBoard {
   private moveBeside(issue: Issue, step: -1 | 1): void {
     if (!this.canEdit() || this.saving().has(issue.id)) return;
     const shown = this.columns().map((c) => c.status);
-    const at = shown.indexOf(this.moving().get(issue.id) ?? issue.status);
-    const to = shown[at + step];
+    const current = (this.moving().get(issue.id) ?? issue.status).id;
+    const at = shown.findIndex((s) => s.id === current);
+    const to = at < 0 ? undefined : shown[at + step];
     if (to) this.move(issue, to);
   }
 
@@ -288,8 +290,8 @@ export class IssueBoard {
    * Moves an issue to another status: the card moves at once, the server gets the change at the
    * version on screen. Focus stays with the card when the keyboard moved it.
    */
-  protected move(issue: Issue, status: IssueStatus, keepFocus = true): void {
-    if (status === issue.status || this.saving().has(issue.id)) return;
+  protected move(issue: Issue, status: IssueStatusRef, keepFocus = true): void {
+    if (status.id === issue.status.id || this.saving().has(issue.id)) return;
     this.message.set('');
     this.moving.update((m) => new Map(m).set(issue.id, status));
     if (keepFocus) {
@@ -301,13 +303,11 @@ export class IssueBoard {
       try {
         const updated = await this.api.update(
           issue.id,
-          { status, expectedVersion: issue.version },
+          { statusId: status.id, expectedVersion: issue.version },
           newIdempotencyKey(),
         );
         this.changed.emit(updated);
-        this.message.set(
-          `${updated.key} moved to ${this.statusLabel[updated.status]}`,
-        );
+        this.message.set(`${updated.key} moved to ${updated.status.name}`);
       } catch (error) {
         if (errorCode(error) === 'VERSION_CONFLICT') {
           await this.showLatest(issue);

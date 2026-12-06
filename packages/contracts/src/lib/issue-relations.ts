@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { z } from 'zod';
 import { ISSUE_RELATION_TYPES } from './issue-constants.js';
-import { IssueStatus } from './issues.js';
+import { IssueStatusRef } from './issue-statuses.js';
 
 /**
  * Relations between issues of one project (VX-125): blocks / blocked by, relates, duplicates /
@@ -17,7 +17,7 @@ export const RelatedIssue = z.object({
   id: z.uuid(),
   key: z.string().min(1),
   title: z.string().min(1),
-  status: IssueStatus,
+  status: IssueStatusRef,
 });
 export type RelatedIssue = z.infer<typeof RelatedIssue>;
 

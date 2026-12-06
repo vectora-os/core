@@ -93,7 +93,7 @@
     >
       All
     </button>
-    @for (status of allStatuses; track status) {
+    @for (status of projectStatuses(); track status.id) {
     <button
       class="chip"
       type="button"
@@ -102,10 +102,10 @@
     >
       <tui-icon
         class="status-icon"
-        [class]="'status_' + status"
-        [icon]="statusIcon[status]"
+        [class]="'status_' + status.color"
+        [icon]="statusIcon[status.type]"
       />
-      {{ statusLabel[status] }}
+      {{ status.name }}
     </button>
     }
   </div>
@@ -168,7 +168,8 @@
   [canEdit]="canCreate()"
   [emails]="emails()"
   [issues]="issues()"
-  [statuses]="statuses().length ? statuses() : allStatuses"
+  [allStatuses]="projectStatuses()"
+  [statuses]="statuses().length ? statuses() : projectStatuses()"
   (changed)="onBoardChanged($event)"
 />
 @if (nextBefore() !== null) {
@@ -218,10 +219,10 @@
     <span class="status">
       <tui-icon
         class="status-icon"
-        [class]="'status_' + issue.status"
-        [icon]="statusIcon[issue.status]"
+        [class]="'status_' + issue.status.color"
+        [icon]="statusIcon[issue.status.type]"
       />
-      <span class="status-label">{{ statusLabel[issue.status] }}</span>
+      <span class="status-label">{{ issue.status.name }}</span>
     </span>
     <a
       class="row-link issue-title"
@@ -301,6 +302,7 @@
 <vec-new-issue-dialog
   [open]="creating()"
   [projectKey]="p.key"
+  [statuses]="projectStatuses()"
   (openChange)="onCreateOpenChange($event)"
   (created)="onCreated($event)"
 />

@@ -4,11 +4,13 @@ import {
   Component,
   ElementRef,
   PendingTasks,
+  effect,
   inject,
   input,
   model,
   output,
   signal,
+  untracked,
 } from '@angular/core';
 import {
   FormControl,
@@ -38,8 +40,6 @@ import {
   ISSUE_DESCRIPTION_MAX_LENGTH,
   ISSUE_PRIORITIES,
   ISSUE_PRIORITY_LABEL,
-  ISSUE_STATUSES,
-  ISSUE_STATUS_LABEL,
   ISSUE_TITLE_MAX_LENGTH,
   type CreateIssueRequest,
   type Issue,
@@ -135,7 +135,7 @@ import { IssuesApi } from './issues.api';
               [tuiTextfieldCleaner]="false"
             >
               <input formControlName="status" tuiSelect />
-              <tui-data-list-wrapper *tuiDropdown [items]="statuses" />
+              <tui-data-list-wrapper *tuiDropdown [items]="statuses()" />
             </tui-textfield>
           </label>
           <label class="field" tuiLabel>
@@ -182,11 +182,12 @@ export class NewIssueDialog {
   readonly open = model(false);
   /** The project's key or UUID, as the page has it. */
   readonly projectKey = input.required<string>();
+  /** The project's statuses, in its order; a new issue starts in the default one. */
+  readonly statuses = input<readonly IssueStatus[]>([]);
   readonly created = output<Issue>();
 
-  protected readonly statuses = ISSUE_STATUSES;
   protected readonly priorities = ISSUE_PRIORITIES;
-  protected readonly statusLabel = (s: IssueStatus) => ISSUE_STATUS_LABEL[s];
+  protected readonly statusLabel = (s: IssueStatus) => s.name;
   protected readonly priorityLabel = (p: IssuePriority) =>
     ISSUE_PRIORITY_LABEL[p];
   protected readonly saving = signal(false);
@@ -204,9 +205,25 @@ export class NewIssueDialog {
       nonNullable: true,
       validators: [Validators.maxLength(ISSUE_DESCRIPTION_MAX_LENGTH)],
     }),
-    status: new FormControl<IssueStatus>('backlog', { nonNullable: true }),
+    status: new FormControl<IssueStatus | null>(null),
     priority: new FormControl<IssuePriority>('none', { nonNullable: true }),
   });
+
+  constructor() {
+    // Each time the dialog opens, the status starts at the project's default.
+    effect(() => {
+      const statuses = this.statuses();
+      if (!this.open()) return;
+      untracked(() => {
+        const current = this.form.controls.status.value;
+        if (!current || !statuses.some((s) => s.id === current.id)) {
+          this.form.controls.status.setValue(
+            statuses.find((s) => s.isDefault) ?? null,
+          );
+        }
+      });
+    });
+  }
 
   protected submit(): void {
     this.pending.run(() => this.runSubmit());
@@ -228,7 +245,7 @@ export class NewIssueDialog {
     const request: CreateIssueRequest = {
       title,
       description,
-      status: this.form.controls.status.value,
+      statusId: this.form.controls.status.value?.id,
       priority: this.form.controls.priority.value,
     };
     this.saving.set(true);

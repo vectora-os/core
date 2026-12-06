@@ -37,7 +37,6 @@ import {
 import {
   ISSUE_RELATION_LABEL,
   ISSUE_RELATION_TYPES,
-  ISSUE_STATUS_LABEL,
   type IssueRelation,
   type IssueRelationType,
 } from '@vectora-os/contracts';
@@ -92,12 +91,10 @@ const REFUSED: Record<string, string> = {
               <li class="relation">
                 <tui-icon
                   class="status-icon"
-                  [class]="'status_' + r.issue.status"
-                  [icon]="statusIcon[r.issue.status]"
+                  [class]="'status_' + r.issue.status.color"
+                  [icon]="statusIcon[r.issue.status.type]"
                 />
-                <span class="visually-hidden">{{
-                  statusLabel[r.issue.status]
-                }}</span>
+                <span class="visually-hidden">{{ r.issue.status.name }}</span>
                 <a class="relation-link" [routerLink]="['/issues', r.issue.key]"
                   ><span class="key">{{ r.issue.key }}</span
                   >&ngsp;<span class="relation-title">{{
@@ -193,7 +190,6 @@ export class IssueRelations {
   protected readonly label = ISSUE_RELATION_LABEL;
   protected readonly typeName = (t: IssueRelationType) =>
     ISSUE_RELATION_LABEL[t];
-  protected readonly statusLabel = ISSUE_STATUS_LABEL;
   protected readonly statusIcon = STATUS_ICON;
 
   protected readonly relations = signal<IssueRelation[]>([]);

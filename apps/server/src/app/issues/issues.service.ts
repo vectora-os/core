@@ -1,21 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import {
   ConflictException,
-  ForbiddenException,
   HttpStatus,
   Inject,
   Injectable,
-  InternalServerErrorException,
   Logger,
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import {
-  type AuthorizeDecision,
-  authorize,
-  denialStatus,
-  type UserPrincipal,
-} from '@vectora-os/authz';
+import { authorize, type UserPrincipal } from '@vectora-os/authz';
 import {
   type CreateIssueRequest,
   formatObjectKey,
@@ -23,7 +16,7 @@ import {
   type IssueHistoryEntry,
   type IssueListQuery,
   type IssuePriority,
-  type IssueStatus,
+  type IssueStatusType,
   isUuid,
   parseObjectKey,
   type UpdateIssueRequest,
@@ -31,6 +24,7 @@ import {
 import {
   type Database,
   issue,
+  issueStatus,
   issueStatusHistory,
   project,
 } from '@vectora-os/db';
@@ -40,23 +34,18 @@ import type { Tx } from '../idempotency/idempotency.service.js';
 import { ObjectKeysService } from '../object-keys/object-keys.service.js';
 import { ProjectsService } from '../projects/projects.service.js';
 import type { Executor } from '../database/executor.js';
+import { ensureAllowed } from './access.js';
+import {
+  IssueStatusesService,
+  type StatusRow,
+  toStatusRef,
+} from './statuses.service.js';
+
+export { ensureAllowed };
 
 type IssueRow = typeof issue.$inferSelect;
 
-/** One place that turns a denial into the HTTP answer: 404 hides issues the caller cannot see. */
-export function ensureAllowed(decision: AuthorizeDecision, what: string): void {
-  if (decision.allowed) return;
-  switch (denialStatus(decision.reason)) {
-    case 'not_found':
-      throw new NotFoundException(`${what} not found`);
-    case 'forbidden':
-      throw new ForbiddenException('Not allowed');
-    case 'invalid':
-      throw new InternalServerErrorException();
-  }
-}
-
-function toIssue(row: IssueRow, projectKey: string): Issue {
+function toIssue(row: IssueRow, projectKey: string, status: StatusRow): Issue {
   return {
     id: row.id,
     key: formatObjectKey({ projectKey, kind: 'issue', number: row.number }),
@@ -65,7 +54,7 @@ function toIssue(row: IssueRow, projectKey: string): Issue {
     number: row.number,
     title: row.title,
     description: row.description,
-    status: row.status as IssueStatus,
+    status: toStatusRef(status),
     priority: row.priority as IssuePriority,
     assigneeId: row.assigneeId,
     createdBy: row.createdBy,
@@ -76,7 +65,8 @@ function toIssue(row: IssueRow, projectKey: string): Issue {
 }
 
 /**
- * Issues module (VX-121): owns `issue` and `issue_status_history`. Issues are found by key
+ * Issues module (VX-121): owns `issue` and `issue_status_history`; statuses are the project's own
+ * (IssueStatusesService, VX-130). Issues are found by key
  * (`VX-12`, any case), by UUID or by an old key; every operation is authorized on the issue's
  * project with `authorize()` (`issue.read`, `issue.write`), and a forbidden issue answers like a
  * missing one. Numbers come from ObjectKeysService inside the creating transaction.
@@ -89,6 +79,8 @@ export class IssuesService {
     @Inject(DATABASE) private readonly db: Database,
     @Inject(ProjectsService) private readonly projects: ProjectsService,
     @Inject(ObjectKeysService) private readonly keys: ObjectKeysService,
+    @Inject(IssueStatusesService)
+    private readonly statuses: IssueStatusesService,
   ) {}
 
   async create(
@@ -103,6 +95,7 @@ export class IssuesService {
     );
     const owner = await this.projects.find(projectId, tx);
     if (!owner) throw new NotFoundException('Project not found');
+    const status = await this.statuses.resolve(tx, projectId, input.statusId);
     const number = await this.keys.allocate(tx, projectId, 'issue');
     const [row] = await tx
       .insert(issue)
@@ -111,7 +104,7 @@ export class IssuesService {
         number,
         title: input.title,
         description: input.description,
-        status: input.status,
+        statusId: status.id,
         priority: input.priority,
         createdBy: principal.userId,
       })
@@ -119,15 +112,16 @@ export class IssuesService {
     if (!row) throw new Error('issue insert returned no row');
     await tx.insert(issueStatusHistory).values({
       issueId: row.id,
-      fromStatus: null,
-      toStatus: row.status,
+      toStatusId: status.id,
+      toStatusName: status.name,
+      toStatusType: status.type,
       changedBy: principal.userId,
     });
     // Ids only: titles and descriptions never go to logs.
     this.logger.log(
       `issue ${row.id} created in project ${projectId} by user ${principal.userId}`,
     );
-    return toIssue(row, owner.key);
+    return toIssue(row, owner.key, status);
   }
 
   /** Newest first; `nextBefore` continues below the last number of this page. */
@@ -143,13 +137,20 @@ export class IssuesService {
     const owner = await this.projects.find(projectId);
     if (!owner) throw new NotFoundException('Project not found');
     const rows = await this.db
-      .select()
+      .select({ row: issue, status: issueStatus })
       .from(issue)
+      .innerJoin(issueStatus, eq(issueStatus.id, issue.statusId))
       .where(
         and(
           eq(issue.projectId, projectId),
           query.status.length > 0
-            ? inArray(issue.status, query.status)
+            ? inArray(
+                issue.statusId,
+                query.status.map((id) => id.toLowerCase()),
+              )
+            : undefined,
+          query.statusType.length > 0
+            ? inArray(issueStatus.type, query.statusType)
             : undefined,
           query.before !== undefined
             ? lt(issue.number, query.before)
@@ -160,15 +161,15 @@ export class IssuesService {
       .limit(query.limit + 1);
     const page = rows.slice(0, query.limit);
     return {
-      issues: page.map((row) => toIssue(row, owner.key)),
+      issues: page.map(({ row, status }) => toIssue(row, owner.key, status)),
       nextBefore:
-        rows.length > query.limit ? (page.at(-1)?.number ?? null) : null,
+        rows.length > query.limit ? (page.at(-1)?.row.number ?? null) : null,
     };
   }
 
   async get(principal: UserPrincipal, ref: string): Promise<Issue> {
     const found = await this.readable(principal, ref);
-    return toIssue(found.row, found.projectKey);
+    return toIssue(found.row, found.projectKey, found.status);
   }
 
   /** The issue's id for a key, UUID or old key, or `undefined`; no authorization (idempotency scope). */
@@ -186,7 +187,11 @@ export class IssuesService {
     ref: string,
     input: UpdateIssueRequest,
   ): Promise<Issue> {
-    const { row: before, projectKey } = await this.readable(principal, ref, tx);
+    const {
+      row: before,
+      projectKey,
+      status: beforeStatus,
+    } = await this.readable(principal, ref, tx);
     const projectId = before.projectId;
     ensureAllowed(
       authorize(principal, { action: 'issue.write', projectId }),
@@ -203,6 +208,10 @@ export class IssuesService {
         message: 'The assignee must be a member of the project',
       });
     }
+    const nextStatus =
+      input.statusId === undefined
+        ? undefined
+        : await this.statuses.resolve(tx, projectId, input.statusId);
     const [row] = await tx
       .update(issue)
       .set({
@@ -210,7 +219,7 @@ export class IssuesService {
         ...(input.description !== undefined && {
           description: input.description,
         }),
-        ...(input.status !== undefined && { status: input.status }),
+        ...(nextStatus && { statusId: nextStatus.id }),
         ...(input.priority !== undefined && { priority: input.priority }),
         ...(input.assigneeId !== undefined && { assigneeId: input.assigneeId }),
         version: sql`${issue.version} + 1`,
@@ -234,16 +243,21 @@ export class IssuesService {
       });
     }
     // The version matched, so `before` is the state this change replaced.
-    if (row.status !== before.status) {
+    const status = nextStatus ?? beforeStatus;
+    if (status.id !== beforeStatus.id) {
       await tx.insert(issueStatusHistory).values({
         issueId: row.id,
-        fromStatus: before.status,
-        toStatus: row.status,
+        fromStatusId: beforeStatus.id,
+        fromStatusName: beforeStatus.name,
+        fromStatusType: beforeStatus.type,
+        toStatusId: status.id,
+        toStatusName: status.name,
+        toStatusType: status.type,
         changedBy: principal.userId,
       });
     }
     this.logger.log(`issue ${row.id} updated by user ${principal.userId}`);
-    return toIssue(row, projectKey);
+    return toIssue(row, projectKey, status);
   }
 
   /** The statuses the issue went through, oldest first. */
@@ -258,8 +272,19 @@ export class IssuesService {
       .where(eq(issueStatusHistory.issueId, row.id))
       .orderBy(asc(issueStatusHistory.changedAt), asc(issueStatusHistory.id));
     return rows.map((r) => ({
-      fromStatus: r.fromStatus as IssueStatus | null,
-      toStatus: r.toStatus as IssueStatus,
+      fromStatus:
+        r.fromStatusName === null
+          ? null
+          : {
+              id: r.fromStatusId,
+              name: r.fromStatusName,
+              type: r.fromStatusType as IssueStatusType,
+            },
+      toStatus: {
+        id: r.toStatusId,
+        name: r.toStatusName,
+        type: r.toStatusType as IssueStatusType,
+      },
       changedBy: r.changedBy,
       changedAt: r.changedAt.toISOString(),
     }));
@@ -294,7 +319,9 @@ export class IssuesService {
   private async find(
     ref: string,
     db: Executor = this.db,
-  ): Promise<{ row: IssueRow; projectKey: string } | undefined> {
+  ): Promise<
+    { row: IssueRow; projectKey: string; status: StatusRow } | undefined
+  > {
     const key = parseObjectKey(ref);
     if (key?.kind === 'issue') {
       const [hit] = await this.select(
@@ -319,9 +346,10 @@ export class IssuesService {
     db: Executor = this.db,
   ) {
     const rows = await db
-      .select({ row: issue, projectKey: project.key })
+      .select({ row: issue, projectKey: project.key, status: issueStatus })
       .from(issue)
       .innerJoin(project, eq(project.id, issue.projectId))
+      .innerJoin(issueStatus, eq(issueStatus.id, issue.statusId))
       .where(where)
       .limit(1);
     return rows;

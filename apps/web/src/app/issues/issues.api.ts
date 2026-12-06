@@ -5,15 +5,20 @@ import {
   IDEMPOTENCY_KEY_HEADER,
   ISSUE_PRIORITIES,
   ISSUE_RELATION_TYPES,
-  ISSUE_STATUSES,
+  ISSUE_STATUS_COLORS,
+  ISSUE_STATUS_TYPES,
   type CreateIssueRelationRequest,
   type CreateIssueRequest,
   type Issue,
   type IssueHistoryEntry,
+  type IssueHistoryStatus,
   type IssuePriority,
   type IssueRelation,
   type IssueRelationType,
   type IssueStatus,
+  type IssueStatusColor,
+  type IssueStatusRef,
+  type IssueStatusType,
   type UpdateIssueRequest,
 } from '@vectora-os/contracts';
 import { firstValueFrom } from 'rxjs';
@@ -24,8 +29,54 @@ const isPositive = (v: unknown): v is number =>
 const isNullableString = (v: unknown): v is string | null =>
   v === null || isString(v);
 
-export const isIssueStatus = (v: unknown): v is IssueStatus =>
-  ISSUE_STATUSES.includes(v as IssueStatus);
+const isStatusType = (v: unknown): v is IssueStatusType =>
+  ISSUE_STATUS_TYPES.includes(v as IssueStatusType);
+const isStatusColor = (v: unknown): v is IssueStatusColor =>
+  ISSUE_STATUS_COLORS.includes(v as IssueStatusColor);
+
+/** An issue's status from a response (VX-130): the project's status as the issue carries it. */
+export function statusRef(value: unknown): IssueStatusRef {
+  const s = value as Partial<IssueStatusRef> | null;
+  if (
+    !isString(s?.id) ||
+    !isString(s.name) ||
+    !isStatusType(s.type) ||
+    !isStatusColor(s.color)
+  ) {
+    throw new Error('Unexpected status in the response');
+  }
+  return { id: s.id, name: s.name, type: s.type, color: s.color };
+}
+
+/** A status of a project's set. */
+export function projectStatus(value: unknown): IssueStatus {
+  const s = value as Partial<IssueStatus> | null;
+  const ref = statusRef(s);
+  if (
+    !isString(s?.projectId) ||
+    !(typeof s.position === 'number' && Number.isInteger(s.position)) ||
+    typeof s.isDefault !== 'boolean' ||
+    !isPositive(s.version)
+  ) {
+    throw new Error('Unexpected status in the response');
+  }
+  return {
+    ...ref,
+    projectId: s.projectId,
+    position: s.position,
+    isDefault: s.isDefault,
+    version: s.version,
+  };
+}
+
+/** A status in the history: its name and type at the change; no id once it is deleted. */
+function historyStatus(value: unknown): IssueHistoryStatus {
+  const s = value as Partial<IssueHistoryStatus> | null;
+  if (!isNullableString(s?.id) || !isString(s.name) || !isStatusType(s.type)) {
+    throw new Error('Unexpected history entry in the response');
+  }
+  return { id: s.id, name: s.name, type: s.type };
+}
 const isIssuePriority = (v: unknown): v is IssuePriority =>
   ISSUE_PRIORITIES.includes(v as IssuePriority);
 
@@ -43,7 +94,6 @@ export function issue(value: unknown): Issue {
     !isPositive(i.number) ||
     !isString(i.title) ||
     !isString(i.description) ||
-    !isIssueStatus(i.status) ||
     !isIssuePriority(i.priority) ||
     !isNullableString(i.assigneeId) ||
     !isNullableString(i.createdBy) ||
@@ -61,7 +111,7 @@ export function issue(value: unknown): Issue {
     number: i.number,
     title: i.title,
     description: i.description,
-    status: i.status,
+    status: statusRef(i.status),
     priority: i.priority,
     assigneeId: i.assigneeId,
     createdBy: i.createdBy,
@@ -73,17 +123,12 @@ export function issue(value: unknown): Issue {
 
 export function historyEntry(value: unknown): IssueHistoryEntry {
   const e = value as Partial<IssueHistoryEntry> | null;
-  if (
-    !(e?.fromStatus === null || isIssueStatus(e?.fromStatus)) ||
-    !isIssueStatus(e.toStatus) ||
-    !isNullableString(e.changedBy) ||
-    !isString(e.changedAt)
-  ) {
+  if (!e || !isNullableString(e.changedBy) || !isString(e.changedAt)) {
     throw new Error('Unexpected history entry in the response');
   }
   return {
-    fromStatus: e.fromStatus,
-    toStatus: e.toStatus,
+    fromStatus: e.fromStatus === null ? null : historyStatus(e.fromStatus),
+    toStatus: historyStatus(e.toStatus),
     changedBy: e.changedBy,
     changedAt: e.changedAt,
   };
@@ -101,7 +146,6 @@ export function relation(value: unknown): IssueRelation {
     !isString(other?.id) ||
     !isString(other.key) ||
     !isString(other.title) ||
-    !isIssueStatus(other.status) ||
     !isPositive(r.version) ||
     !isNullableString(r.createdBy) ||
     !isString(r.createdAt)
@@ -115,7 +159,7 @@ export function relation(value: unknown): IssueRelation {
       id: other.id,
       key: other.key,
       title: other.title,
-      status: other.status,
+      status: statusRef(other.status),
     },
     version: r.version,
     createdBy: r.createdBy,
@@ -130,13 +174,14 @@ export interface IssuePage {
 }
 
 export interface IssueListOptions {
-  readonly statuses?: readonly IssueStatus[];
+  /** Status ids of the project; an issue in any of them matches. */
+  readonly statuses?: readonly string[];
   readonly before?: number;
   /** Page size; the server's default when absent. */
   readonly limit?: number;
 }
 
-/** Issues REST API (VX-121, VX-122), sessions only; CSRF comes from `withXsrfConfiguration`. */
+/** Issues REST API (VX-121, VX-122, VX-130), sessions only; CSRF comes from `withXsrfConfiguration`. */
 @Injectable({ providedIn: 'root' })
 export class IssuesApi {
   private readonly http = inject(HttpClient);
@@ -165,6 +210,19 @@ export class IssuesApi {
       throw new Error('Unexpected issues response');
     }
     return { issues: body.issues.map(issue), nextBefore: body.nextBefore };
+  }
+
+  /** The project's statuses, in its order (VX-130). */
+  async statuses(projectId: string): Promise<IssueStatus[]> {
+    const body = (await firstValueFrom(
+      this.http.get(
+        `/api/projects/${encodeURIComponent(projectId)}/issue-statuses`,
+      ),
+    )) as { statuses?: unknown } | null;
+    if (!Array.isArray(body?.statuses)) {
+      throw new Error('Unexpected statuses response');
+    }
+    return body.statuses.map(projectStatus);
   }
 
   async create(

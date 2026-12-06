@@ -49,8 +49,6 @@ import {
   ISSUE_DESCRIPTION_MAX_LENGTH,
   ISSUE_PRIORITIES,
   ISSUE_PRIORITY_LABEL,
-  ISSUE_STATUSES,
-  ISSUE_STATUS_LABEL,
   ISSUE_TITLE_MAX_LENGTH,
   type Issue,
   type IssueHistoryEntry,
@@ -141,13 +139,10 @@ export class IssuePage {
   /** Bound from the route parameter (withComponentInputBinding). */
   readonly issueRef = input.required<string>();
 
-  protected readonly statuses = ISSUE_STATUSES;
   protected readonly priorities = ISSUE_PRIORITIES;
-  protected readonly statusLabel = ISSUE_STATUS_LABEL;
   protected readonly priorityLabel = ISSUE_PRIORITY_LABEL;
   protected readonly statusIcon = STATUS_ICON;
   protected readonly priorityIcon = PRIORITY_ICON;
-  protected readonly statusName = (s: IssueStatus) => ISSUE_STATUS_LABEL[s];
   protected readonly priorityName = (p: IssuePriority) =>
     ISSUE_PRIORITY_LABEL[p];
   protected readonly ago = (iso: string) => relativeTime(iso);
@@ -158,6 +153,19 @@ export class IssuePage {
   protected readonly project = signal<ProjectSummary | null>(null);
   protected readonly members = signal<ProjectMember[]>([]);
   protected readonly history = signal<IssueHistoryEntry[]>([]);
+  /** The project's statuses, in its order (VX-130): what the status picker offers. */
+  protected readonly projectStatuses = signal<IssueStatus[]>([]);
+  protected readonly statusIds = computed(() =>
+    this.projectStatuses().map((s) => s.id),
+  );
+  private readonly statusById = computed(
+    () => new Map(this.projectStatuses().map((s) => [s.id, s])),
+  );
+  protected readonly statusName = (id: string) =>
+    this.statusById().get(id)?.name ?? '';
+  /** A status's colour token now; a deleted one (only in the history) is neutral. */
+  protected readonly statusColor = (id: string | null) =>
+    (id && this.statusById().get(id)?.color) || 'neutral';
   protected readonly editing = signal(false);
   /** The field being saved; only that control shows progress (docs/ux.md §2). */
   protected readonly saving = signal<Field | null>(null);
@@ -208,7 +216,8 @@ export class IssuePage {
   });
 
   protected readonly properties = new FormGroup({
-    status: new FormControl<IssueStatus>('backlog', { nonNullable: true }),
+    /** A status id of the project. */
+    status: new FormControl<string>('', { nonNullable: true }),
     priority: new FormControl<IssuePriority>('none', { nonNullable: true }),
     assignee: new FormControl<string>(UNASSIGNED, { nonNullable: true }),
   });
@@ -231,7 +240,7 @@ export class IssuePage {
       source.pipe(debounceTime(PICK_DELAY_MS));
     merge(
       settle(status.valueChanges).pipe(
-        map((value) => ['status', { status: value }] as const),
+        map((value) => ['status', { statusId: value }] as const),
       ),
       settle(priority.valueChanges).pipe(
         map((value) => ['priority', { priority: value }] as const),
@@ -310,12 +319,14 @@ export class IssuePage {
     this.state.set('loading');
     try {
       const issue = await this.api.get(ref);
-      const [project, members, history] = await Promise.all([
+      const [project, members, history, statuses] = await Promise.all([
         this.projects.get(issue.projectId),
         this.projects.members(issue.projectId),
         this.api.history(issue.id),
+        this.api.statuses(issue.projectId),
       ]);
       if (ref !== this.issueRef()) return;
+      this.projectStatuses.set(statuses);
       this.project.set(project);
       this.members.set(members);
       this.history.set(history);
@@ -387,7 +398,8 @@ export class IssuePage {
         const issue = this.issue();
         if (!issue || this.conflictOpen()) return;
         const unchanged =
-          (change.status !== undefined && change.status === issue.status) ||
+          (change.statusId !== undefined &&
+            change.statusId === issue.status.id) ||
           (change.priority !== undefined &&
             change.priority === issue.priority) ||
           (change.assigneeId !== undefined &&
@@ -420,7 +432,7 @@ export class IssuePage {
         this.editing.set(false);
         this.focusAfterRender('.edit-button');
       }
-      if (change.status !== undefined) {
+      if (change.statusId !== undefined) {
         this.history.set(await this.api.history(updated.id));
       }
     } catch (error) {
@@ -485,7 +497,7 @@ export class IssuePage {
   private resetProperties(issue: Issue): void {
     this.properties.setValue(
       {
-        status: issue.status,
+        status: issue.status.id,
         priority: issue.priority,
         assignee: issue.assigneeId ?? UNASSIGNED,
       },
