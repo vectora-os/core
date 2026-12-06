@@ -186,6 +186,7 @@
         <span class="picker-label">Status <kbd aria-hidden="true">S</kbd></span>
         <tui-textfield
           tuiChevron
+          [content]="statusOption"
           [stringify]="statusName"
           [tuiTextfieldCleaner]="false"
           [open]="openPicker() === 'status'"
@@ -197,9 +198,18 @@
             tuiSelect
             [attr.aria-busy]="saving() === 'status'"
           />
-          <tui-data-list-wrapper *tuiDropdown [items]="statusIds()" />
+          <tui-data-list-wrapper
+            *tuiDropdown
+            [itemContent]="statusOption"
+            [items]="statusIds()"
+          />
         </tui-textfield>
       </label>
+      <ng-template #statusOption let-id>
+        @if (statusOf(id); as status) {
+        <vec-status-label [status]="status" />
+        }
+      </ng-template>
       <label class="field" tuiLabel>
         <span class="picker-label"
           >Priority <kbd aria-hidden="true">P</kbd></span

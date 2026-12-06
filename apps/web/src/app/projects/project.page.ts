@@ -43,6 +43,7 @@ import { AuthService } from '../auth/auth.service';
 import { errorCode, errorMessage } from '../auth/error-message';
 import { revealErrors } from '../auth/form-a11y';
 import { relativeTime } from '../format/relative-time';
+import { IssueStatusEditor } from '../issues/issue-status-editor';
 import { LastProject } from './last-project';
 import { IdempotentAttempt, ProjectsApi } from './projects.api';
 import { projectValidationErrors } from './validation-errors';
@@ -56,10 +57,15 @@ const ROLE_LABEL: Record<ProjectMember['role'], string> = {
   viewer: 'Viewer',
 };
 
-/** `/projects/:projectId` (its key, such as `VX`, or its UUID): a project, its members (read-only) and, for owners, its settings (VX-93). */
+/**
+ * `/projects/:projectId` (its key, such as `VX`, or its UUID): a project, its members (read-only),
+ * its issue statuses and, for owners, its settings (VX-93); maintainers and owners edit the
+ * statuses (VX-131).
+ */
 @Component({
   selector: 'vec-project-page',
   imports: [
+    IssueStatusEditor,
     ReactiveFormsModule,
     RouterLink,
     TuiButton,
@@ -289,6 +295,10 @@ const ROLE_LABEL: Record<ProjectMember['role'], string> = {
                   </dl>
                 </section>
               }
+              <vec-issue-status-editor
+                [canManage]="canManageStatuses()"
+                [projectId]="p.key"
+              />
             </div>
             <section
               class="panel members-panel"
@@ -352,6 +362,14 @@ export class ProjectPage {
   protected readonly canEdit = computed(() => {
     const me = this.auth.user()?.id;
     return this.members().some((m) => m.userId === me && m.role === 'owner');
+  });
+
+  /** Issue statuses are maintainers' and owners' (`issue_status.manage`, VX-130). */
+  protected readonly canManageStatuses = computed(() => {
+    const me = this.auth.user()?.id;
+    return this.members().some(
+      (m) => m.userId === me && (m.role === 'owner' || m.role === 'maintainer'),
+    );
   });
 
   protected readonly form = new FormGroup({

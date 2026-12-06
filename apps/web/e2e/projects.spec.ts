@@ -53,7 +53,7 @@ test('an admin creates a project, finds it in the list, opens and renames it', a
   await expect(item).toContainText('Created by the e2e smoke');
   await item.getByRole('link', { name: 'Smoke project' }).click();
 
-  await page.getByRole('button', { name: 'Edit' }).click();
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
   const name = page.getByRole('textbox', { name: 'Name' });
   await expect(name).toBeFocused();
   await name.fill('Renamed smoke project');

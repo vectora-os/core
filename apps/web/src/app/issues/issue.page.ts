@@ -72,6 +72,7 @@ import { dialogsClosed } from './dialog-focus';
 import { IssueRelations } from './issue-relations';
 import { PRIORITY_ICON, STATUS_ICON } from './issue-display';
 import { IssuesApi } from './issues.api';
+import { StatusLabel } from './status-label';
 
 type State = 'loading' | 'not-found' | 'error' | 'ready';
 type Field = 'status' | 'priority' | 'assignee' | 'text';
@@ -97,6 +98,7 @@ export const PICK_DELAY_MS = 300;
     IssueRelations,
     ReactiveFormsModule,
     RouterLink,
+    StatusLabel,
     TuiButton,
     TuiButtonLoading,
     TuiChevron,
@@ -163,6 +165,8 @@ export class IssuePage {
   );
   protected readonly statusName = (id: string) =>
     this.statusById().get(id)?.name ?? '';
+  protected readonly statusOf = (id: string | null | undefined) =>
+    id ? this.statusById().get(id) : undefined;
   /** A status's colour token now; a deleted one (only in the history) is neutral. */
   protected readonly statusColor = (id: string | null) =>
     (id && this.statusById().get(id)?.color) || 'neutral';

@@ -139,7 +139,8 @@
 }
 
 // Icons tint by the status's colour token (VX-130); the icon follows its type and the word next to it
-// says the same, so colour is never the only cue.
+// says the same, so colour is never the only cue. `accent` draws with the indicator: the accent itself
+// is below 3:1 in some light themes (tokens.css), the indicator is not.
 .status_neutral {
   color: var(--color-text-muted);
 }
@@ -161,7 +162,7 @@
 }
 
 .status_accent {
-  color: var(--color-accent);
+  color: var(--color-indicator);
 }
 
 .issue-title {

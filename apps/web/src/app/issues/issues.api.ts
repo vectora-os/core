@@ -9,6 +9,7 @@ import {
   ISSUE_STATUS_TYPES,
   type CreateIssueRelationRequest,
   type CreateIssueRequest,
+  type CreateIssueStatusRequest,
   type Issue,
   type IssueHistoryEntry,
   type IssueHistoryStatus,
@@ -20,6 +21,7 @@ import {
   type IssueStatusRef,
   type IssueStatusType,
   type UpdateIssueRequest,
+  type UpdateIssueStatusRequest,
 } from '@vectora-os/contracts';
 import { firstValueFrom } from 'rxjs';
 
@@ -215,14 +217,70 @@ export class IssuesApi {
   /** The project's statuses, in its order (VX-130). */
   async statuses(projectId: string): Promise<IssueStatus[]> {
     const body = (await firstValueFrom(
-      this.http.get(
-        `/api/projects/${encodeURIComponent(projectId)}/issue-statuses`,
-      ),
+      this.http.get(this.projectStatuses(projectId)),
     )) as { statuses?: unknown } | null;
     if (!Array.isArray(body?.statuses)) {
       throw new Error('Unexpected statuses response');
     }
     return body.statuses.map(projectStatus);
+  }
+
+  /** Adds a status to the project (maintainer and above); without `position` it goes last. */
+  async createStatus(
+    projectId: string,
+    request: CreateIssueStatusRequest,
+    idempotencyKey: string,
+  ): Promise<IssueStatus> {
+    const body = await firstValueFrom(
+      this.http.post(this.projectStatuses(projectId), request, {
+        headers: new HttpHeaders({ [IDEMPOTENCY_KEY_HEADER]: idempotencyKey }),
+      }),
+    );
+    return projectStatus((body as { status?: unknown } | null)?.status);
+  }
+
+  /** Renames, retypes, recolours, moves or makes default one status, at the version on screen. */
+  async updateStatus(
+    projectId: string,
+    statusId: string,
+    request: UpdateIssueStatusRequest,
+    idempotencyKey: string,
+  ): Promise<IssueStatus> {
+    const body = await firstValueFrom(
+      this.http.patch(
+        `${this.projectStatuses(projectId)}/${encodeURIComponent(statusId)}`,
+        request,
+        {
+          headers: new HttpHeaders({
+            [IDEMPOTENCY_KEY_HEADER]: idempotencyKey,
+          }),
+        },
+      ),
+    );
+    return projectStatus((body as { status?: unknown } | null)?.status);
+  }
+
+  /** Deletes a status; its issues, if any, move to `moveTo`. */
+  async deleteStatus(
+    projectId: string,
+    statusId: string,
+    expectedVersion: number,
+    moveTo: string | undefined,
+    idempotencyKey: string,
+  ): Promise<void> {
+    let params = new HttpParams().set('expectedVersion', expectedVersion);
+    if (moveTo) params = params.set('moveTo', moveTo);
+    await firstValueFrom(
+      this.http.delete(
+        `${this.projectStatuses(projectId)}/${encodeURIComponent(statusId)}`,
+        {
+          params,
+          headers: new HttpHeaders({
+            [IDEMPOTENCY_KEY_HEADER]: idempotencyKey,
+          }),
+        },
+      ),
+    );
   }
 
   async create(
@@ -313,6 +371,10 @@ export class IssuesApi {
 
   private issue(issueRef: string): string {
     return `/api/issues/${encodeURIComponent(issueRef)}`;
+  }
+
+  private projectStatuses(projectId: string): string {
+    return `/api/projects/${encodeURIComponent(projectId)}/issue-statuses`;
   }
 
   private projectIssues(projectId: string): string {

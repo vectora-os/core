@@ -50,6 +50,7 @@ import { errorMessage } from '../auth/error-message';
 import { revealErrors } from '../auth/form-a11y';
 import { IdempotentAttempt } from '../projects/projects.api';
 import { IssuesApi } from './issues.api';
+import { StatusLabel } from './status-label';
 
 /**
  * "New issue" (VX-123): title, description, status and priority. Enter in the title or Ctrl/Cmd+Enter
@@ -71,6 +72,7 @@ import { IssuesApi } from './issues.api';
     TuiInput,
     TuiLabel,
     TuiNotification,
+    StatusLabel,
     TuiSelect,
     TuiTextarea,
     TuiTextfield,
@@ -131,13 +133,23 @@ import { IssuesApi } from './issues.api';
             Status
             <tui-textfield
               tuiChevron
+              [content]="statusOption"
               [stringify]="statusLabel"
               [tuiTextfieldCleaner]="false"
             >
               <input formControlName="status" tuiSelect />
-              <tui-data-list-wrapper *tuiDropdown [items]="statuses()" />
+              <tui-data-list-wrapper
+                *tuiDropdown
+                [itemContent]="statusOption"
+                [items]="statuses()"
+              />
             </tui-textfield>
           </label>
+          <ng-template #statusOption let-status>
+            @if (status) {
+              <vec-status-label [status]="status" />
+            }
+          </ng-template>
           <label class="field" tuiLabel>
             Priority
             <tui-textfield
