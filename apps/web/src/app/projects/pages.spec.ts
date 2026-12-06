@@ -11,6 +11,8 @@ import type {
   ProjectSummary,
 } from '@vectora-os/contracts';
 import { AuthService } from '../auth/auth.service';
+import { IssuesApi } from '../issues/issues.api';
+import { STATUSES } from '../issues/statuses.testing';
 import { ProjectListPage } from './project-list.page';
 import { ProjectNewPage } from './project-new.page';
 import { ProjectPage } from './project.page';
@@ -63,6 +65,10 @@ function setup(user: CurrentUser = ADMIN) {
       provideTaiga(),
       provideRouter([]),
       { provide: ProjectsApi, useValue: api },
+      {
+        provide: IssuesApi,
+        useValue: { statuses: vi.fn(async () => STATUSES) },
+      },
       { provide: AuthService, useValue: { user: signal(user) } },
     ],
   });
@@ -393,6 +399,31 @@ describe('ProjectPage', () => {
     await fixture.whenStable();
     expect(text(fixture.nativeElement)).not.toContain('Edit');
     expect(text(fixture.nativeElement)).toContain('Maintainer');
+  });
+
+  it('shows the issue statuses to everyone and lets maintainers and owners change them', async () => {
+    for (const [role, canChange] of [
+      ['viewer', false],
+      ['member', false],
+      ['maintainer', true],
+      ['owner', true],
+    ] as const) {
+      TestBed.resetTestingModule();
+      const { api } = setup(PLAIN);
+      api.members.mockResolvedValue([
+        member(ADMIN, 'owner'),
+        member(PLAIN, role),
+      ]);
+      const fixture = TestBed.createComponent(ProjectPage);
+      fixture.componentRef.setInput('projectId', PROJECT.key);
+      await fixture.whenStable();
+      const root = fixture.nativeElement as HTMLElement;
+      expect(root.querySelectorAll('.status-row')).toHaveLength(6);
+      expect(
+        root.querySelector('[aria-label="Edit Todo"]') !== null,
+        role,
+      ).toBe(canChange);
+    }
   });
 
   it('says "not found" for a project the user cannot see', async () => {

@@ -34,6 +34,7 @@ import { errorCode, errorMessage } from '../auth/error-message';
 import { newIdempotencyKey } from '../projects/projects.api';
 import { PRIORITY_ICON, STATUS_ICON } from './issue-display';
 import { IssuesApi } from './issues.api';
+import { StatusLabel } from './status-label';
 
 /** Focus moves on the board: within a column, or to the column beside. */
 type Direction = 'up' | 'down' | 'left' | 'right';
@@ -54,6 +55,7 @@ type Direction = 'up' | 'down' | 'left' | 'right';
     CdkScrollable,
     FormsModule,
     RouterLink,
+    StatusLabel,
     TuiChevron,
     TuiDataListWrapper,
     TuiDropdown,
@@ -123,6 +125,7 @@ type Direction = 'up' | 'down' | 'left' | 'right';
                       class="card-status"
                       tuiChevron
                       tuiTextfieldSize="s"
+                      [content]="statusOption"
                       [stringify]="statusName"
                       [tuiTextfieldCleaner]="false"
                       (mousedown)="$event.stopPropagation()"
@@ -135,7 +138,11 @@ type Direction = 'up' | 'down' | 'left' | 'right';
                         [ngModel]="shownStatus(issue)"
                         (ngModelChange)="move(issue, $event, false)"
                       />
-                      <tui-data-list-wrapper *tuiDropdown [items]="choices()" />
+                      <tui-data-list-wrapper
+                        *tuiDropdown
+                        [itemContent]="statusOption"
+                        [items]="choices()"
+                      />
                     </tui-textfield>
                   }
                 </div>
@@ -157,6 +164,11 @@ type Direction = 'up' | 'down' | 'left' | 'right';
     @if (message(); as text) {
       <p class="board-message" role="status">{{ text }}</p>
     }
+    <ng-template #statusOption let-status>
+      @if (status) {
+        <vec-status-label [status]="status" />
+      }
+    </ng-template>
   `,
   styleUrls: [
     '../projects/projects.less',

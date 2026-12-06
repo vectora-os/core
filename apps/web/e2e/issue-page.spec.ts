@@ -283,7 +283,11 @@ for (const family of THEME_FAMILIES) {
         ['history', page.locator('.history-text').first()],
         ['history meta', page.locator('.history-meta').first()],
         ['picker label', page.locator('.picker-label').first()],
-        ['picker value', properties(page).getByRole('combobox').first()],
+        // The status picker shows its value as the icon and the name (VX-131); the input's own text is hidden.
+        [
+          'picker value',
+          properties(page).locator('.status-label-name').first(),
+        ],
         ['meta', page.locator('.facts_meta dd').first()],
       ];
       for (const [what, target] of checks) {

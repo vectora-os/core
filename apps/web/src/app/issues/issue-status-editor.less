@@ -1,0 +1,99 @@
+// The project's issue statuses (VX-131). Tokens only (docs/ux.md).
+
+.panel-header .add-status {
+  margin-inline-start: auto;
+}
+
+.statuses-body {
+  padding: var(--space-2) var(--space-4) var(--space-4);
+}
+
+.statuses {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  transition: opacity var(--duration-fast);
+
+  &[aria-busy='true'] {
+    opacity: 0.6;
+  }
+}
+
+.status-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-block-size: 2.5rem;
+  padding: var(--space-1) var(--space-4);
+  border-block-start: 1px solid var(--color-border);
+  font-size: var(--font-size-md);
+}
+
+.status-name {
+  flex: 0 1 16rem;
+  font-weight: var(--font-weight-medium);
+}
+
+.status-type {
+  flex: 1;
+  min-inline-size: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.badge {
+  flex: none;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  line-height: 1.5rem;
+  color: var(--color-text);
+}
+
+.row-actions {
+  display: inline-flex;
+  flex: none;
+  gap: var(--space-1);
+}
+
+.statuses-hint {
+  margin: 0;
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  border-block-start: 1px solid var(--color-border);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-normal);
+  color: var(--color-text-muted);
+}
+
+// ── Dialogs ──────────────────────────────────────────────────────────────────
+
+.text {
+  margin: 0 0 var(--space-4);
+  font-size: var(--font-size-md);
+  line-height: var(--line-height-normal);
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-block-start: var(--space-4);
+  font-size: var(--font-size-md);
+}
+
+.actions {
+  margin-block-start: var(--space-5);
+}
+
+@media (max-width: 40rem) {
+  .status-row {
+    flex-wrap: wrap;
+  }
+
+  .status-type {
+    flex-basis: 100%;
+    order: 1;
+  }
+}
