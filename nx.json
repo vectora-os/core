@@ -146,5 +146,6 @@
     "@nx/angular:component": {
       "style": "css"
     }
-  }
+  },
+  "nxCloudId": "6b1680d672c54545f3475fb9"
 }
