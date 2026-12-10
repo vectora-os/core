@@ -1,25 +1,36 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { ApiTokenScope } from '@vectora-os/contracts';
 import {
+  type DepartmentAction,
   type InstanceAction,
   type ProjectAction,
   type ProjectRole,
+  DEPARTMENT_ACTION_MIN_ROLE,
   PROJECT_ACTION_MIN_ROLE,
   PROJECT_ACTIONS,
   SCOPE_ACTIONS,
   isAgentAllowed,
+  isDepartmentAction,
   isInstanceAction,
   isProjectAction,
   isProjectRole,
   roleAtLeast,
 } from './policy.js';
 
-/** A signed-in person. `projectRoles` maps project id → role and holds only the projects they belong to. */
+/**
+ * A signed-in person with every role they hold. Their role in a project is the highest of their own
+ * role in it and their role in its department: see {@link effectiveProjectRole}.
+ */
 export interface UserPrincipal {
   kind: 'user';
   userId: string;
   instanceAdmin: boolean;
+  /** Project id → the person's own role in it; only the projects they belong to. */
   projectRoles: Readonly<Record<string, ProjectRole>>;
+  /** Department id → the person's role in it; only the departments they belong to. */
+  departmentRoles: Readonly<Record<string, ProjectRole>>;
+  /** Project id → department id, for every project of the departments in `departmentRoles`. */
+  projectDepartments: Readonly<Record<string, string>>;
 }
 
 /** A coding agent calling with an API token. It is never a human and never acts above the member level. */
@@ -39,6 +50,7 @@ export type PrincipalRef =
 
 export type AuthorizeRequest =
   | { action: InstanceAction }
+  | { action: DepartmentAction; departmentId: string }
   | {
       action: Exclude<ProjectAction, 'approval.decide'>;
       projectId: string;
@@ -46,9 +58,9 @@ export type AuthorizeRequest =
   | { action: 'approval.decide'; projectId: string; requestedBy: PrincipalRef };
 
 export type DenyReason =
-  /** The user has no role in the project. */
+  /** The user has no role in the project or department. */
   | 'not_a_member'
-  /** The user's project role is below the action's minimum role. */
+  /** The user's role is below the action's minimum role. */
   | 'role_too_low'
   /** An instance action by someone who is not an instance admin. */
   | 'instance_admin_required'
@@ -97,6 +109,20 @@ export function authorize(
       : deny('instance_admin_required');
   }
 
+  if (isDepartmentAction(action)) {
+    const departmentId: unknown =
+      'departmentId' in request ? request.departmentId : undefined;
+    if (typeof departmentId !== 'string' || departmentId === '') {
+      return deny('invalid_request');
+    }
+    // Agents work in projects; a department gives a token nothing (VX-ADR-31).
+    if (principal.kind !== 'user') return deny('agent_not_allowed');
+    return decide(
+      ownRole(principal.departmentRoles, departmentId),
+      DEPARTMENT_ACTION_MIN_ROLE[action],
+    );
+  }
+
   if (!isProjectAction(action) || !('projectId' in request)) {
     return deny('invalid_request');
   }
@@ -129,11 +155,15 @@ function authorizeUser(
   action: ProjectAction,
   projectId: string,
 ): AuthorizeDecision {
-  const role = roleIn(user, projectId);
+  return decide(
+    effectiveProjectRole(user, projectId),
+    PROJECT_ACTION_MIN_ROLE[action],
+  );
+}
+
+function decide(role: ProjectRole | null, min: ProjectRole): AuthorizeDecision {
   if (!role) return deny('not_a_member');
-  return roleAtLeast(role, PROJECT_ACTION_MIN_ROLE[action])
-    ? ALLOW
-    : deny('role_too_low');
+  return roleAtLeast(role, min) ? ALLOW : deny('role_too_low');
 }
 
 function authorizeAgent(
@@ -147,12 +177,32 @@ function authorizeAgent(
   return scopesAllow(agent, action) ? ALLOW : deny('missing_scope');
 }
 
-/** Own-property lookup, so ids like `__proto__` or `toString` never resolve to a role. */
-function roleIn(user: UserPrincipal, projectId: string): ProjectRole | null {
-  if (!isRecord(user.projectRoles)) return null;
-  if (!Object.hasOwn(user.projectRoles, projectId)) return null;
-  const role = user.projectRoles[projectId];
+/**
+ * The role a person has in a project: the highest of their own role in it and the role they have in
+ * its department (VX-ADR-37). Being the maximum, an own role never lowers an inherited one.
+ */
+export function effectiveProjectRole(
+  user: UserPrincipal,
+  projectId: string,
+): ProjectRole | null {
+  const own = ownRole(user.projectRoles, projectId);
+  const departmentId = ownValue(user.projectDepartments, projectId);
+  const inherited =
+    typeof departmentId === 'string'
+      ? ownRole(user.departmentRoles, departmentId)
+      : null;
+  if (!own || !inherited) return own ?? inherited;
+  return roleAtLeast(own, inherited) ? own : inherited;
+}
+
+function ownRole(roles: unknown, id: string): ProjectRole | null {
+  const role = ownValue(roles, id);
   return isProjectRole(role) ? role : null;
+}
+
+/** Own-property lookup, so ids like `__proto__` or `toString` never resolve to a role. */
+function ownValue(record: unknown, id: string): unknown {
+  return isRecord(record) && Object.hasOwn(record, id) ? record[id] : undefined;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -234,14 +284,14 @@ export function projectScope(
   if (!isKnownPrincipal(principal)) return none;
 
   if (principal.kind === 'user') {
-    if (!isRecord(principal.projectRoles)) return none;
     const min = PROJECT_ACTION_MIN_ROLE[action];
-    const projectIds = Object.keys(principal.projectRoles).filter(
-      (id) =>
-        id !== '' &&
-        isProjectRole(principal.projectRoles[id]) &&
-        roleAtLeast(principal.projectRoles[id] as ProjectRole, min),
-    );
+    const known = [principal.projectRoles, principal.projectDepartments]
+      .filter(isRecord)
+      .flatMap((record) => Object.keys(record));
+    const projectIds = [...new Set(known)].filter((id) => {
+      const role = effectiveProjectRole(principal, id);
+      return id !== '' && role !== null && roleAtLeast(role, min);
+    });
     return { kind: 'projects', projectIds };
   }
 

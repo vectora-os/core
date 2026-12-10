@@ -24,7 +24,9 @@ Project terms. A new term is added here first and only then used in documents, c
 | Decision agent | A read-only agent that compares alternatives on a standard matrix and recommends with a confidence score; never writes code. | [Decision board](../vectora-kit/docs/catalog/agents.md#decision-board) |
 | Decision record | A structured comparison of options with weights, scores, recommendation, confidence and reversal conditions. | [Template](../vectora-kit/templates/decision-record.md) |
 | Delegate | An agent principal working on an issue on behalf of its assignee; the assignee is always a human who stays responsible. | [UX principles](ux.md#6-humans-and-agents) |
-| Department | A group of agents with a shared mission and a core lead. | [Structure](../vectora-kit/docs/organization/structure.md#departments) |
+| Department (Kit) | A group of agents with a shared mission and a core lead. | [Structure](../vectora-kit/docs/organization/structure.md#departments) |
+| Department (Core) | A group of projects in the product; its members' roles count in every project of it. Not to be confused with a Kit department of agents. | [Projects](projects.md#departments) |
+| Effective role | A person's role in a project: the highest of their own role in it and the roles they inherit (from its department). | [Projects](projects.md#departments) |
 | Edition | One of the ways Vectora is offered: Kit (MIT, in any repository), Core (open source, self-hosted), Cloud (hosted by us), Enterprise (in the customer's infrastructure). | [Product](../PRODUCT.md#editions) |
 | Eval case | A reference task with input, expected result and rubric that proves an agent or skill works. | [Evals](../vectora-kit/evals/README.md) |
 | Fallback agent | The core agent that covers an extended agent's zone when the extended agent is not in the active profile. | [Structure](../vectora-kit/docs/organization/structure.md#activation-profiles) |

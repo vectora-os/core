@@ -6,9 +6,11 @@ import {
   type UserPrincipal,
   authorize,
   denialStatus,
+  effectiveProjectRole,
   projectScope,
 } from './authorize.js';
 import {
+  DEPARTMENT_ACTIONS,
   INSTANCE_ACTIONS,
   PROJECT_ACTIONS,
   PROJECT_ROLES,
@@ -21,7 +23,24 @@ const user = (
   projectRoles: Record<string, ProjectRole> = {},
   instanceAdmin = false,
   userId = 'u1',
-): UserPrincipal => ({ kind: 'user', userId, instanceAdmin, projectRoles });
+): UserPrincipal => ({
+  kind: 'user',
+  userId,
+  instanceAdmin,
+  projectRoles,
+  departmentRoles: {},
+  projectDepartments: {},
+});
+
+/** A person with a role in department `d`, which holds project `a`, and maybe an own role in `a`. */
+const inDepartment = (
+  departmentRole: ProjectRole,
+  ownRole?: ProjectRole,
+): UserPrincipal => ({
+  ...user(ownRole ? { a: ownRole } : {}),
+  departmentRoles: { d: departmentRole },
+  projectDepartments: { a: 'd' },
+});
 
 const agent = (
   projects: AgentPrincipal['projects'] = ['a'],
@@ -96,6 +115,149 @@ describe('authorize: project roles', () => {
       expect(authorize(u, onProject(action, 'b'))).toEqual({
         allowed: false,
         reason: 'not_a_member',
+      });
+    }
+  });
+});
+
+describe('authorize: departments', () => {
+  const order = (role: ProjectRole) => PROJECT_ROLES.indexOf(role);
+
+  describe.each(PROJECT_ROLES)('%s of the department', (departmentRole) => {
+    it('acts with that role in its projects', () => {
+      const allowed = allowedFor(departmentRole);
+      for (const action of PROJECT_ACTIONS) {
+        expect(
+          authorize(inDepartment(departmentRole), onProject(action)).allowed,
+        ).toBe(allowed.has(action));
+      }
+    });
+
+    it.each(PROJECT_ROLES)(
+      'with the own role %s has the higher of both',
+      (own) => {
+        const u = inDepartment(departmentRole, own);
+        const expected =
+          order(own) > order(departmentRole) ? own : departmentRole;
+        expect(effectiveProjectRole(u, 'a')).toBe(expected);
+        const allowed = allowedFor(expected);
+        for (const action of PROJECT_ACTIONS) {
+          expect(authorize(u, onProject(action)).allowed).toBe(
+            allowed.has(action),
+          );
+        }
+      },
+    );
+
+    it('gives nothing in projects outside the department', () => {
+      const u = {
+        ...inDepartment(departmentRole),
+        projectDepartments: { a: 'd', b: 'elsewhere' },
+      };
+      for (const projectId of ['b', 'c']) {
+        expect(authorize(u, onProject('project.read', projectId))).toEqual({
+          allowed: false,
+          reason: 'not_a_member',
+        });
+      }
+      expect(projectScope(u, 'project.read')).toEqual({
+        kind: 'projects',
+        projectIds: ['a'],
+      });
+    });
+
+    it.each(DEPARTMENT_ACTIONS)('%s', (action) => {
+      const allowed =
+        action === 'department.read' || departmentRole === 'owner';
+      expect(
+        authorize(inDepartment(departmentRole), { action, departmentId: 'd' }),
+      ).toEqual(
+        allowed
+          ? { allowed: true }
+          : { allowed: false, reason: 'role_too_low' },
+      );
+    });
+  });
+
+  it('a role in a project gives nothing in its department', () => {
+    const u = { ...user({ a: 'owner' }), projectDepartments: { a: 'd' } };
+    for (const action of DEPARTMENT_ACTIONS) {
+      expect(authorize(u, { action, departmentId: 'd' })).toEqual({
+        allowed: false,
+        reason: 'not_a_member',
+      });
+    }
+  });
+
+  it('an instance admin without a role sees neither the department nor its projects', () => {
+    const admin = {
+      ...user({}, true),
+      projectDepartments: { a: 'd' },
+    };
+    expect(
+      authorize(admin, { action: 'department.read', departmentId: 'd' }),
+    ).toEqual({ allowed: false, reason: 'not_a_member' });
+    expect(authorize(admin, onProject('project.read')).allowed).toBe(false);
+  });
+
+  it('agents never act on a department', () => {
+    for (const action of DEPARTMENT_ACTIONS) {
+      expect(authorize(agent('all'), { action, departmentId: 'd' })).toEqual({
+        allowed: false,
+        reason: 'agent_not_allowed',
+      });
+    }
+  });
+
+  it('nobody decides their own approval through a department role', () => {
+    expect(
+      authorize(inDepartment('owner'), {
+        action: 'approval.decide',
+        projectId: 'a',
+        requestedBy: { kind: 'user', userId: 'u1' },
+      }),
+    ).toEqual({ allowed: false, reason: 'self_approval' });
+  });
+
+  it('a missing department id is malformed; odd ids and shapes give no role', () => {
+    const u = inDepartment('owner');
+    for (const departmentId of [undefined, '', 42]) {
+      expect(
+        authorize(u, {
+          action: 'department.read',
+          departmentId,
+        } as unknown as AuthorizeRequest),
+      ).toEqual({ allowed: false, reason: 'invalid_request' });
+    }
+    for (const departmentId of ['__proto__', 'constructor', 'toString']) {
+      expect(
+        authorize(u, { action: 'department.read', departmentId }).allowed,
+      ).toBe(false);
+      expect(
+        effectiveProjectRole(
+          { ...u, projectDepartments: { a: departmentId } },
+          'a',
+        ),
+      ).toBeNull();
+    }
+    const broken = {
+      ...u,
+      departmentRoles: undefined,
+      projectDepartments: ['d'],
+    } as unknown as UserPrincipal;
+    expect(authorize(broken, onProject('project.read')).allowed).toBe(false);
+    expect(projectScope(broken, 'project.read')).toEqual({
+      kind: 'projects',
+      projectIds: [],
+    });
+  });
+
+  it.each(PROJECT_ROLES)('projectScope agrees with authorize for %s', (r) => {
+    const u = inDepartment(r, 'viewer');
+    for (const action of PROJECT_ACTIONS) {
+      expect(projectScope(u, action)).toEqual({
+        kind: 'projects',
+        projectIds: authorize(u, onProject(action)).allowed ? ['a'] : [],
       });
     }
   });

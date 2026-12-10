@@ -1,20 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import {
-  ConflictException,
-  ForbiddenException,
-  HttpStatus,
-  Inject,
-  Injectable,
-  InternalServerErrorException,
-  Logger,
-  NotFoundException,
-  UnprocessableEntityException,
-} from '@nestjs/common';
-import {
-  type AuthorizeDecision,
   type AuthorizeRequest,
   authorize,
-  denialStatus,
   type ProjectRole,
   projectScope,
   type UserPrincipal,
@@ -24,44 +12,36 @@ import {
   PROJECT_KEY_PATTERN,
   type AddMemberRequest,
   type CreateProjectRequest,
+  type Project,
   type ProjectMember,
   type ProjectSummary,
   type UpdateMemberRequest,
   type UpdateProjectRequest,
 } from '@vectora-os/contracts';
-import { appUser, type Database, project, projectMember } from '@vectora-os/db';
-import { and, asc, count, eq, inArray, sql } from 'drizzle-orm';
+import {
+  appUser,
+  type Database,
+  departmentMember,
+  project,
+  projectMember,
+} from '@vectora-os/db';
+import { and, asc, count, eq, exists, inArray, or, sql } from 'drizzle-orm';
 import { DATABASE } from '../database/database.module.js';
 import type { Tx } from '../idempotency/idempotency.service.js';
 import { UsersService } from '../identity/users.service.js';
 import type { Executor } from '../database/executor.js';
+import { DepartmentsService } from './departments.service.js';
+import {
+  conflict,
+  ensureAllowed,
+  isUniqueViolation,
+  userNotFound,
+} from './errors.js';
+import { claimKey } from './keys.js';
 
 type Db = Database | Tx;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-function conflict(code: string, message: string, extra: object = {}) {
-  return new ConflictException({
-    statusCode: HttpStatus.CONFLICT,
-    error: 'Conflict',
-    code,
-    message,
-    ...extra,
-  });
-}
-
-/** One place that turns a denial into the HTTP answer (404 hides projects the caller cannot see). */
-function ensureAllowed(decision: AuthorizeDecision): void {
-  if (decision.allowed) return;
-  switch (denialStatus(decision.reason)) {
-    case 'not_found':
-      throw new NotFoundException('Project not found');
-    case 'forbidden':
-      throw new ForbiddenException('Not allowed');
-    case 'invalid':
-      throw new InternalServerErrorException();
-  }
-}
 
 function toSummary(row: typeof project.$inferSelect): ProjectSummary {
   return {
@@ -74,15 +54,6 @@ function toSummary(row: typeof project.$inferSelect): ProjectSummary {
   };
 }
 
-const isUniqueViolation = (error: unknown, constraint: string) => {
-  const cause = (error as { cause?: { code?: string; constraint?: string } })
-    ?.cause;
-  const own = error as { code?: string; constraint?: string };
-  return [cause, own].some(
-    (e) => e?.code === '23505' && e?.constraint === constraint,
-  );
-};
-
 /**
  * Called inside the transaction that creates a project, so another module sets up what it owns
  * for the project (the Issues module: the default statuses, VX-130) or the creation fails as a whole.
@@ -91,7 +62,8 @@ const isUniqueViolation = (error: unknown, constraint: string) => {
 export type ProjectCreatedHook = (tx: Tx, projectId: string) => Promise<void>;
 
 /**
- * Projects module (VX-92): owns `project` and `project_member`. Every operation is authorized with
+ * Projects module (VX-92): owns `project` and `project_member`; departments live in
+ * `DepartmentsService` of the same module. Every operation is authorized with
  * `authorize()` (VX-ADR-31); every mutation runs in the caller's idempotent transaction (VX-ADR-33).
  */
 @Injectable()
@@ -102,6 +74,8 @@ export class ProjectsService {
   constructor(
     @Inject(DATABASE) private readonly db: Database,
     @Inject(UsersService) private readonly users: UsersService,
+    @Inject(DepartmentsService)
+    private readonly departments: DepartmentsService,
   ) {}
 
   /** Registers a hook run in every project-creating transaction, after the project is inserted. */
@@ -109,7 +83,7 @@ export class ProjectsService {
     this.createdHooks.push(hook);
   }
 
-  /** The signed-in user as a principal, with the roles of every project they belong to. */
+  /** The signed-in user as a principal, with their roles in projects and departments. */
   async principalFor(user: {
     id: string;
     instanceAdmin: boolean;
@@ -125,10 +99,11 @@ export class ProjectsService {
       projectRoles: Object.fromEntries(
         rows.map((r) => [r.projectId, r.role as ProjectRole]),
       ),
+      ...(await this.departments.rolesOf(user.id)),
     };
   }
 
-  async list(principal: UserPrincipal): Promise<ProjectSummary[]> {
+  async list(principal: UserPrincipal): Promise<Project[]> {
     const scope = projectScope(principal, 'project.read');
     if (scope.kind === 'projects' && scope.projectIds.length === 0) return [];
     const rows = await this.db
@@ -140,15 +115,16 @@ export class ProjectsService {
           : inArray(project.id, scope.projectIds),
       )
       .orderBy(asc(project.key));
-    return rows.map(toSummary);
+    return this.present(this.db, principal, rows);
   }
 
-  async get(
-    principal: UserPrincipal,
-    projectId: string,
-  ): Promise<ProjectSummary> {
+  async get(principal: UserPrincipal, projectId: string): Promise<Project> {
     this.check(principal, { action: 'project.read', projectId });
-    return this.load(this.db, projectId);
+    return this.presentOne(
+      this.db,
+      principal,
+      await this.load(this.db, projectId),
+    );
   }
 
   /**
@@ -187,7 +163,8 @@ export class ProjectsService {
   }
 
   /**
-   * For other modules: whether a user has any role in the project. No authorization here; the caller
+   * For other modules: whether a user has any role in the project, their own or through its
+   * department (the same people `authorize()` lets in). No authorization here; the caller
    * has authorized its own action (e.g. Issues checks an assignee is in the issue's project).
    */
   async isMember(
@@ -197,12 +174,35 @@ export class ProjectsService {
   ): Promise<boolean> {
     if (!isUuid(projectId) || !isUuid(userId)) return false;
     const [row] = await db
-      .select({ userId: projectMember.userId })
-      .from(projectMember)
+      .select({ id: project.id })
+      .from(project)
       .where(
         and(
-          eq(projectMember.projectId, projectId),
-          eq(projectMember.userId, userId),
+          eq(project.id, projectId),
+          or(
+            exists(
+              db
+                .select({ one: sql`1` })
+                .from(projectMember)
+                .where(
+                  and(
+                    eq(projectMember.projectId, project.id),
+                    eq(projectMember.userId, userId),
+                  ),
+                ),
+            ),
+            exists(
+              db
+                .select({ one: sql`1` })
+                .from(departmentMember)
+                .where(
+                  and(
+                    eq(departmentMember.departmentId, project.departmentId),
+                    eq(departmentMember.userId, userId),
+                  ),
+                ),
+            ),
+          ),
         ),
       )
       .limit(1);
@@ -213,11 +213,28 @@ export class ProjectsService {
     tx: Tx,
     principal: UserPrincipal,
     input: CreateProjectRequest,
-  ): Promise<ProjectSummary> {
-    ensureAllowed(authorize(principal, { action: 'project.create' }));
+  ): Promise<Project> {
+    // In a department its owners create projects; outside one, instance admins (VX-ADR-37). An
+    // admin gets no say in a department they have no role in.
+    let departmentId: string | null = null;
+    if (input.departmentKey === undefined) {
+      ensureAllowed(
+        authorize(principal, { action: 'project.create' }),
+        'Project',
+      );
+    } else {
+      departmentId = await this.departmentFor(
+        tx,
+        principal,
+        input.departmentKey,
+      );
+    }
     const ownerId = input.ownerEmail
       ? (await this.userByEmail(tx, input.ownerEmail)).id
       : principal.userId;
+    if (!(await claimKey(tx, input.key, 'project'))) {
+      throw conflict('PROJECT_KEY_TAKEN', `Key ${input.key} is taken`);
+    }
     let row: typeof project.$inferSelect | undefined;
     try {
       [row] = await tx
@@ -226,6 +243,7 @@ export class ProjectsService {
           key: input.key,
           name: input.name,
           description: input.description,
+          departmentId,
         })
         .returning();
     } catch (error) {
@@ -241,9 +259,9 @@ export class ProjectsService {
     for (const hook of this.createdHooks) await hook(tx, row.id);
     // Until the audit log (VX-30): who created which project and whom they made owner.
     this.logger.log(
-      `project ${row.id} created by user ${principal.userId}, owner user ${ownerId}`,
+      `project ${row.id} created by user ${principal.userId}, owner user ${ownerId}, department ${departmentId ?? 'none'}`,
     );
-    return toSummary(row);
+    return this.presentOne(tx, principal, row);
   }
 
   async update(
@@ -251,8 +269,14 @@ export class ProjectsService {
     principal: UserPrincipal,
     projectId: string,
     input: UpdateProjectRequest,
-  ): Promise<ProjectSummary> {
+  ): Promise<Project> {
     this.check(principal, { action: 'project.settings', projectId });
+    // Moving gives every member of the target department a role in the project, so it takes an
+    // owner of the project (above) who is also an owner of that department.
+    const departmentId =
+      input.departmentKey == null
+        ? input.departmentKey
+        : await this.departmentFor(tx, principal, input.departmentKey);
     const [row] = await tx
       .update(project)
       .set({
@@ -260,6 +284,7 @@ export class ProjectsService {
         ...(input.description !== undefined && {
           description: input.description,
         }),
+        ...(departmentId !== undefined && { departmentId }),
         version: sql`${project.version} + 1`,
         updatedAt: sql`now()`,
       })
@@ -270,7 +295,15 @@ export class ProjectsService {
         ),
       )
       .returning();
-    if (row) return toSummary(row);
+    if (row) {
+      if (departmentId !== undefined) {
+        // Until the audit log (VX-30): a move changes who can see the project.
+        this.logger.log(
+          `project ${projectId} → department ${departmentId ?? 'none'} (by user ${principal.userId})`,
+        );
+      }
+      return this.presentOne(tx, principal, row);
+    }
     const current = await this.load(tx, projectId);
     throw conflict('VERSION_CONFLICT', 'The project changed meanwhile', {
       currentVersion: current.version,
@@ -379,7 +412,7 @@ export class ProjectsService {
     if ('projectId' in request && !UUID.test(request.projectId)) {
       throw new NotFoundException('Project not found');
     }
-    ensureAllowed(authorize(principal, request));
+    ensureAllowed(authorize(principal, request), 'Project');
   }
 
   /**
@@ -400,7 +433,7 @@ export class ProjectsService {
     ) {
       return;
     }
-    ensureAllowed(manage);
+    ensureAllowed(manage, 'Project');
   }
 
   /** Serializes member changes of one project, so two owners cannot demote each other at once. */
@@ -435,19 +468,54 @@ export class ProjectsService {
       .where(eq(project.id, projectId))
       .limit(1);
     if (!row) throw new NotFoundException('Project not found');
-    return toSummary(row);
+    return row;
+  }
+
+  /** The id of a department the caller may put a project into. */
+  private async departmentFor(
+    tx: Tx,
+    principal: UserPrincipal,
+    key: string,
+  ): Promise<string> {
+    const departmentId = await this.departments.resolveId(key, tx);
+    if (!departmentId) throw new NotFoundException('Department not found');
+    ensureAllowed(
+      authorize(principal, { action: 'department.project.add', departmentId }),
+      'Department',
+    );
+    return departmentId;
+  }
+
+  /** Projects as REST shows them: with their department, when the caller has a role in it. */
+  private async present(
+    db: Db,
+    principal: UserPrincipal,
+    rows: (typeof project.$inferSelect)[],
+  ): Promise<Project[]> {
+    const departments = await this.departments.visible(
+      db,
+      principal,
+      rows.flatMap((row) => row.departmentId ?? []),
+    );
+    return rows.map((row) => ({
+      ...toSummary(row),
+      department: departments.get(row.departmentId ?? '') ?? null,
+    }));
+  }
+
+  private async presentOne(
+    db: Db,
+    principal: UserPrincipal,
+    row: typeof project.$inferSelect,
+  ): Promise<Project> {
+    const [presented] = await this.present(db, principal, [row]);
+    if (!presented) throw new Error('project was not presented');
+    return presented;
   }
 
   private async userByEmail(tx: Tx, email: string) {
     const user = await this.users.findByEmail(email, tx);
-    if (!user) {
-      throw new UnprocessableEntityException({
-        statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
-        error: 'Unprocessable Entity',
-        code: 'USER_NOT_FOUND',
-        message: 'No account with this email',
-      });
-    }
+    if (!user) throw userNotFound();
     return user;
   }
 
