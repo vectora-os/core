@@ -25,11 +25,6 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # Nx Cloud without workers, before any other Nx command of the job (VX-ADR-44). An outage there
-      # must not fail CI.
-      - name: Start Nx Cloud
-        run: pnpm nx start-ci-run --no-distribution
-        continue-on-error: true
       # Dependency licenses against tools/licenses/policy.json (VX-42, docs/licenses.md).
       - name: Dependency licenses
         run: |
@@ -67,11 +62,6 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # Nx Cloud without workers, before any other Nx command of the job (VX-ADR-44). An outage there
-      # must not fail CI.
-      - name: Start Nx Cloud
-        run: pnpm nx start-ci-run --no-distribution
-        continue-on-error: true
       # The same image as the compose stack; pulled up front so its time shows on its own.
       - name: Pull the Postgres image
         run: docker compose -f deploy/docker-compose.yml pull postgres
@@ -117,11 +107,6 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # Nx Cloud without workers, before any other Nx command of the job (VX-ADR-44). An outage there
-      # must not fail CI.
-      - name: Start Nx Cloud
-        run: pnpm nx start-ci-run --no-distribution
-        continue-on-error: true
       - name: Build the image
         working-directory: deploy
         run: docker compose build
