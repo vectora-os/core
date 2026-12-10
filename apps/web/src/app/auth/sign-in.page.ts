@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { I18n } from '../i18n/i18n';
-import { LanguageSelect } from '../language-menu/language-select';
+import { LanguageMenu } from '../language-menu/language-menu';
 import type { PlainKey } from '@vectora-os/i18n';
 import {
   ChangeDetectionStrategy,
@@ -40,7 +40,7 @@ export const SETUP_TAKEN = 'setup';
 @Component({
   selector: 'vec-sign-in-page',
   imports: [
-    LanguageSelect,
+    LanguageMenu,
     ReactiveFormsModule,
     TuiButton,
     TuiButtonLoading,
@@ -57,7 +57,7 @@ export const SETUP_TAKEN = 'setup';
     <main class="card" aria-labelledby="sign-in-title">
       <div class="card-top">
         <img class="logo" alt="" width="59" height="32" [src]="logo()" />
-        <vec-language-select />
+        <vec-language-menu />
       </div>
       <h1 id="sign-in-title" class="title">{{ t('auth.signInTitle') }}</h1>
       <p class="lead">{{ t('auth.signInLead') }}</p>

@@ -3,23 +3,15 @@ import { expect, type Page, test } from '@playwright/test';
 import { measureContrast, settle } from './a11y';
 import { ADMIN } from './global-setup';
 
-/** Picks a language by its own name, whatever language the page is in. */
-async function pickLanguage(page: Page, name: string): Promise<void> {
-  await page.getByRole('button', { name: /^(Language|Мова|Язык)$/ }).click();
-  const menu = page.getByRole('dialog', { name: /^(Language|Мова|Язык)$/ });
-  await expect(menu).toBeVisible();
-  await menu.locator('label').filter({ hasText: name }).click();
-  await expect(menu.getByRole('radio', { name })).toBeChecked();
-  await page.keyboard.press('Escape');
-  await expect(menu).toBeHidden();
-}
+const LANGUAGE = /^(Language|Мова|Язык)$/;
 
-/** The select of the sign-in screen. */
-async function selectLanguage(page: Page, name: string): Promise<void> {
-  const select = page.getByRole('combobox', { name: /^(Language|Мова|Язык)$/ });
-  await select.click();
-  await page.getByRole('option', { name }).click();
-  await expect(select).toHaveValue(name);
+/** Opens the list under the language icon and picks a language by its own name. */
+async function pickLanguage(page: Page, name: string): Promise<void> {
+  const icon = page.getByRole('button', { name: LANGUAGE });
+  await icon.click();
+  await page.getByRole('menuitemradio', { name }).click();
+  await expect(page.getByRole('menuitemradio')).toHaveCount(0);
+  await expect(icon).toBeFocused();
 }
 
 const overflow = (page: Page) =>
@@ -36,7 +28,7 @@ test.describe('signed out', () => {
     page,
   }) => {
     await page.goto('/sign-in');
-    await selectLanguage(page, 'Українська');
+    await pickLanguage(page, 'Українська');
     await expect(page.locator('html')).toHaveAttribute('lang', 'uk');
     await expect(
       page.getByRole('heading', { name: 'Вхід до Vectora OS' }),
@@ -75,7 +67,7 @@ test.describe('signed out', () => {
     test(`sign-in reflows at 320 px in ${language}`, async ({ page }) => {
       await page.setViewportSize({ width: 320, height: 640 });
       await page.goto('/sign-in');
-      await selectLanguage(page, language);
+      await pickLanguage(page, language);
       expect(await overflow(page)).toBeLessThanOrEqual(0);
     });
   }
@@ -114,14 +106,21 @@ test('the shell in the longest language fits 320 px and stays readable', async (
   expect(await overflow(page)).toBeLessThanOrEqual(0);
 
   await page.setViewportSize({ width: 1280, height: 720 });
-  await page.getByRole('button', { name: 'Язык' }).click();
+  // From the keyboard: the icon opens the list, the arrows move through it, Escape closes it.
+  const icon = page.getByRole('button', { name: 'Язык' });
+  await icon.focus();
+  await page.keyboard.press('Enter');
+  const options = page.getByRole('menuitemradio');
+  await expect(options).toHaveCount(3);
   await settle(page);
-  for (const label of await page
-    .getByRole('dialog', { name: 'Язык' })
-    .locator('label')
-    .all()) {
-    expect(await label.evaluate(measureContrast)).toBeGreaterThanOrEqual(4.5);
+  for (const option of await options.all()) {
+    expect(await option.evaluate(measureContrast)).toBeGreaterThanOrEqual(4.5);
   }
+  await page.keyboard.press('ArrowDown');
+  await expect(options.first()).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(options).toHaveCount(0);
+  await expect(icon).toBeFocused();
 });
 
 test('the project screens speak the language and fit 320 px', async ({

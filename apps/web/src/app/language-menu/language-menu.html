@@ -2,39 +2,32 @@
   appearance="flat-grayscale"
   class="trigger"
   iconStart="@tui.languages"
-  popovertarget="language-menu"
   size="s"
+  tuiDropdownRole="menu"
   tuiIconButton
   type="button"
   [attr.aria-label]="t('shell.language')"
   [attr.title]="t('shell.language') + ': ' + names[i18n.locale()]"
+  [tuiDropdown]="list"
+  [tuiDropdownOpen]="open()"
+  (tuiDropdownOpenChange)="open.set($event)"
 >
   {{ t('shell.language') }}
 </button>
-<div
-  id="language-menu"
-  class="menu"
-  popover
-  role="dialog"
-  [attr.aria-label]="t('shell.language')"
-  (toggle)="onToggle($event)"
->
-  <fieldset class="group">
-    <legend class="legend">{{ t('shell.language') }}</legend>
-    <div class="modes">
-      @for (locale of locales; track locale) {
-      <label class="mode" [attr.lang]="locale">
-        <input
-          class="radio"
-          name="language"
-          type="radio"
-          [checked]="i18n.locale() === locale"
-          [value]="locale"
-          (change)="choose(locale)"
-        />
-        {{ names[locale] }}
-      </label>
-      }
-    </div>
-  </fieldset>
-</div>
+<ng-template #list>
+  <tui-data-list [attr.aria-label]="t('shell.language')">
+    @for (locale of locales; track locale) {
+    <button
+      role="menuitemradio"
+      tuiOption
+      type="button"
+      [attr.aria-checked]="i18n.locale() === locale"
+      [attr.lang]="locale"
+      [iconEnd]="i18n.locale() === locale ? '@tui.check' : ''"
+      (click)="choose(locale)"
+    >
+      {{ names[locale] }}
+    </button>
+    }
+  </tui-data-list>
+</ng-template>

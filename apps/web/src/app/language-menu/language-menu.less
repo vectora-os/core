@@ -1,14 +1,9 @@
-// The theme menu's look: one popover style in the sidebar.
-@import '../theme-menu/theme-menu.less';
-
-.trigger {
-  anchor-name: --language-trigger;
+:host {
+  display: contents;
 }
 
-.menu {
-  inline-size: 18rem;
-
-  @supports (anchor-name: --a) {
-    position-anchor: --language-trigger;
-  }
+// In the sidebar's colours and on the sign-in card.
+.trigger:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
 }
