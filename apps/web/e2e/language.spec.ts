@@ -14,6 +14,14 @@ async function pickLanguage(page: Page, name: string): Promise<void> {
   await expect(menu).toBeHidden();
 }
 
+/** The select of the sign-in screen. */
+async function selectLanguage(page: Page, name: string): Promise<void> {
+  const select = page.getByRole('combobox', { name: /^(Language|Мова|Язык)$/ });
+  await select.click();
+  await page.getByRole('option', { name }).click();
+  await expect(select).toHaveValue(name);
+}
+
 const overflow = (page: Page) =>
   page.evaluate(
     () =>
@@ -28,7 +36,7 @@ test.describe('signed out', () => {
     page,
   }) => {
     await page.goto('/sign-in');
-    await pickLanguage(page, 'Українська');
+    await selectLanguage(page, 'Українська');
     await expect(page.locator('html')).toHaveAttribute('lang', 'uk');
     await expect(
       page.getByRole('heading', { name: 'Вхід до Vectora OS' }),
@@ -67,7 +75,7 @@ test.describe('signed out', () => {
     test(`sign-in reflows at 320 px in ${language}`, async ({ page }) => {
       await page.setViewportSize({ width: 320, height: 640 });
       await page.goto('/sign-in');
-      await pickLanguage(page, language);
+      await selectLanguage(page, language);
       expect(await overflow(page)).toBeLessThanOrEqual(0);
     });
   }
@@ -135,6 +143,11 @@ test('the project screens speak the language and fit 320 px', async ({
   ).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Участники' })).toBeVisible();
   await expect(page.getByText('Владелец')).toBeVisible();
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+  // Fonts differ between systems: the page also fits with wider letters (WCAG 1.4.12 text spacing).
+  await page.addStyleTag({
+    content: '* { letter-spacing: 0.12em !important }',
+  });
   expect(await overflow(page)).toBeLessThanOrEqual(0);
 
   // Taiga's own words too: the close button of its dialog.
