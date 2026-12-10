@@ -4,10 +4,10 @@ import { Email } from './auth.js';
 import { ProjectSummary } from './mcp/project-get.js';
 import {
   PROJECT_DESCRIPTION_MAX_LENGTH,
-  PROJECT_KEY_MESSAGE,
   PROJECT_KEY_PATTERN,
   PROJECT_NAME_MAX_LENGTH,
 } from './project-constants.js';
+import type { ValidationCode } from './error-codes.js';
 import { PROJECT_ROLES } from './project-roles.js';
 
 /**
@@ -23,7 +23,9 @@ export type ProjectRole = z.infer<typeof ProjectRole>;
 export const ProjectKey = z
   .string()
   .trim()
-  .regex(PROJECT_KEY_PATTERN, { message: PROJECT_KEY_MESSAGE });
+  .regex(PROJECT_KEY_PATTERN, {
+    message: 'PROJECT_KEY_FORMAT' satisfies ValidationCode,
+  });
 
 export const ProjectName = z
   .string()
@@ -84,7 +86,7 @@ export const UpdateProjectRequest = z
       r.name !== undefined ||
       r.description !== undefined ||
       r.departmentKey !== undefined,
-    { message: 'Nothing to change' },
+    { message: 'NOTHING_TO_CHANGE' satisfies ValidationCode },
   );
 export type UpdateProjectRequest = z.infer<typeof UpdateProjectRequest>;
 

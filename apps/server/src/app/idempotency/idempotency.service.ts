@@ -1,11 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import {
-  BadRequestException,
-  ConflictException,
-  HttpStatus,
-  Inject,
-  Injectable,
-} from '@nestjs/common';
+import { HttpStatus, Inject, Injectable } from '@nestjs/common';
+import { apiError } from '../http/api-error.js';
 import { type Database, idempotencyRecord } from '@vectora-os/db';
 import { and, eq, gt, lt, sql } from 'drizzle-orm';
 import { createHash } from 'node:crypto';
@@ -48,13 +43,6 @@ export function canonicalJson(value: unknown): string {
   );
 }
 
-function mutationError(status: HttpStatus, code: string, message: string) {
-  const body = { statusCode: status, code, message };
-  return status === HttpStatus.CONFLICT
-    ? new ConflictException(body)
-    : new BadRequestException(body);
-}
-
 /**
  * Runs a mutation at most once per idempotency key (VX-ADR-33). The record and the mutation
  * commit in one transaction under an advisory lock on the key, so even concurrent repeats create
@@ -72,18 +60,10 @@ export class IdempotencyService {
   ): Promise<IdempotentResult<T> & { replayed: boolean }> {
     const key = scope.key;
     if (key === undefined || key === '') {
-      throw mutationError(
-        HttpStatus.BAD_REQUEST,
-        'IDEMPOTENCY_KEY_REQUIRED',
-        'The Idempotency-Key header is required',
-      );
+      throw apiError(HttpStatus.BAD_REQUEST, 'IDEMPOTENCY_KEY_REQUIRED');
     }
     if (!KEY.test(key)) {
-      throw mutationError(
-        HttpStatus.BAD_REQUEST,
-        'IDEMPOTENCY_KEY_REQUIRED',
-        'Idempotency-Key: 1–255 printable ASCII characters',
-      );
+      throw apiError(HttpStatus.BAD_REQUEST, 'IDEMPOTENCY_KEY_REQUIRED');
     }
     const requestHash = createHash('sha256')
       .update(canonicalJson(scope.request ?? null))
@@ -107,11 +87,7 @@ export class IdempotencyService {
         .limit(1);
       if (stored) {
         if (stored.requestHash !== requestHash) {
-          throw mutationError(
-            HttpStatus.CONFLICT,
-            'IDEMPOTENCY_CONFLICT',
-            'This Idempotency-Key was already used for a different request',
-          );
+          throw apiError(HttpStatus.CONFLICT, 'IDEMPOTENCY_CONFLICT');
         }
         return {
           status: stored.statusCode,

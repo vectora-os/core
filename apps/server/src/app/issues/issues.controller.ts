@@ -6,7 +6,6 @@ import {
   Get,
   HttpStatus,
   Inject,
-  NotFoundException,
   Param,
   Patch,
   Post,
@@ -16,6 +15,7 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
+import { apiError } from '../http/api-error.js';
 import type { UserPrincipal } from '@vectora-os/authz';
 import {
   CreateIssueRelationRequest,
@@ -123,7 +123,7 @@ export class IssuesController {
     const input = parseRequest(UpdateIssueRequest, body);
     // The resolved id scopes the idempotency key, so the key and the UUID path are one operation.
     const issueId = await this.issues.idOf(issueRef);
-    if (!issueId) throw new NotFoundException('Issue not found');
+    if (!issueId) throw apiError(HttpStatus.NOT_FOUND, 'ISSUE_NOT_FOUND');
     const principal = await this.principal(req);
     const result = await this.idempotency.run(
       {
@@ -173,7 +173,7 @@ export class IssuesController {
   ): Promise<IssueRelationResponse> {
     const input = parseRequest(CreateIssueRelationRequest, body);
     const issueId = await this.issues.idOf(issueRef);
-    if (!issueId) throw new NotFoundException('Issue not found');
+    if (!issueId) throw apiError(HttpStatus.NOT_FOUND, 'ISSUE_NOT_FOUND');
     const principal = await this.principal(req);
     const result = await this.idempotency.run(
       {
@@ -208,7 +208,7 @@ export class IssuesController {
     );
     const issueId = await this.issues.idOf(issueRef);
     if (!issueId || !isUuid(relationId)) {
-      throw new NotFoundException('Relation not found');
+      throw apiError(HttpStatus.NOT_FOUND, 'RELATION_NOT_FOUND');
     }
     const principal = await this.principal(req);
     const result = await this.idempotency.run(
@@ -235,7 +235,7 @@ export class IssuesController {
 
   private async projectId(ref: string): Promise<string> {
     const projectId = await this.projects.resolveId(ref);
-    if (!projectId) throw new NotFoundException('Project not found');
+    if (!projectId) throw apiError(HttpStatus.NOT_FOUND, 'PROJECT_NOT_FOUND');
     return projectId;
   }
 

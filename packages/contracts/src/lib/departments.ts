@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { z } from 'zod';
 import { Email } from './auth.js';
+import type { ValidationCode } from './error-codes.js';
 import {
   ExpectedVersion,
   ProjectDescription,
@@ -42,7 +43,7 @@ export const UpdateDepartmentRequest = z
     expectedVersion: ExpectedVersion,
   })
   .refine((r) => r.name !== undefined || r.description !== undefined, {
-    message: 'Nothing to change',
+    message: 'NOTHING_TO_CHANGE' satisfies ValidationCode,
   });
 export type UpdateDepartmentRequest = z.infer<typeof UpdateDepartmentRequest>;
 

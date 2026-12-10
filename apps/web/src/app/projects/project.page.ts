@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { I18n } from '../i18n/i18n';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
@@ -42,7 +43,6 @@ import {
 import { AuthService } from '../auth/auth.service';
 import { errorCode, errorMessage } from '../auth/error-message';
 import { revealErrors } from '../auth/form-a11y';
-import { relativeTime } from '../format/relative-time';
 import { IssueStatusEditor } from '../issues/issue-status-editor';
 import { LastProject } from './last-project';
 import { IdempotentAttempt, ProjectsApi } from './projects.api';
@@ -331,6 +331,7 @@ const ROLE_LABEL: Record<ProjectMember['role'], string> = {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ProjectPage {
+  private readonly i18n = inject(I18n);
   private readonly api = inject(ProjectsApi);
   /** Loads count as pending work, so the app (and its tests) are stable only once data is in. */
   private readonly pending = inject(PendingTasks);
@@ -347,7 +348,7 @@ export class ProjectPage {
   readonly projectId = input.required<string>();
 
   protected readonly roleLabel = ROLE_LABEL;
-  protected readonly updated = (iso: string) => relativeTime(iso);
+  protected readonly updated = (iso: string) => this.i18n.ago(iso);
   protected readonly state = signal<State>('loading');
   protected readonly loadError = signal('');
   protected readonly project = signal<ProjectSummary | null>(null);
@@ -423,7 +424,9 @@ export class ProjectPage {
         this.state.set('not-found');
         return;
       }
-      this.loadError.set(errorMessage(error, 'Could not load the project.'));
+      this.loadError.set(
+        errorMessage(this.i18n.t, error, 'Could not load the project.'),
+      );
       this.state.set('error');
     }
   }
@@ -460,7 +463,9 @@ export class ProjectPage {
       this.show(await this.api.get(this.projectId()));
       this.edit();
     } catch (error) {
-      this.saveError.set(errorMessage(error, 'Could not reload the project.'));
+      this.saveError.set(
+        errorMessage(this.i18n.t, error, 'Could not reload the project.'),
+      );
     }
   }
 
@@ -503,7 +508,9 @@ export class ProjectPage {
       if (errorCode(error) === 'VERSION_CONFLICT') {
         this.conflict.set(true);
       } else {
-        this.saveError.set(errorMessage(error, 'Could not save the changes.'));
+        this.saveError.set(
+          errorMessage(this.i18n.t, error, 'Could not save the changes.'),
+        );
       }
     } finally {
       this.saving.set(false);

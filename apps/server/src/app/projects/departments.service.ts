@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import {
   type AuthorizeRequest,
   authorize,
@@ -26,16 +26,12 @@ import {
   project,
 } from '@vectora-os/db';
 import { and, asc, count, eq, inArray, sql } from 'drizzle-orm';
+import { apiError } from '../http/api-error.js';
 import { DATABASE } from '../database/database.module.js';
 import type { Executor } from '../database/executor.js';
 import type { Tx } from '../idempotency/idempotency.service.js';
 import { UsersService } from '../identity/users.service.js';
-import {
-  conflict,
-  ensureAllowed,
-  isUniqueViolation,
-  userNotFound,
-} from './errors.js';
+import { ensureAllowed, isUniqueViolation, userNotFound } from './errors.js';
 import { claimKey } from './keys.js';
 
 type Db = Database | Tx;
@@ -164,7 +160,9 @@ export class DepartmentsService {
       ? (await this.userByEmail(tx, input.ownerEmail)).id
       : principal.userId;
     const taken = () =>
-      conflict('DEPARTMENT_KEY_TAKEN', `Key ${input.key} is taken`);
+      apiError(HttpStatus.CONFLICT, 'DEPARTMENT_KEY_TAKEN', {
+        params: { key: input.key },
+      });
     if (!(await claimKey(tx, input.key, 'department'))) throw taken();
     let row: typeof department.$inferSelect | undefined;
     try {
@@ -217,8 +215,8 @@ export class DepartmentsService {
       .returning();
     if (row) return toDepartment(row);
     const current = await this.load(tx, departmentId);
-    throw conflict('VERSION_CONFLICT', 'The department changed meanwhile', {
-      currentVersion: current.version,
+    throw apiError(HttpStatus.CONFLICT, 'VERSION_CONFLICT', {
+      extra: { currentVersion: current.version },
     });
   }
 
@@ -247,7 +245,7 @@ export class DepartmentsService {
       if (
         isUniqueViolation(error, 'department_member_department_id_user_id_pk')
       ) {
-        throw conflict('ALREADY_MEMBER', 'This person is already a member');
+        throw apiError(HttpStatus.CONFLICT, 'ALREADY_MEMBER');
       }
       throw error;
     }
@@ -314,8 +312,8 @@ export class DepartmentsService {
   /** Under the department's row lock, so the version cannot change after this check. */
   private checkVersion(current: DepartmentMember, expected: number): void {
     if (current.version === expected) return;
-    throw conflict('VERSION_CONFLICT', 'The membership changed meanwhile', {
-      currentVersion: current.version,
+    throw apiError(HttpStatus.CONFLICT, 'VERSION_CONFLICT', {
+      extra: { currentVersion: current.version },
     });
   }
 
@@ -326,7 +324,7 @@ export class DepartmentsService {
       .from(department)
       .where(eq(department.id, departmentId))
       .for('update');
-    if (!row) throw new NotFoundException('Department not found');
+    if (!row) throw apiError(HttpStatus.NOT_FOUND, 'DEPARTMENT_NOT_FOUND');
   }
 
   private async keepAnOwner(tx: Tx, departmentId: string): Promise<void> {
@@ -340,7 +338,7 @@ export class DepartmentsService {
         ),
       );
     if ((row?.owners ?? 0) <= 1) {
-      throw conflict('LAST_OWNER', 'A department needs at least one owner');
+      throw apiError(HttpStatus.CONFLICT, 'LAST_OWNER');
     }
   }
 
@@ -350,7 +348,7 @@ export class DepartmentsService {
       .from(department)
       .where(eq(department.id, departmentId))
       .limit(1);
-    if (!row) throw new NotFoundException('Department not found');
+    if (!row) throw apiError(HttpStatus.NOT_FOUND, 'DEPARTMENT_NOT_FOUND');
     return toDepartment(row);
   }
 
@@ -368,9 +366,10 @@ export class DepartmentsService {
   }
 
   private async member(db: Db, departmentId: string, userId: string) {
-    if (!isUuid(userId)) throw new NotFoundException('Member not found');
+    if (!isUuid(userId))
+      throw apiError(HttpStatus.NOT_FOUND, 'MEMBER_NOT_FOUND');
     const [row] = await this.memberRows(db, departmentId, userId);
-    if (!row) throw new NotFoundException('Member not found');
+    if (!row) throw apiError(HttpStatus.NOT_FOUND, 'MEMBER_NOT_FOUND');
     return row;
   }
 

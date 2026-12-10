@@ -118,6 +118,7 @@
     "@vectora-os/authz": "workspace:*",
     "@vectora-os/contracts": "workspace:*",
     "@vectora-os/db": "workspace:*",
+    "@vectora-os/i18n": "workspace:*",
     "drizzle-orm": "0.45.4",
     "pg": "8.23.1",
     "pg-boss": "12.41.0",

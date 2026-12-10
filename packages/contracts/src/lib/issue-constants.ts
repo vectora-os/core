@@ -44,17 +44,6 @@ export const DEFAULT_ISSUE_STATUSES = [
   color: (typeof ISSUE_STATUS_COLORS)[number];
 }[];
 
-export const ISSUE_STATUS_TYPE_LABEL: Record<
-  (typeof ISSUE_STATUS_TYPES)[number],
-  string
-> = {
-  backlog: 'Backlog',
-  unstarted: 'Not started',
-  started: 'Started',
-  done: 'Done',
-  canceled: 'Canceled',
-};
-
 export const ISSUE_STATUS_NAME_MAX_LENGTH = 40;
 /** The most statuses one project may have. */
 export const ISSUE_STATUSES_MAX = 50;
@@ -67,17 +56,6 @@ export const ISSUE_PRIORITIES = [
   'low',
   'none',
 ] as const;
-
-export const ISSUE_PRIORITY_LABEL: Record<
-  (typeof ISSUE_PRIORITIES)[number],
-  string
-> = {
-  urgent: 'Urgent',
-  high: 'High',
-  medium: 'Medium',
-  low: 'Low',
-  none: 'No priority',
-};
 
 export const ISSUE_TITLE_MAX_LENGTH = 300;
 export const ISSUE_DESCRIPTION_MAX_LENGTH = 50_000;
@@ -96,14 +74,3 @@ export const ISSUE_RELATION_TYPES = [
   'duplicates',
   'duplicated_by',
 ] as const;
-
-export const ISSUE_RELATION_LABEL: Record<
-  (typeof ISSUE_RELATION_TYPES)[number],
-  string
-> = {
-  blocks: 'Blocks',
-  blocked_by: 'Blocked by',
-  relates: 'Related to',
-  duplicates: 'Duplicates',
-  duplicated_by: 'Duplicated by',
-};

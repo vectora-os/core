@@ -13,6 +13,7 @@ import { CSRF_COOKIE, CSRF_HEADER } from '@vectora-os/contracts';
 import { safeReturnUrl } from './auth.guards';
 import { AuthService } from './auth.service';
 import { currentUser } from './auth.service';
+import { en, loadCatalog, translator } from '@vectora-os/i18n';
 import { errorMessage } from './error-message';
 import type { CurrentUser } from '@vectora-os/contracts';
 
@@ -174,12 +175,14 @@ describe('safeReturnUrl', () => {
 });
 
 describe('errorMessage', () => {
+  const t = translator('en', en);
   const http = (status: number, error: unknown = null) =>
     new HttpErrorResponse({ status, error });
 
   it('uses the first field issue, then the API message', () => {
     expect(
       errorMessage(
+        t,
         http(400, {
           statusCode: 400,
           message: 'Invalid request',
@@ -190,6 +193,7 @@ describe('errorMessage', () => {
     ).toBe('Too short');
     expect(
       errorMessage(
+        t,
         http(401, {
           statusCode: 401,
           error: 'Unauthorized',
@@ -200,10 +204,25 @@ describe('errorMessage', () => {
     ).toBe('Invalid email or password');
   });
 
+  it('says what a code means in the language on screen, whatever the server wrote', async () => {
+    const taken = http(409, {
+      statusCode: 409,
+      code: 'PROJECT_KEY_TAKEN',
+      params: { key: 'VX' },
+      message: 'Key VX is taken',
+    });
+    expect(errorMessage(t, taken, 'x')).toBe('Key VX is taken');
+    expect(
+      errorMessage(translator('ru', await loadCatalog('ru')), taken, 'x'),
+    ).toBe('Ключ VX уже занят');
+    const unknown = http(409, { code: 'SOMETHING_NEW', message: 'New' });
+    expect(errorMessage(t, unknown, 'x')).toBe('New');
+  });
+
   it('explains rate limits and lost connections, and falls back otherwise', () => {
-    expect(errorMessage(http(429), 'x')).toMatch(/Too many attempts/);
-    expect(errorMessage(http(0), 'x')).toMatch(/Cannot reach the server/);
-    expect(errorMessage(http(500, '<html>'), 'fallback')).toBe('fallback');
-    expect(errorMessage(new Error('boom'), 'fallback')).toBe('fallback');
+    expect(errorMessage(t, http(429), 'x')).toMatch(/Too many attempts/);
+    expect(errorMessage(t, http(0), 'x')).toMatch(/Cannot reach the server/);
+    expect(errorMessage(t, http(500, '<html>'), 'fallback')).toBe('fallback');
+    expect(errorMessage(t, new Error('boom'), 'fallback')).toBe('fallback');
   });
 });

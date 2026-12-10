@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { expect, type Page, test } from '@playwright/test';
+import { measureContrast, settle } from './a11y';
+import { ADMIN } from './global-setup';
+
+/** Picks a language by its own name, whatever language the page is in. */
+async function pickLanguage(page: Page, name: string): Promise<void> {
+  await page.getByRole('button', { name: /^(Language|Мова|Язык)$/ }).click();
+  const menu = page.getByRole('dialog', { name: /^(Language|Мова|Язык)$/ });
+  await expect(menu).toBeVisible();
+  await menu.locator('label').filter({ hasText: name }).click();
+  await expect(menu.getByRole('radio', { name })).toBeChecked();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+}
+
+const overflow = (page: Page) =>
+  page.evaluate(
+    () =>
+      document.documentElement.scrollWidth -
+      document.documentElement.clientWidth,
+  );
+
+test.describe('signed out', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test('a visitor signs in in their language; the server answers in it too', async ({
+    page,
+  }) => {
+    await page.goto('/sign-in');
+    await pickLanguage(page, 'Українська');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'uk');
+    await expect(
+      page.getByRole('heading', { name: 'Вхід до Vectora OS' }),
+    ).toBeVisible();
+
+    const submit = page.getByRole('button', { name: 'Увійти' });
+    await submit.click();
+    await expect(page.getByText('Обов’язкове поле')).toHaveCount(2);
+
+    await page
+      .getByRole('textbox', { name: 'Email', exact: true })
+      .fill(ADMIN.email);
+    await page
+      .getByRole('textbox', { name: 'Пароль', exact: true })
+      .fill('not the password');
+    const answer = page.waitForResponse('**/api/auth/login');
+    await submit.click();
+    const message = 'Неправильний email або пароль';
+    expect((await (await answer).json()).message).toBe(message);
+    await expect(page.getByRole('alert')).toHaveText(message);
+  });
+
+  test.describe('with a Ukrainian browser', () => {
+    test.use({ locale: 'uk-UA' });
+
+    test('the app starts in Ukrainian', async ({ page }) => {
+      await page.goto('/sign-in');
+      await expect(
+        page.getByRole('heading', { name: 'Вхід до Vectora OS' }),
+      ).toBeVisible();
+      await expect(page).toHaveTitle('Вхід · Vectora OS');
+    });
+  });
+
+  for (const language of ['English', 'Українська', 'Русский']) {
+    test(`sign-in reflows at 320 px in ${language}`, async ({ page }) => {
+      await page.setViewportSize({ width: 320, height: 640 });
+      await page.goto('/sign-in');
+      await pickLanguage(page, language);
+      expect(await overflow(page)).toBeLessThanOrEqual(0);
+    });
+  }
+});
+
+test('the language changes at once, stays after a reload and changes back', async ({
+  page,
+}) => {
+  await page.goto('/issues');
+  await pickLanguage(page, 'Русский');
+  const nav = page.getByRole('navigation', { name: 'Главное меню' });
+  await expect(nav.getByRole('link', { name: 'Задачи' })).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
+
+  await page.reload();
+  await expect(nav.getByRole('link', { name: 'Проекты' })).toBeVisible();
+
+  // Also from the command palette.
+  await page.keyboard.press('Control+K');
+  await page.getByRole('textbox', { name: 'Введите команду' }).fill('english');
+  await page.keyboard.press('Enter');
+  await expect(
+    page
+      .getByRole('navigation', { name: 'Main' })
+      .getByRole('link', { name: 'Issues' }),
+  ).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+});
+
+test('the shell in the longest language fits 320 px and stays readable', async ({
+  page,
+}) => {
+  await page.goto('/projects');
+  await pickLanguage(page, 'Русский');
+  await page.setViewportSize({ width: 320, height: 640 });
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.getByRole('button', { name: 'Язык' }).click();
+  await settle(page);
+  for (const label of await page
+    .getByRole('dialog', { name: 'Язык' })
+    .locator('label')
+    .all()) {
+    expect(await label.evaluate(measureContrast)).toBeGreaterThanOrEqual(4.5);
+  }
+});

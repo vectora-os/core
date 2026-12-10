@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { I18n } from '../i18n/i18n';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -17,7 +18,6 @@ import {
 import type { ProjectSummary } from '@vectora-os/contracts';
 import { AuthService } from '../auth/auth.service';
 import { errorMessage } from '../auth/error-message';
-import { relativeTime } from '../format/relative-time';
 import { ProjectsApi } from './projects.api';
 
 /** Navigation state the create screen leaves when the new project belongs to someone else. */
@@ -204,6 +204,7 @@ function createdElsewhere(state: unknown): CreatedElsewhere | null {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ProjectListPage {
+  private readonly i18n = inject(I18n);
   private readonly api = inject(ProjectsApi);
   /** Loads count as pending work, so the app (and its tests) are stable only once data is in. */
   private readonly pending = inject(PendingTasks);
@@ -218,7 +219,7 @@ export class ProjectListPage {
   protected readonly error = signal('');
   protected readonly projects = signal<ProjectSummary[]>([]);
   protected readonly skeletonRows = [1, 2, 3];
-  protected readonly updated = (iso: string) => relativeTime(iso);
+  protected readonly updated = (iso: string) => this.i18n.ago(iso);
   /** Announced after copying, for screen readers. */
   protected readonly copied = signal('');
 
@@ -250,7 +251,9 @@ export class ProjectListPage {
       this.projects.set(await this.api.list());
       this.state.set('ready');
     } catch (error) {
-      this.error.set(errorMessage(error, 'Could not load projects.'));
+      this.error.set(
+        errorMessage(this.i18n.t, error, 'Could not load projects.'),
+      );
       this.state.set('error');
     }
   }

@@ -6,7 +6,6 @@ import {
   Get,
   HttpStatus,
   Inject,
-  NotFoundException,
   Param,
   Patch,
   Post,
@@ -36,6 +35,7 @@ import {
   type IdempotentResult,
   type Tx,
 } from '../idempotency/idempotency.service.js';
+import { apiError } from '../http/api-error.js';
 import { parseRequest } from '../http/parse-request.js';
 import { NoStoreInterceptor } from '../identity/no-store.interceptor.js';
 import {
@@ -230,7 +230,8 @@ export class DepartmentsController {
    */
   private async departmentId(ref: string): Promise<string> {
     const departmentId = await this.departments.resolveId(ref);
-    if (!departmentId) throw new NotFoundException('Department not found');
+    if (!departmentId)
+      throw apiError(HttpStatus.NOT_FOUND, 'DEPARTMENT_NOT_FOUND');
     return departmentId;
   }
 

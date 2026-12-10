@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { I18n } from './i18n/i18n';
+import { LanguageMenu } from './language-menu/language-menu';
 import { DOCUMENT } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -40,6 +42,7 @@ const CLOSE_TIMEOUT_MS = 2000;
 @Component({
   imports: [
     CommandPalette,
+    LanguageMenu,
     RouterLink,
     RouterOutlet,
     ThemeMenu,
@@ -54,6 +57,8 @@ const CLOSE_TIMEOUT_MS = 2000;
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class App {
+  protected readonly t = inject(I18n).t;
+
   private readonly document = inject(DOCUMENT);
   private readonly router = inject(Router);
   private readonly auth = inject(AuthService);
@@ -85,7 +90,8 @@ export class App {
     const url = this.url();
     const item: NavItem | undefined = sectionOf(url);
     if (!item) return null;
-    const group = NAV_GROUPS.find((g) => g.items.includes(item))?.title ?? null;
+    const group =
+      NAV_GROUPS.find((g) => g.items.includes(item))?.titleKey ?? null;
     const exact = url.split(/[?#]/)[0].replace(/\/+$/, '') === `/${item.path}`;
     return { group, item, exact };
   });

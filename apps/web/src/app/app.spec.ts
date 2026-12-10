@@ -8,6 +8,7 @@ import {
 } from '@angular/router';
 import { provideTaiga } from '@taiga-ui/core';
 import type { CurrentUser } from '@vectora-os/contracts';
+import { en } from '@vectora-os/i18n';
 import { App } from './app';
 import { appRoutes } from './app.routes';
 import { AuthService } from './auth/auth.service';
@@ -87,7 +88,7 @@ describe('App shell', () => {
       ...root.querySelectorAll<HTMLAnchorElement>('nav[aria-label="Main"] a'),
     ];
     expect(links.map((link) => link.textContent?.trim())).toEqual(
-      NAV_ITEMS.map((item) => item.label),
+      NAV_ITEMS.map((item) => en[item.labelKey]),
     );
     expect(links.map((link) => link.getAttribute('href'))).toEqual(
       NAV_ITEMS.map((item) => `/${item.path}`),

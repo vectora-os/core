@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import {
+  HttpStatus,
   type CanActivate,
   type ExecutionContext,
-  ForbiddenException,
   Inject,
   Injectable,
   Logger,
-  UnauthorizedException,
-  UnsupportedMediaTypeException,
 } from '@nestjs/common';
+import { apiError } from '../http/api-error.js';
 import type { UserPrincipal } from '@vectora-os/authz';
 import {
   CSRF_HEADER,
@@ -70,14 +69,14 @@ export function assertSameSiteMutation(
 ): void {
   if (SAFE_METHODS.has(req.method ?? 'GET')) return;
   if (!originAllowed(header(req, 'origin'), config.allowedOrigins)) {
-    throw new ForbiddenException('Origin not allowed');
+    throw apiError(HttpStatus.FORBIDDEN, 'ORIGIN_NOT_ALLOWED');
   }
   const type = header(req, 'content-type')?.split(';')[0]?.trim().toLowerCase();
   const hasBody =
     Number(header(req, 'content-length') ?? 0) > 0 ||
     header(req, 'transfer-encoding') !== undefined;
   if (hasBody && type !== 'application/json') {
-    throw new UnsupportedMediaTypeException('Expected application/json');
+    throw apiError(HttpStatus.UNSUPPORTED_MEDIA_TYPE, 'JSON_EXPECTED');
   }
 }
 
@@ -93,7 +92,7 @@ export function assertSessionMutation(
     new Logger('Session').warn(
       `rejected: CSRF token mismatch (user ${active.user.id})`,
     );
-    throw new ForbiddenException('CSRF token missing or invalid');
+    throw apiError(HttpStatus.FORBIDDEN, 'CSRF_INVALID');
   }
 }
 
@@ -127,7 +126,7 @@ export class SessionGuard implements CanActivate {
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const req = context.switchToHttp().getRequest<SessionRequest>();
     const active = await this.sessions.resolve(sessionToken(req, this.config));
-    if (!active) throw new UnauthorizedException('Sign in required');
+    if (!active) throw apiError(HttpStatus.UNAUTHORIZED, 'SIGN_IN_REQUIRED');
     if (!SAFE_METHODS.has(req.method ?? 'GET')) {
       assertSessionMutation(req, active, this.sessions, this.config);
     }

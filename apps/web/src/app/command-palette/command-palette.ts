@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { I18n } from '../i18n/i18n';
+import { LOCALES, LOCALE_NAMES } from '@vectora-os/i18n';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -46,6 +48,8 @@ import { PageCommands } from './page-commands';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CommandPalette {
+  private readonly i18n = inject(I18n);
+  protected readonly t = this.i18n.t;
   private readonly router = inject(Router);
   private readonly theme = inject(ThemeService);
   private readonly injector = inject(Injector);
@@ -63,29 +67,31 @@ export class CommandPalette {
     ...this.pageCommands.commands(),
     ...NAV_ITEMS.map((item) => ({
       id: `go:${item.path}`,
-      label: `Go to ${item.label}`,
+      label: this.t('palette.goTo', { section: this.t(item.labelKey) }),
       icon: item.icon,
       run: () => void this.router.navigate(['/', item.path]),
     })),
     {
       id: 'theme:toggle',
       label: this.theme.dark()
-        ? 'Switch to light theme'
-        : 'Switch to dark theme',
+        ? this.t('palette.toLight')
+        : this.t('palette.toDark'),
       icon: this.theme.dark() ? '@tui.sun' : '@tui.moon',
       run: () => this.theme.toggleDark(),
     },
     ...THEME_FAMILIES.filter((family) => family !== this.theme.family()).map(
       (family) => ({
         id: `theme:family:${family}`,
-        label: `Theme: ${FAMILY_LABELS[family]}`,
+        label: this.t('palette.family', {
+          family: this.t(FAMILY_LABELS[family]),
+        }),
         icon: '@tui.palette',
         run: () => this.theme.setFamily(family),
       }),
     ),
     ...THEME_MODES.filter((mode) => mode !== this.theme.mode()).map((mode) => ({
       id: `theme:mode:${mode}`,
-      label: `Theme mode: ${MODE_LABELS[mode]}`,
+      label: this.t('palette.mode', { mode: this.t(MODE_LABELS[mode]) }),
       icon:
         mode === 'dark'
           ? '@tui.moon'
@@ -94,6 +100,14 @@ export class CommandPalette {
             : '@tui.monitor',
       run: () => this.theme.setMode(mode),
     })),
+    ...LOCALES.filter((locale) => locale !== this.i18n.locale()).map(
+      (locale) => ({
+        id: `language:${locale}`,
+        label: this.t('palette.language', { language: LOCALE_NAMES[locale] }),
+        icon: '@tui.languages',
+        run: () => void this.i18n.setLocale(locale),
+      }),
+    ),
   ]);
 
   protected readonly matches = computed(() =>

@@ -223,6 +223,17 @@ describe('/api/auth', () => {
     expect(weak.status).toBe(400);
     expect(JSON.stringify(weak.body)).not.toContain('short-pw');
 
+    // Refusals come in the language of the request (VX-151); the code stays the same.
+    const uk = await call('POST', '/setup', {
+      body,
+      headers: { 'accept-language': 'uk-UA,uk;q=0.9,en;q=0.8' },
+    });
+    expect(uk.body).toMatchObject({
+      statusCode: 403,
+      code: 'INVALID_SETUP_CODE',
+      message: 'Неправильний код налаштування',
+    });
+
     expect((await call('GET', '/setup')).body.setupRequired).toBe(true);
   });
 

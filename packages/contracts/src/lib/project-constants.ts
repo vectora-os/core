@@ -14,8 +14,6 @@ export const IDEMPOTENT_REPLAYED_HEADER = 'idempotent-replayed';
  * first, then capitals and digits. Set at creation and never changed. `'*'` is not a key.
  */
 export const PROJECT_KEY_PATTERN = /^[A-Z][A-Z0-9]{1,9}$/;
-export const PROJECT_KEY_MESSAGE =
-  'Key: 2–10 capital letters or digits, starting with a letter';
 
 export const PROJECT_NAME_MAX_LENGTH = 200;
 export const PROJECT_DESCRIPTION_MAX_LENGTH = 5000;

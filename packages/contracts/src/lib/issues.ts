@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { z } from 'zod';
+import type { ValidationCode } from './error-codes.js';
 import {
   ISSUE_DESCRIPTION_MAX_LENGTH,
   ISSUE_PAGE_SIZE,
@@ -114,7 +115,7 @@ export const UpdateIssueRequest = z
       r.statusId !== undefined ||
       r.priority !== undefined ||
       r.assigneeId !== undefined,
-    { message: 'Nothing to change' },
+    { message: 'NOTHING_TO_CHANGE' satisfies ValidationCode },
   );
 export type UpdateIssueRequest = z.infer<typeof UpdateIssueRequest>;
 

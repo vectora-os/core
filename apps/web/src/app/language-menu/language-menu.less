@@ -1,0 +1,24 @@
+// The theme menu's look: one popover style in the sidebar.
+@import '../theme-menu/theme-menu.less';
+
+.trigger {
+  anchor-name: --language-trigger;
+
+  // Also on the sign-in card, outside the sidebar's colours.
+  &:focus-visible {
+    outline-color: currentColor;
+  }
+}
+
+.menu {
+  inline-size: 18rem;
+
+  @supports (anchor-name: --a) {
+    position-anchor: --language-trigger;
+    // At the right edge (the sign-in card) it opens towards the middle.
+    position-try-fallbacks:
+      flip-block,
+      flip-inline,
+      flip-block flip-inline;
+  }
+}

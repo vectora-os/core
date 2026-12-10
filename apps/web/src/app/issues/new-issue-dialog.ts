@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { I18n } from '../i18n/i18n';
+import { PRIORITY_LABEL } from './issue-display';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -39,7 +41,6 @@ import {
 import {
   ISSUE_DESCRIPTION_MAX_LENGTH,
   ISSUE_PRIORITIES,
-  ISSUE_PRIORITY_LABEL,
   ISSUE_TITLE_MAX_LENGTH,
   type CreateIssueRequest,
   type Issue,
@@ -79,7 +80,7 @@ import { StatusLabel } from './status-label';
   ],
   template: `
     <ng-template
-      [tuiDialogOptions]="{ label: 'New issue', size: 'm' }"
+      [tuiDialogOptions]="{ label: t('issues.new'), size: 'm' }"
       [(tuiDialog)]="open"
     >
       @if (error(); as message) {
@@ -102,10 +103,10 @@ import { StatusLabel } from './status-label';
         (ngSubmit)="submit()"
       >
         <p class="project">
-          In project <span class="key">{{ projectKey() }}</span>
+          {{ t('issue.inProject') }} <span class="key">{{ projectKey() }}</span>
         </p>
         <label class="field" tuiLabel>
-          Title
+          {{ t('issue.titleField') }}
           <tui-textfield>
             <input
               aria-describedby="issue-title-error"
@@ -118,7 +119,7 @@ import { StatusLabel } from './status-label';
         </label>
         <tui-error formControlName="title" id="issue-title-error" />
         <label class="field" tuiLabel>
-          Description
+          {{ t('issue.description') }}
           <tui-textfield>
             <textarea
               aria-describedby="issue-description-error"
@@ -130,7 +131,7 @@ import { StatusLabel } from './status-label';
         <tui-error formControlName="description" id="issue-description-error" />
         <div class="pickers">
           <label class="field" tuiLabel>
-            Status
+            {{ t('issue.status') }}
             <tui-textfield
               tuiChevron
               [content]="statusOption"
@@ -151,7 +152,7 @@ import { StatusLabel } from './status-label';
             }
           </ng-template>
           <label class="field" tuiLabel>
-            Priority
+            {{ t('issue.priority') }}
             <tui-textfield
               tuiChevron
               [stringify]="priorityLabel"
@@ -164,7 +165,7 @@ import { StatusLabel } from './status-label';
         </div>
         <div class="actions">
           <button size="m" tuiButton type="submit" [loading]="saving()">
-            Create issue
+            {{ t('issue.create') }}
           </button>
           <button
             appearance="secondary"
@@ -173,10 +174,10 @@ import { StatusLabel } from './status-label';
             type="button"
             (click)="open.set(false)"
           >
-            Cancel
+            {{ t('common.cancel') }}
           </button>
           <span class="hint" aria-hidden="true"
-            ><kbd>Ctrl</kbd><kbd>Enter</kbd>create</span
+            ><kbd>Ctrl</kbd><kbd>Enter</kbd>{{ t('hint.create') }}</span
           >
         </div>
       </form>
@@ -186,6 +187,7 @@ import { StatusLabel } from './status-label';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class NewIssueDialog {
+  protected readonly t = inject(I18n).t;
   private readonly api = inject(IssuesApi);
   private readonly pending = inject(PendingTasks);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -201,7 +203,7 @@ export class NewIssueDialog {
   protected readonly priorities = ISSUE_PRIORITIES;
   protected readonly statusLabel = (s: IssueStatus) => s.name;
   protected readonly priorityLabel = (p: IssuePriority) =>
-    ISSUE_PRIORITY_LABEL[p];
+    this.t(PRIORITY_LABEL[p]);
   protected readonly saving = signal(false);
   protected readonly error = signal<string | null>(null);
 
@@ -273,7 +275,7 @@ export class NewIssueDialog {
       this.created.emit(issue);
       this.open.set(false);
     } catch (error) {
-      this.error.set(errorMessage(error, 'Could not create the issue.'));
+      this.error.set(errorMessage(this.t, error, this.t('issue.createFailed')));
     } finally {
       this.saving.set(false);
     }

@@ -3,7 +3,7 @@
   <router-outlet />
   } @else if (bare() === false) {
   <a class="skip-link" href="#main" (click.prevent)="main.focus()">
-    Skip to content
+    {{ t('shell.skip') }}
   </a>
   <div class="layout">
     <aside class="sidebar">
@@ -14,17 +14,17 @@
         <span class="brand-name" aria-hidden="true">Vectora</span>
       </a>
 
-      <nav class="nav" aria-label="Main">
+      <nav class="nav" [attr.aria-label]="t('nav.main')">
         @for (group of navGroups; track group.id) {
-        <div class="nav-group" [class.nav-group_bottom]="!group.title">
-          @if (group.title) {
+        <div class="nav-group" [class.nav-group_bottom]="!group.titleKey">
+          @if (group.titleKey; as title) {
           <h2 class="nav-group-title" [id]="'nav-' + group.id">
-            {{ group.title }}
+            {{ t(title) }}
           </h2>
           }
           <ul
             class="nav-list"
-            [attr.aria-labelledby]="group.title ? 'nav-' + group.id : null"
+            [attr.aria-labelledby]="group.titleKey ? 'nav-' + group.id : null"
           >
             @for (item of group.items; track item.path) {
             <li>
@@ -36,7 +36,7 @@
                 [attr.aria-current]="section()?.item === item ? 'page' : null"
               >
                 <tui-icon class="nav-icon" [icon]="item.icon" />
-                {{ item.label }}
+                {{ t(item.labelKey) }}
               </a>
             </li>
             }
@@ -49,10 +49,11 @@
         @if (user(); as signedIn) {
         <span class="avatar" aria-hidden="true">{{ initial() }}</span>
         <span class="user"
-          ><span class="visually-hidden">Signed in as </span>{{ signedIn.email
-          }}</span
+          ><span class="visually-hidden">{{ t('shell.signedInAs') }}&ngsp;</span
+          >{{ signedIn.email }}</span
         >
         }
+        <vec-language-menu />
         <vec-theme-menu />
         <button
           appearance="flat-grayscale"
@@ -61,28 +62,28 @@
           type="button"
           class="account-button"
           iconStart="@tui.log-out"
-          aria-label="Sign out"
+          [attr.aria-label]="t('shell.signOut')"
           [disabled]="signingOut()"
           (click)="signOut()"
         >
-          Sign out
+          {{ t('shell.signOut') }}
         </button>
       </div>
     </aside>
 
     <div class="content">
       <header class="topbar">
-        <nav class="breadcrumbs" aria-label="Breadcrumb">
+        <nav class="breadcrumbs" [attr.aria-label]="t('nav.breadcrumb')">
           <ol class="crumbs">
             @if (section(); as current) { @if (current.group) {
-            <li class="crumb crumb_group">{{ current.group }}</li>
+            <li class="crumb crumb_group">{{ t(current.group) }}</li>
             }
             <li class="crumb">
               <a
                 class="crumb-link"
                 [routerLink]="['/', current.item.path]"
                 [attr.aria-current]="current.exact ? 'page' : null"
-                >{{ current.item.label }}</a
+                >{{ t(current.item.labelKey) }}</a
               >
             </li>
             }
@@ -95,18 +96,17 @@
           size="s"
           tuiButton
           type="button"
-          aria-label="Search or run a command"
+          [attr.aria-label]="t('shell.search')"
           aria-keyshortcuts="Control+K Meta+K"
           (click)="openPalette()"
         >
-          <span class="palette-label">Search or run a command</span>
+          <span class="palette-label">{{ t('shell.search') }}</span>
           <kbd class="shortcut">Ctrl K</kbd>
         </button>
       </header>
       @if (signOutFailed()) {
       <div class="sign-out-error" role="alert">
-        Sign-out failed: you are still signed in. Check the connection and try
-        again.
+        {{ t('shell.signOutFailed') }}
       </div>
       }
       <main #main id="main" class="main" tabindex="-1">

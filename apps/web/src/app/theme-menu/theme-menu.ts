@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { I18n } from '../i18n/i18n';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -27,6 +28,7 @@ import {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ThemeMenu {
+  protected readonly t = inject(I18n).t;
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly theme = inject(ThemeService);
   protected readonly families = THEME_FAMILIES;

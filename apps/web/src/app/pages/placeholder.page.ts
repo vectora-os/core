@@ -1,12 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { I18n } from '../i18n/i18n';
+import type { PlainKey } from '@vectora-os/i18n';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  input,
+} from '@angular/core';
 
 /** Stands in for a module that has not shipped its screens yet. */
 @Component({
   selector: 'vec-placeholder-page',
   template: `
-    <h1 class="title">{{ section() }}</h1>
-    <p class="text">This section is not built yet.</p>
+    <h1 class="title">{{ title() }}</h1>
+    <p class="text">{{ t('page.notBuilt') }}</p>
   `,
   styles: `
     .title {
@@ -23,6 +31,11 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PlaceholderPage {
+  protected readonly t = inject(I18n).t;
   /** Bound from the route's `data.section` (withComponentInputBinding). */
-  readonly section = input('');
+  readonly section = input<PlainKey | ''>('');
+  protected readonly title = computed(() => {
+    const key = this.section();
+    return key === '' ? '' : this.t(key);
+  });
 }

@@ -23,6 +23,9 @@
     },
     {
       "path": "./packages/agent-protocol"
+    },
+    {
+      "path": "./packages/i18n"
     }
   ],
   "compilerOptions": {}

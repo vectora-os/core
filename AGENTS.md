@@ -10,6 +10,7 @@ Product and technical decisions live in Notion until dogfooding (spec §11): [pr
 - `apps/web` — Angular 22 (zoneless, Signals, standalone, esbuild) + Taiga UI 5.
 - `apps/cli` — `vectora backup|restore|doctor|create-admin|reset-password`.
 - `packages/contracts` — Zod schemas: REST DTOs, MCP tool schemas, OpenAPI, frontend types. Apache-2.0.
+- `packages/i18n` — texts people see, in English, Ukrainian and Russian: one catalog for `web` and `server`.
 - `packages/db` — Drizzle schema and migrations.
 - `packages/authz` — policies and `authorize()`.
 - `packages/knowledge` — ingest, chunking, retrieval (Postgres FTS + pgvector + RRF), eval.
@@ -41,7 +42,7 @@ New projects are created with Nx generators (`pnpm nx g ...`), never by hand.
 Every project carries `type:*` and `platform:*` tags; `@nx/enforce-module-boundaries` fails lint on violations.
 
 - `type:lib` depends only on `type:lib`; apps are never imported.
-- `platform:shared` (`contracts`, `authz`, `agent-protocol`) depends only on `platform:shared` — no Node or browser APIs.
+- `platform:shared` (`contracts`, `authz`, `agent-protocol`, `i18n`) depends only on `platform:shared` — no Node or browser APIs.
 - `platform:node` (`server`, `cli`, `db`, `knowledge`) and `platform:browser` (`web`, `ui`) may depend on their own platform and `shared`.
 - Server modules (Identity, Authorization, Projects, Issues, Documents, Decisions, Knowledge, Agents, Approvals, Integrations, Audit) never write to another module's tables; cross-module calls go through services and outbox events.
 

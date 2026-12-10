@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { I18n } from '../i18n/i18n';
 import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
@@ -48,7 +49,6 @@ import {
 import {
   ISSUE_DESCRIPTION_MAX_LENGTH,
   ISSUE_PRIORITIES,
-  ISSUE_PRIORITY_LABEL,
   ISSUE_TITLE_MAX_LENGTH,
   type Issue,
   type IssueHistoryEntry,
@@ -63,14 +63,14 @@ import { AuthService } from '../auth/auth.service';
 import { errorCode, errorMessage } from '../auth/error-message';
 import { revealErrors } from '../auth/form-a11y';
 import { PageCommands } from '../command-palette/page-commands';
-import { relativeTime } from '../format/relative-time';
+
 import { VecMarkdown } from '../markdown/markdown';
 import { LastProject } from '../projects/last-project';
 import { IdempotentAttempt, ProjectsApi } from '../projects/projects.api';
 import { IssueConflictDialog } from './conflict-dialog';
 import { dialogsClosed } from './dialog-focus';
 import { IssueRelations } from './issue-relations';
-import { PRIORITY_ICON, STATUS_ICON } from './issue-display';
+import { PRIORITY_ICON, PRIORITY_LABEL, STATUS_ICON } from './issue-display';
 import { IssuesApi } from './issues.api';
 import { StatusLabel } from './status-label';
 
@@ -125,6 +125,8 @@ export const PICK_DELAY_MS = 300;
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class IssuePage {
+  private readonly i18n = inject(I18n);
+  protected readonly t = this.i18n.t;
   private readonly api = inject(IssuesApi);
   private readonly projects = inject(ProjectsApi);
   private readonly pending = inject(PendingTasks);
@@ -142,12 +144,12 @@ export class IssuePage {
   readonly issueRef = input.required<string>();
 
   protected readonly priorities = ISSUE_PRIORITIES;
-  protected readonly priorityLabel = ISSUE_PRIORITY_LABEL;
+  protected readonly priorityLabel = PRIORITY_LABEL;
   protected readonly statusIcon = STATUS_ICON;
   protected readonly priorityIcon = PRIORITY_ICON;
   protected readonly priorityName = (p: IssuePriority) =>
-    ISSUE_PRIORITY_LABEL[p];
-  protected readonly ago = (iso: string) => relativeTime(iso);
+    this.t(PRIORITY_LABEL[p]);
+  protected readonly ago = this.i18n.ago;
 
   protected readonly state = signal<State>('loading');
   protected readonly loadError = signal('');
@@ -195,8 +197,8 @@ export class IssuePage {
   ]);
   protected readonly assigneeName = (id: string) =>
     id === UNASSIGNED
-      ? 'Unassigned'
-      : (this.emails().get(id) ?? 'Former member');
+      ? this.t('issue.unassigned')
+      : (this.emails().get(id) ?? this.t('issue.formerMember'));
 
   /** Members and above change issues; a viewer reads (VX-ADR-31). The server checks it again. */
   protected readonly canEdit = computed(() => {
@@ -269,28 +271,28 @@ export class IssuePage {
         return [
           {
             id: 'issue:edit',
-            label: `Edit ${issue.key}`,
+            label: this.t('issue.command.edit', { key: issue.key }),
             icon: '@tui.pencil',
             shortcut: 'E',
             run: () => this.afterPalette(() => this.edit()),
           },
           {
             id: 'issue:status',
-            label: `Change status of ${issue.key}`,
+            label: this.t('issue.command.status', { key: issue.key }),
             icon: '@tui.circle-dot',
             shortcut: 'S',
             run: () => this.afterPalette(() => this.focusPicker('status')),
           },
           {
             id: 'issue:priority',
-            label: `Change priority of ${issue.key}`,
+            label: this.t('issue.command.priority', { key: issue.key }),
             icon: '@tui.signal-high',
             shortcut: 'P',
             run: () => this.afterPalette(() => this.focusPicker('priority')),
           },
           {
             id: 'issue:relate',
-            label: `Add a relation to ${issue.key}`,
+            label: this.t('issue.command.relate', { key: issue.key }),
             icon: '@tui.link',
             shortcut: 'R',
             run: () =>
@@ -298,7 +300,7 @@ export class IssuePage {
           },
           {
             id: 'issue:assign',
-            label: `Assign ${issue.key}`,
+            label: this.t('issue.command.assign', { key: issue.key }),
             icon: '@tui.user-round',
             shortcut: 'A',
             run: () => this.afterPalette(() => this.focusPicker('assignee')),
@@ -310,8 +312,8 @@ export class IssuePage {
   }
 
   protected person(userId: string | null): string {
-    if (userId === null) return 'Someone';
-    return this.emails().get(userId) ?? 'Former member';
+    if (userId === null) return this.t('issue.someone');
+    return this.emails().get(userId) ?? this.t('issue.formerMember');
   }
 
   protected load(): void {
@@ -346,11 +348,15 @@ export class IssuePage {
     } catch (error) {
       if (ref !== this.issueRef()) return;
       if (error instanceof HttpErrorResponse && error.status === 404) {
-        this.title.setTitle('Issue not found · Vectora OS');
+        this.title.setTitle(
+          this.t('page.title', { page: this.t('issue.notFound') }),
+        );
         this.state.set('not-found');
         return;
       }
-      this.loadError.set(errorMessage(error, 'Could not load the issue.'));
+      this.loadError.set(
+        errorMessage(this.t, error, this.t('issue.loadFailed')),
+      );
       this.state.set('error');
     }
   }
@@ -431,7 +437,7 @@ export class IssuePage {
       );
       this.attempt.done();
       this.show(updated);
-      this.announcement.set(`${updated.key} saved`);
+      this.announcement.set(this.t('issue.saved', { key: updated.key }));
       if (field === 'text') {
         this.editing.set(false);
         this.focusAfterRender('.edit-button');
@@ -444,7 +450,9 @@ export class IssuePage {
         this.conflicted = { field, change };
         this.conflictOpen.set(true);
       } else {
-        this.saveError.set(errorMessage(error, 'Could not save the change.'));
+        this.saveError.set(
+          errorMessage(this.t, error, this.t('issue.saveFailed')),
+        );
         this.resetProperties(issue);
       }
     } finally {
@@ -486,7 +494,9 @@ export class IssuePage {
       this.history.set(await this.api.history(latest.id));
       return true;
     } catch (error) {
-      this.saveError.set(errorMessage(error, 'Could not reload the issue.'));
+      this.saveError.set(
+        errorMessage(this.t, error, this.t('issue.reloadFailed')),
+      );
       return false;
     }
   }
@@ -494,7 +504,9 @@ export class IssuePage {
   private show(issue: Issue): void {
     this.issue.set(issue);
     this.resetProperties(issue);
-    this.title.setTitle(`${issue.key} ${issue.title} · Vectora OS`);
+    this.title.setTitle(
+      this.t('page.title', { page: `${issue.key} ${issue.title}` }),
+    );
   }
 
   /** The pickers show the saved values without saving them again. */

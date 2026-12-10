@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { TestBed } from '@angular/core/testing';
+import type { ResolveFn } from '@angular/router';
+import { en } from '@vectora-os/i18n';
 import type { Route } from '@angular/router';
 import { BARE, appRoutes } from './app.routes';
 import { setupPending, signedIn, signedOut } from './auth/auth.guards';
@@ -36,7 +39,10 @@ describe('appRoutes', () => {
         'function',
       );
       expect(route?.component).toBeUndefined();
-      expect(route?.title).toBe(`${item.label} · Vectora OS`);
+      const title = route?.title as ResolveFn<string>;
+      expect(
+        TestBed.runInInjectionContext(() => title({} as never, {} as never)),
+      ).toBe(`${en[item.labelKey]} · Vectora OS`);
     }
   });
 
