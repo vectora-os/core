@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { I18n } from '../i18n/i18n';
-import { LanguageMenu } from '../language-menu/language-menu';
+import { LanguageSelect } from '../language-menu/language-select';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
@@ -45,7 +45,7 @@ import { validationErrors } from './validation-errors';
 @Component({
   selector: 'vec-setup-page',
   imports: [
-    LanguageMenu,
+    LanguageSelect,
     ReactiveFormsModule,
     TuiButton,
     TuiButtonLoading,
@@ -62,7 +62,7 @@ import { validationErrors } from './validation-errors';
     <main class="card" aria-labelledby="setup-title">
       <div class="card-top">
         <img class="logo" alt="" width="59" height="32" [src]="logo()" />
-        <vec-language-menu />
+        <vec-language-select />
       </div>
       <h1 id="setup-title" class="title">{{ t('auth.setupTitle') }}</h1>
       <p class="lead" id="setup-help">
