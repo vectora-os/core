@@ -37,6 +37,9 @@ jobs:
       # The SPDX header lint rule itself (VX-40); the headers are checked by each project's lint.
       - name: SPDX header rule
         run: pnpm spdx:test
+
+      - name: Tests of the hard-coded text lint rule
+        run: pnpm i18n:test
       - name: Nx sync check
         run: pnpm nx sync:check
       - name: Build

@@ -40,3 +40,11 @@ export function acceptedLocale(header: string | null | undefined): Locale {
     .sort((a, b) => b.weight - a.weight);
   return matchLocale(wanted.map(({ tag }) => tag));
 }
+
+/** The locale of a terminal, by the POSIX variables (`uk_UA.UTF-8`); the first one set wins. */
+export function terminalLocale(
+  env: Readonly<Record<string, string | undefined>>,
+): Locale {
+  const value = env['LC_ALL'] || env['LC_MESSAGES'] || env['LANG'] || '';
+  return matchLocale([value.replace(/[_.@].*$/, '')]);
+}

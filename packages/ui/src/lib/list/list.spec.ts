@@ -21,7 +21,13 @@ import { VecList, VecListPrimary, VecListRow } from './list';
         </li>
       }
     </ul>
-    <vec-bulk-bar [count]="list.selected().length" (cleared)="list.clear()">
+    <vec-bulk-bar
+      clearLabel="Clear"
+      label="Selection"
+      [count]="list.selected().length"
+      [countLabel]="list.selected().length + ' selected'"
+      (cleared)="list.clear()"
+    >
       <button type="button">Act</button>
     </vec-bulk-bar>
   `,

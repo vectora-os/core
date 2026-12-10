@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import i18n from '../../tools/i18n/no-hardcoded-text.mjs';
 import nx from '@nx/eslint-plugin';
 import playwright from 'eslint-plugin-playwright';
 import baseConfig from '../../eslint.config.mjs';
@@ -29,9 +30,10 @@ const eslintConfig = [
     },
   },
   {
+    // Templates, inline ones too: every text comes from packages/i18n (VX-152).
     files: ['**/*.html'],
-    // Override or add rules here
-    rules: {},
+    plugins: { i18n },
+    rules: { 'i18n/no-hardcoded-text': 'error' },
   },
   {
     // E2E smoke (Playwright) against the compose stack.

@@ -22,7 +22,7 @@ export const projectsRoutes: Route[] = [
   },
   {
     path: 'new',
-    title: 'New project · Vectora OS',
+    title: pageTitle('projects.new'),
     canActivate: [instanceAdmin],
     loadComponent: () =>
       import('./project-new.page').then((m) => m.ProjectNewPage),
@@ -30,7 +30,7 @@ export const projectsRoutes: Route[] = [
   {
     // The page sets the title to the project's key and name once it loads.
     path: ':projectId',
-    title: 'Project · Vectora OS',
+    title: pageTitle('project.page'),
     loadComponent: () => import('./project.page').then((m) => m.ProjectPage),
   },
   {

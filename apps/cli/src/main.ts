@@ -1,4 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { terminalLocale, translator } from '@vectora-os/i18n';
+import { CATALOGS } from '@vectora-os/i18n/catalogs';
+
+const locale = terminalLocale(process.env);
+const t = translator(locale, CATALOGS[locale]);
+
 const COMMANDS = [
   'backup',
   'restore',
@@ -10,9 +16,9 @@ const COMMANDS = [
 const [command] = process.argv.slice(2);
 
 if (!command || !(COMMANDS as readonly string[]).includes(command)) {
-  console.log(`Usage: vectora <${COMMANDS.join('|')}>`);
+  console.log(t('cli.usage', { commands: COMMANDS.join('|') }));
   process.exitCode = command ? 1 : 0;
 } else {
-  console.error(`vectora ${command}: not implemented yet`);
+  console.error(t('cli.notImplemented', { command }));
   process.exitCode = 1;
 }

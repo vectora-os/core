@@ -25,5 +25,10 @@
     "eslint.config.js",
     "eslint.config.cjs",
     "eslint.config.mjs"
+  ],
+  "references": [
+    {
+      "path": "../../packages/i18n/tsconfig.lib.json"
+    }
   ]
 }

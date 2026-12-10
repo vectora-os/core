@@ -115,3 +115,38 @@ test('the shell in the longest language fits 320 px and stays readable', async (
     expect(await label.evaluate(measureContrast)).toBeGreaterThanOrEqual(4.5);
   }
 });
+
+test('the project screens speak the language and fit 320 px', async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem('vecLocale', 'ru'));
+  await page.goto('/projects/new');
+  await expect(page).toHaveTitle('Новый проект · Vectora OS');
+  await page.setViewportSize({ width: 320, height: 640 });
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+
+  const key = `RU${Date.now().toString(36).toUpperCase().slice(-6)}`;
+  await page.getByRole('textbox', { name: 'Ключ' }).fill(key);
+  await page.getByRole('textbox', { name: 'Название' }).fill('Проверка');
+  await page.getByRole('button', { name: 'Создать проект' }).click();
+
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Проверка' }),
+  ).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Участники' })).toBeVisible();
+  await expect(page.getByText('Владелец')).toBeVisible();
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+
+  // Taiga's own words too: the close button of its dialog.
+  await page.getByRole('button', { name: 'Добавить статус' }).click();
+  await expect(
+    page.getByRole('dialog').getByRole('button', { name: 'Закрыть' }),
+  ).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  await page.goto('/projects');
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Проекты' }),
+  ).toBeVisible();
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+});
