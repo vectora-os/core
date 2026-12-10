@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { inject } from '@angular/core';
+import { I18n } from '../i18n/i18n';
 import { tuiValidationErrorsProvider } from '@taiga-ui/core';
-import { PROJECT_KEY_MESSAGE } from '@vectora-os/contracts';
 
-/** Messages under the project form fields; the key's rule and text come from contracts. */
-export const projectValidationErrors = tuiValidationErrorsProvider({
-  required: 'Required',
-  email: 'Enter a valid email',
-  pattern: PROJECT_KEY_MESSAGE,
-  maxlength: ({ requiredLength }: { requiredLength: number }) =>
-    `At most ${requiredLength} characters`,
+/** Messages under the project form fields; the key's rule comes from contracts. */
+export const projectValidationErrors = tuiValidationErrorsProvider(() => {
+  const { t } = inject(I18n);
+  return {
+    required: () => t('validation.REQUIRED'),
+    email: () => t('validation.INVALID_EMAIL'),
+    pattern: () => t('validation.PROJECT_KEY_FORMAT'),
+    maxlength: ({ requiredLength: count }: { requiredLength: number }) =>
+      t('validation.TOO_LONG', { count }),
+  };
 });

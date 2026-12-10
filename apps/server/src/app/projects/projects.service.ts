@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import {
   type AuthorizeRequest,
   authorize,
@@ -26,17 +26,13 @@ import {
   projectMember,
 } from '@vectora-os/db';
 import { and, asc, count, eq, exists, inArray, or, sql } from 'drizzle-orm';
+import { apiError } from '../http/api-error.js';
 import { DATABASE } from '../database/database.module.js';
 import type { Tx } from '../idempotency/idempotency.service.js';
 import { UsersService } from '../identity/users.service.js';
 import type { Executor } from '../database/executor.js';
 import { DepartmentsService } from './departments.service.js';
-import {
-  conflict,
-  ensureAllowed,
-  isUniqueViolation,
-  userNotFound,
-} from './errors.js';
+import { ensureAllowed, isUniqueViolation, userNotFound } from './errors.js';
 import { claimKey } from './keys.js';
 
 type Db = Database | Tx;
@@ -233,7 +229,9 @@ export class ProjectsService {
       ? (await this.userByEmail(tx, input.ownerEmail)).id
       : principal.userId;
     if (!(await claimKey(tx, input.key, 'project'))) {
-      throw conflict('PROJECT_KEY_TAKEN', `Key ${input.key} is taken`);
+      throw apiError(HttpStatus.CONFLICT, 'PROJECT_KEY_TAKEN', {
+        params: { key: input.key },
+      });
     }
     let row: typeof project.$inferSelect | undefined;
     try {
@@ -248,7 +246,9 @@ export class ProjectsService {
         .returning();
     } catch (error) {
       if (isUniqueViolation(error, 'project_key_key')) {
-        throw conflict('PROJECT_KEY_TAKEN', `Key ${input.key} is taken`);
+        throw apiError(HttpStatus.CONFLICT, 'PROJECT_KEY_TAKEN', {
+          params: { key: input.key },
+        });
       }
       throw error;
     }
@@ -305,8 +305,8 @@ export class ProjectsService {
       return this.presentOne(tx, principal, row);
     }
     const current = await this.load(tx, projectId);
-    throw conflict('VERSION_CONFLICT', 'The project changed meanwhile', {
-      currentVersion: current.version,
+    throw apiError(HttpStatus.CONFLICT, 'VERSION_CONFLICT', {
+      extra: { currentVersion: current.version },
     });
   }
 
@@ -334,7 +334,7 @@ export class ProjectsService {
         .values({ projectId, userId: user.id, role: input.role });
     } catch (error) {
       if (isUniqueViolation(error, 'project_member_project_id_user_id_pk')) {
-        throw conflict('ALREADY_MEMBER', 'This person is already a member');
+        throw apiError(HttpStatus.CONFLICT, 'ALREADY_MEMBER');
       }
       throw error;
     }
@@ -373,8 +373,8 @@ export class ProjectsService {
       )
       .returning({ userId: projectMember.userId });
     if (!row) {
-      throw conflict('VERSION_CONFLICT', 'The membership changed meanwhile', {
-        currentVersion: current.version,
+      throw apiError(HttpStatus.CONFLICT, 'VERSION_CONFLICT', {
+        extra: { currentVersion: current.version },
       });
     }
     this.logMemberChange(principal, projectId, userId, input.role);
@@ -392,8 +392,8 @@ export class ProjectsService {
     await this.lockProject(tx, projectId);
     const current = await this.member(tx, projectId, userId);
     if (current.version !== expectedVersion) {
-      throw conflict('VERSION_CONFLICT', 'The membership changed meanwhile', {
-        currentVersion: current.version,
+      throw apiError(HttpStatus.CONFLICT, 'VERSION_CONFLICT', {
+        extra: { currentVersion: current.version },
       });
     }
     if (current.role === 'owner') await this.keepAnOwner(tx, projectId);
@@ -410,7 +410,7 @@ export class ProjectsService {
 
   private check(principal: UserPrincipal, request: AuthorizeRequest): void {
     if ('projectId' in request && !UUID.test(request.projectId)) {
-      throw new NotFoundException('Project not found');
+      throw apiError(HttpStatus.NOT_FOUND, 'PROJECT_NOT_FOUND');
     }
     ensureAllowed(authorize(principal, request), 'Project');
   }
@@ -424,7 +424,8 @@ export class ProjectsService {
     projectId: string,
     role: ProjectRole,
   ): void {
-    if (!UUID.test(projectId)) throw new NotFoundException('Project not found');
+    if (!UUID.test(projectId))
+      throw apiError(HttpStatus.NOT_FOUND, 'PROJECT_NOT_FOUND');
     const manage = authorize(principal, { action: 'member.manage', projectId });
     if (manage.allowed) return;
     if (
@@ -443,7 +444,7 @@ export class ProjectsService {
       .from(project)
       .where(eq(project.id, projectId))
       .for('update');
-    if (!row) throw new NotFoundException('Project not found');
+    if (!row) throw apiError(HttpStatus.NOT_FOUND, 'PROJECT_NOT_FOUND');
   }
 
   private async keepAnOwner(tx: Tx, projectId: string): Promise<void> {
@@ -457,7 +458,7 @@ export class ProjectsService {
         ),
       );
     if ((row?.owners ?? 0) <= 1) {
-      throw conflict('LAST_OWNER', 'A project needs at least one owner');
+      throw apiError(HttpStatus.CONFLICT, 'LAST_OWNER');
     }
   }
 
@@ -467,7 +468,7 @@ export class ProjectsService {
       .from(project)
       .where(eq(project.id, projectId))
       .limit(1);
-    if (!row) throw new NotFoundException('Project not found');
+    if (!row) throw apiError(HttpStatus.NOT_FOUND, 'PROJECT_NOT_FOUND');
     return row;
   }
 
@@ -478,7 +479,8 @@ export class ProjectsService {
     key: string,
   ): Promise<string> {
     const departmentId = await this.departments.resolveId(key, tx);
-    if (!departmentId) throw new NotFoundException('Department not found');
+    if (!departmentId)
+      throw apiError(HttpStatus.NOT_FOUND, 'DEPARTMENT_NOT_FOUND');
     ensureAllowed(
       authorize(principal, { action: 'department.project.add', departmentId }),
       'Department',
@@ -520,9 +522,10 @@ export class ProjectsService {
   }
 
   private async member(db: Db, projectId: string, userId: string) {
-    if (!UUID.test(userId)) throw new NotFoundException('Member not found');
+    if (!UUID.test(userId))
+      throw apiError(HttpStatus.NOT_FOUND, 'MEMBER_NOT_FOUND');
     const [row] = (await this.memberRows(db, projectId, userId)) ?? [];
-    if (!row) throw new NotFoundException('Member not found');
+    if (!row) throw apiError(HttpStatus.NOT_FOUND, 'MEMBER_NOT_FOUND');
     return row;
   }
 

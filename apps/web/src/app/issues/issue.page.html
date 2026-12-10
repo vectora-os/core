@@ -1,17 +1,17 @@
 @switch (state()) { @case ('loading') {
 <div class="panel panel_padded" role="status">
-  <span class="visually-hidden">Loading the issue</span>
+  <span class="visually-hidden">{{ t('issue.loading') }}</span>
   <span class="skeleton skeleton_title" aria-hidden="true"></span>
   <span class="skeleton skeleton_text" aria-hidden="true"></span>
 </div>
 } @case ('not-found') {
-<h1 class="title">Issue not found</h1>
+<h1 class="title">{{ t('issue.notFound') }}</h1>
 <p class="text">
-  It does not exist or you have no role in its project.
-  <a routerLink="/issues" tuiLink>Back to Issues</a>
+  {{ t('issue.notFoundText') }}
+  <a routerLink="/issues" tuiLink>{{ t('issue.back') }}</a>
 </p>
 } @case ('error') {
-<h1 class="title">Issue</h1>
+<h1 class="title">{{ t('issue.page') }}</h1>
 <div appearance="negative" class="alert" role="alert" size="m" tuiNotification>
   {{ loadError() }}
 </div>
@@ -22,7 +22,7 @@
   type="button"
   (click)="load()"
 >
-  Try again
+  {{ t('common.tryAgain') }}
 </button>
 } @default { @if (issue(); as i) {
 <header class="page-header">
@@ -32,7 +32,7 @@
         class="eyebrow-link"
         [routerLink]="['/projects', i.projectKey, 'issues']"
         ><span class="key key_inline">{{ i.projectKey }}</span>&ngsp;{{
-        project()?.name }} issues</a
+        t('issue.ofProject', { project: project()?.name ?? '' }) }}</a
       >
     </p>
     @if (!editing()) {
@@ -41,7 +41,7 @@
     </h1>
     } @else {
     <h1 class="title">
-      <span class="key key_chip">{{ i.key }}</span>&ngsp;Edit
+      <span class="key key_chip">{{ i.key }}</span>&ngsp;{{ t('common.edit') }}
     </h1>
     }
   </div>
@@ -52,12 +52,12 @@
     class="edit-button"
     iconStart="@tui.pencil"
     size="m"
-    title="Edit (E)"
+    [attr.title]="t('issue.editShortcut')"
     tuiButton
     type="button"
     (click)="edit()"
   >
-    Edit <kbd class="button-kbd" aria-hidden="true">E</kbd>
+    {{ t('common.edit') }} <kbd class="button-kbd" aria-hidden="true">E</kbd>
   </button>
   }
 </header>
@@ -72,7 +72,9 @@
   <div class="project-main">
     @if (editing()) {
     <section class="panel panel_padded" aria-labelledby="edit-title">
-      <h2 class="section-title" id="edit-title">Title and description</h2>
+      <h2 class="section-title" id="edit-title">
+        {{ t('issue.textSection') }}
+      </h2>
       <form
         class="form form_wide"
         novalidate
@@ -83,7 +85,7 @@
         (ngSubmit)="saveText()"
       >
         <label class="field" tuiLabel>
-          Title
+          {{ t('issue.titleField') }}
           <tui-textfield>
             <input
               aria-describedby="issue-title-error"
@@ -95,7 +97,7 @@
         </label>
         <tui-error formControlName="title" id="issue-title-error" />
         <label class="field" tuiLabel>
-          Description (Markdown)
+          {{ t('issue.descriptionMarkdown') }}
           <tui-textfield>
             <textarea
               aria-describedby="issue-description-error"
@@ -114,7 +116,7 @@
             type="submit"
             [loading]="saving() === 'text'"
           >
-            Save
+            {{ t('common.save') }}
           </button>
           <button
             appearance="secondary"
@@ -123,21 +125,24 @@
             type="button"
             (click)="cancel()"
           >
-            Cancel
+            {{ t('common.cancel') }}
           </button>
           <span class="hint" aria-hidden="true"
-            ><kbd>Ctrl</kbd><kbd>Enter</kbd>save <kbd>Esc</kbd>cancel</span
+            ><kbd>Ctrl</kbd><kbd>Enter</kbd>{{ t('hint.save') }}
+            <kbd>Esc</kbd>{{ t('hint.cancel') }}</span
           >
         </div>
       </form>
     </section>
     } @else {
     <section class="panel panel_padded" aria-labelledby="description-title">
-      <h2 class="section-title" id="description-title">Description</h2>
+      <h2 class="section-title" id="description-title">
+        {{ t('issue.description') }}
+      </h2>
       @if (i.description) {
       <vec-markdown [source]="i.description" />
       } @else {
-      <p class="text">No description.</p>
+      <p class="text">{{ t('issue.noDescription') }}</p>
       }
     </section>
     }
@@ -149,7 +154,7 @@
     />
 
     <section class="panel panel_padded" aria-labelledby="history-title">
-      <h2 class="section-title" id="history-title">Status history</h2>
+      <h2 class="section-title" id="history-title">{{ t('issue.history') }}</h2>
       <ol class="history">
         @for (entry of history(); track $index) {
         <li class="history-entry">
@@ -160,8 +165,8 @@
           />
           <span class="history-text">
             @if (entry.fromStatus; as from) { {{ from.name }} → {{
-            entry.toStatus.name }} } @else { Created in {{ entry.toStatus.name
-            }} }
+            entry.toStatus.name }} } @else { {{ t('issue.createdIn', { status:
+            entry.toStatus.name }) }} }
             <span class="history-meta">
               · {{ person(entry.changedBy) }} ·
               <time [attr.datetime]="entry.changedAt"
@@ -179,11 +184,15 @@
     class="panel panel_padded properties"
     aria-labelledby="properties-title"
   >
-    <h2 class="section-title" id="properties-title">Properties</h2>
+    <h2 class="section-title" id="properties-title">
+      {{ t('issue.properties') }}
+    </h2>
     @if (canEdit()) {
     <form class="pickers" [formGroup]="properties">
       <label class="field" tuiLabel>
-        <span class="picker-label">Status <kbd aria-hidden="true">S</kbd></span>
+        <span class="picker-label"
+          >{{ t('issue.status') }} <kbd aria-hidden="true">S</kbd></span
+        >
         <tui-textfield
           tuiChevron
           [content]="statusOption"
@@ -212,7 +221,7 @@
       </ng-template>
       <label class="field" tuiLabel>
         <span class="picker-label"
-          >Priority <kbd aria-hidden="true">P</kbd></span
+          >{{ t('issue.priority') }} <kbd aria-hidden="true">P</kbd></span
         >
         <tui-textfield
           tuiChevron
@@ -232,7 +241,7 @@
       </label>
       <label class="field" tuiLabel>
         <span class="picker-label"
-          >Assignee <kbd aria-hidden="true">A</kbd></span
+          >{{ t('issue.assignee') }} <kbd aria-hidden="true">A</kbd></span
         >
         <tui-textfield
           tuiChevron
@@ -254,7 +263,7 @@
     } @else {
     <dl class="facts">
       <div class="fact">
-        <dt>Status</dt>
+        <dt>{{ t('issue.status') }}</dt>
         <dd class="value">
           <tui-icon
             class="status-icon"
@@ -265,32 +274,32 @@
         </dd>
       </div>
       <div class="fact">
-        <dt>Priority</dt>
+        <dt>{{ t('issue.priority') }}</dt>
         <dd class="value">
           <tui-icon
             class="priority-icon"
             [class]="'priority_' + i.priority"
             [icon]="priorityIcon[i.priority]"
           />
-          {{ priorityLabel[i.priority] }}
+          {{ t(priorityLabel[i.priority]) }}
         </dd>
       </div>
       <div class="fact">
-        <dt>Assignee</dt>
+        <dt>{{ t('issue.assignee') }}</dt>
         <dd>{{ assigneeName(i.assigneeId ?? 'none') }}</dd>
       </div>
     </dl>
     }
     <dl class="facts facts_meta">
       <div class="fact">
-        <dt>Created</dt>
+        <dt>{{ t('issue.createdAt') }}</dt>
         <dd>
           <time [attr.datetime]="i.createdAt">{{ ago(i.createdAt) }}</time>
-          by {{ person(i.createdBy) }}
+          {{ t('issue.createdBy', { person: person(i.createdBy) }) }}
         </dd>
       </div>
       <div class="fact">
-        <dt>Updated</dt>
+        <dt>{{ t('issue.updatedAt') }}</dt>
         <dd>
           <time [attr.datetime]="i.updatedAt">{{ ago(i.updatedAt) }}</time>
         </dd>

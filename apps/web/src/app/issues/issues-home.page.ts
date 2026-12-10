@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { I18n } from '../i18n/i18n';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -33,17 +34,17 @@ import { ProjectsApi } from '../projects/projects.api';
   template: `
     <header class="page-header">
       <div class="page-heading">
-        <p class="eyebrow">Work</p>
-        <h1 class="title">Issues</h1>
+        <p class="eyebrow">{{ t('nav.work') }}</p>
+        <h1 class="title">{{ t('issues.title') }}</h1>
         <p class="lead">
-          Issues live in projects. Choose one to see its issues.
+          {{ t('issues.homeLead') }}
         </p>
       </div>
     </header>
     @switch (state()) {
       @case ('loading') {
         <div class="panel" role="status">
-          <span class="visually-hidden">Loading projects</span>
+          <span class="visually-hidden">{{ t('issues.loadingProjects') }}</span>
           @for (row of skeletonRows; track row) {
             <div class="row row_skeleton" aria-hidden="true">
               <span class="skeleton skeleton_key"></span>
@@ -69,22 +70,21 @@ import { ProjectsApi } from '../projects/projects.api';
           type="button"
           (click)="load()"
         >
-          Try again
+          {{ t('common.tryAgain') }}
         </button>
       }
       @default {
         @if (projects().length === 0) {
           <div class="empty">
             <tui-icon class="empty-icon" icon="@tui.folder" />
-            <h2 class="empty-title">No projects yet</h2>
+            <h2 class="empty-title">{{ t('issues.noProjects') }}</h2>
             <p class="text">
-              Issues belong to a project. Once you have a role in one, its
-              issues appear here.
-              <a routerLink="/projects" tuiLink>Go to Projects</a>
+              {{ t('issues.noProjectsText') }}
+              <a routerLink="/projects" tuiLink>{{ t('page.goToProjects') }}</a>
             </p>
           </div>
         } @else {
-          <ul aria-label="Projects" class="panel list" vecList>
+          <ul [attr.aria-label]="t('nav.projects')" class="panel list" vecList>
             @for (project of projects(); track project.id) {
               <li class="row item" [vecListRow]="project.id">
                 <span class="key">{{ project.key }}</span>
@@ -98,8 +98,8 @@ import { ProjectsApi } from '../projects/projects.api';
             }
           </ul>
           <p class="list-hint">
-            <span><kbd>J</kbd><kbd>K</kbd>move</span>
-            <span><kbd>Enter</kbd>open issues</span>
+            <span><kbd>J</kbd><kbd>K</kbd>{{ t('hint.move') }}</span>
+            <span><kbd>Enter</kbd>{{ t('hint.openIssues') }}</span>
           </p>
         }
       }
@@ -109,6 +109,7 @@ import { ProjectsApi } from '../projects/projects.api';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class IssuesHomePage {
+  protected readonly t = inject(I18n).t;
   private readonly api = inject(ProjectsApi);
   private readonly pending = inject(PendingTasks);
   private readonly router = inject(Router);
@@ -144,7 +145,9 @@ export class IssuesHomePage {
       this.projects.set(projects);
       this.state.set('ready');
     } catch (error) {
-      this.error.set(errorMessage(error, 'Could not load projects.'));
+      this.error.set(
+        errorMessage(this.t, error, this.t('issues.loadProjectsFailed')),
+      );
       this.state.set('error');
     }
   }

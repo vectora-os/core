@@ -11,6 +11,9 @@
       "path": "../../packages/ui"
     },
     {
+      "path": "../../packages/i18n/tsconfig.lib.json"
+    },
+    {
       "path": "../../packages/contracts/tsconfig.lib.json"
     }
   ]

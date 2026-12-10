@@ -1,9 +1,9 @@
 <ng-template
-  [tuiDialogOptions]="{ label: 'Command palette', size: 's' }"
+  [tuiDialogOptions]="{ label: t('palette.title'), size: 's' }"
   [(tuiDialog)]="open"
 >
   <tui-textfield class="query">
-    <label tuiLabel for="vec-palette-query">Type a command</label>
+    <label tuiLabel for="vec-palette-query">{{ t('palette.query') }}</label>
     <input
       #queryInput
       id="vec-palette-query"
@@ -15,7 +15,12 @@
       (keydown.enter.prevent)="onEnter($event)"
     />
   </tui-textfield>
-  <tui-data-list #list aria-label="Commands" size="l" [emptyContent]="empty">
+  <tui-data-list
+    #list
+    [attr.aria-label]="t('palette.commands')"
+    size="l"
+    [emptyContent]="empty"
+  >
     @for (command of matches(); track command.id) {
     <button
       tuiOption
@@ -34,5 +39,5 @@
 
 <!-- Taiga renders its empty state in the tertiary text colour, which is below AA on the dialog. -->
 <ng-template #empty>
-  <span class="empty">No matching commands</span>
+  <span class="empty">{{ t('palette.empty') }}</span>
 </ng-template>

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { I18n } from '../i18n/i18n';
 import {
   CdkDrag,
   type CdkDragDrop,
@@ -25,14 +26,13 @@ import { RouterLink } from '@angular/router';
 import { TuiDropdown, TuiIcon, TuiTextfield } from '@taiga-ui/core';
 import { TuiChevron, TuiDataListWrapper, TuiSelect } from '@taiga-ui/kit';
 import {
-  ISSUE_PRIORITY_LABEL,
   type Issue,
   type IssueStatus,
   type IssueStatusRef,
 } from '@vectora-os/contracts';
 import { errorCode, errorMessage } from '../auth/error-message';
 import { newIdempotencyKey } from '../projects/projects.api';
-import { PRIORITY_ICON, STATUS_ICON } from './issue-display';
+import { PRIORITY_ICON, PRIORITY_LABEL, STATUS_ICON } from './issue-display';
 import { IssuesApi } from './issues.api';
 import { StatusLabel } from './status-label';
 
@@ -105,7 +105,7 @@ type Direction = 'up' | 'down' | 'left' | 'right';
                       [class]="'priority_' + issue.priority"
                       [icon]="priorityIcon[issue.priority]"
                     />
-                    {{ priorityLabel[issue.priority] }}
+                    {{ t(priorityLabel[issue.priority]) }}
                   </span>
                 </div>
                 <a
@@ -133,7 +133,9 @@ type Direction = 'up' | 'down' | 'left' | 'right';
                     >
                       <input
                         tuiSelect
-                        [attr.aria-label]="'Status of ' + issue.key"
+                        [attr.aria-label]="
+                          t('board.statusOf', { key: issue.key })
+                        "
                         [disabled]="saving().has(issue.id)"
                         [ngModel]="shownStatus(issue)"
                         (ngModelChange)="move(issue, $event, false)"
@@ -148,18 +150,24 @@ type Direction = 'up' | 'down' | 'left' | 'right';
                 </div>
               </li>
             } @empty {
-              <li class="column-empty">No issues</li>
+              <li class="column-empty">{{ t('board.emptyColumn') }}</li>
             }
           </ul>
         </section>
       }
     </div>
     <p class="list-hint">
-      <span><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd>move focus</span>
+      <span
+        ><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd
+        >{{ t('hint.moveFocus') }}</span
+      >
       @if (canEdit()) {
-        <span><kbd>Shift</kbd><kbd>←</kbd><kbd>→</kbd>move the issue</span>
+        <span
+          ><kbd>Shift</kbd><kbd>←</kbd><kbd>→</kbd
+          >{{ t('hint.moveIssue') }}</span
+        >
       }
-      <span><kbd>Enter</kbd>open</span>
+      <span><kbd>Enter</kbd>{{ t('hint.open') }}</span>
     </p>
     @if (message(); as text) {
       <p class="board-message" role="status">{{ text }}</p>
@@ -178,6 +186,7 @@ type Direction = 'up' | 'down' | 'left' | 'right';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class IssueBoard {
+  protected readonly t = inject(I18n).t;
   private readonly api = inject(IssuesApi);
   private readonly pending = inject(PendingTasks);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -198,7 +207,7 @@ export class IssueBoard {
     () => this.allStatuses() ?? this.statuses(),
   );
   protected readonly statusIcon = STATUS_ICON;
-  protected readonly priorityLabel = ISSUE_PRIORITY_LABEL;
+  protected readonly priorityLabel = PRIORITY_LABEL;
   protected readonly priorityIcon = PRIORITY_ICON;
 
   /** Moves on their way to the server, shown at once (docs/ux.md §2). */
@@ -219,8 +228,8 @@ export class IssueBoard {
   });
 
   protected assignee(issue: Issue): string {
-    if (issue.assigneeId === null) return 'Unassigned';
-    return this.emails().get(issue.assigneeId) ?? 'Former member';
+    if (issue.assigneeId === null) return this.t('issue.unassigned');
+    return this.emails().get(issue.assigneeId) ?? this.t('issue.formerMember');
   }
 
   protected dropped(event: CdkDragDrop<IssueStatus, IssueStatus, Issue>): void {
@@ -319,15 +328,24 @@ export class IssueBoard {
           newIdempotencyKey(),
         );
         this.changed.emit(updated);
-        this.message.set(`${updated.key} moved to ${updated.status.name}`);
+        this.message.set(
+          this.t('board.moved', {
+            key: updated.key,
+            status: updated.status.name,
+          }),
+        );
       } catch (error) {
         if (errorCode(error) === 'VERSION_CONFLICT') {
           await this.showLatest(issue);
         } else {
           this.message.set(
             error instanceof HttpErrorResponse && error.status === 404
-              ? `${issue.key} is no longer here.`
-              : errorMessage(error, `Could not move ${issue.key}.`),
+              ? this.t('board.gone', { key: issue.key })
+              : errorMessage(
+                  this.t,
+                  error,
+                  this.t('board.moveFailed', { key: issue.key }),
+                ),
           );
         }
       } finally {
@@ -345,11 +363,15 @@ export class IssueBoard {
     try {
       const latest = await this.api.get(issue.id);
       this.changed.emit(latest);
-      this.message.set(
-        `${issue.key} changed meanwhile and was not moved. It shows its latest state now; move it again if needed.`,
-      );
+      this.message.set(this.t('board.conflict', { key: issue.key }));
     } catch (error) {
-      this.message.set(errorMessage(error, `Could not reload ${issue.key}.`));
+      this.message.set(
+        errorMessage(
+          this.t,
+          error,
+          this.t('board.reloadFailed', { key: issue.key }),
+        ),
+      );
     }
   }
 }

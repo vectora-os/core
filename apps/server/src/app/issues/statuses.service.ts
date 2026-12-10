@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import {
-  ConflictException,
   HttpStatus,
   Inject,
   Injectable,
   Logger,
-  NotFoundException,
   type OnModuleInit,
-  UnprocessableEntityException,
 } from '@nestjs/common';
+import { apiError } from '../http/api-error.js';
 import { authorize, type UserPrincipal } from '@vectora-os/authz';
 import {
   type CreateIssueStatusRequest,
@@ -62,34 +60,6 @@ export function toStatusRef(row: StatusRow): IssueStatusRef {
 
 const canBeDefault = (type: string) =>
   (ISSUE_DEFAULT_STATUS_TYPES as readonly string[]).includes(type);
-
-function unprocessable(
-  code: string,
-  message: string,
-  extra: Record<string, unknown> = {},
-): never {
-  throw new UnprocessableEntityException({
-    statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
-    error: 'Unprocessable Entity',
-    code,
-    message,
-    ...extra,
-  });
-}
-
-function conflict(
-  code: string,
-  message: string,
-  extra: Record<string, unknown> = {},
-): never {
-  throw new ConflictException({
-    statusCode: HttpStatus.CONFLICT,
-    error: 'Conflict',
-    code,
-    message,
-    ...extra,
-  });
-}
 
 const isUniqueViolation = (error: unknown, constraint: string) => {
   const cause = (error as { cause?: { code?: string; constraint?: string } })
@@ -145,7 +115,8 @@ export class IssueStatusesService implements OnModuleInit {
       'Project',
     );
     const rows = await this.rowsOf(this.db, projectId);
-    if (rows.length === 0) throw new NotFoundException('Project not found');
+    if (rows.length === 0)
+      throw apiError(HttpStatus.NOT_FOUND, 'PROJECT_NOT_FOUND');
     return rows.map(toStatus);
   }
 
@@ -180,10 +151,7 @@ export class IssueStatusesService implements OnModuleInit {
           .for('key share')
       : [];
     if (!row) {
-      unprocessable(
-        'STATUS_NOT_IN_PROJECT',
-        'The status must be one of the project’s statuses',
-      );
+      throw apiError(HttpStatus.UNPROCESSABLE_ENTITY, 'STATUS_NOT_IN_PROJECT');
     }
     return row;
   }
@@ -196,10 +164,9 @@ export class IssueStatusesService implements OnModuleInit {
   ): Promise<IssueStatus> {
     const rows = await this.lockSet(tx, principal, projectId);
     if (rows.length >= ISSUE_STATUSES_MAX) {
-      unprocessable(
-        'TOO_MANY_STATUSES',
-        `A project has at most ${ISSUE_STATUSES_MAX} statuses`,
-      );
+      throw apiError(HttpStatus.UNPROCESSABLE_ENTITY, 'TOO_MANY_STATUSES', {
+        params: { count: ISSUE_STATUSES_MAX },
+      });
     }
     const position = Math.min(input.position ?? rows.length, rows.length);
     await tx
@@ -241,10 +208,7 @@ export class IssueStatusesService implements OnModuleInit {
     const type = input.type ?? current.type;
     const willBeDefault = current.isDefault || input.isDefault === true;
     if (willBeDefault && !canBeDefault(type)) {
-      unprocessable(
-        'DEFAULT_STATUS_TYPE',
-        'The default status must be of type backlog or unstarted',
-      );
+      throw apiError(HttpStatus.UNPROCESSABLE_ENTITY, 'DEFAULT_STATUS_TYPE');
     }
     if (current.type === 'done' && type !== 'done') {
       this.keepADone(rows, current.id);
@@ -324,10 +288,7 @@ export class IssueStatusesService implements OnModuleInit {
     const rows = await this.lockSet(tx, principal, projectId);
     const current = this.pick(rows, statusId, query.expectedVersion);
     if (current.isDefault) {
-      unprocessable(
-        'DEFAULT_STATUS',
-        'The default status cannot be deleted; make another status the default first',
-      );
+      throw apiError(HttpStatus.UNPROCESSABLE_ENTITY, 'DEFAULT_STATUS');
     }
     if (current.type === 'done') this.keepADone(rows, current.id);
     const [used] = await tx
@@ -340,12 +301,10 @@ export class IssueStatusesService implements OnModuleInit {
         (r) => r.id === query.moveTo?.toLowerCase() && r.id !== current.id,
       );
       if (!target) {
-        unprocessable(
+        throw apiError(
+          HttpStatus.UNPROCESSABLE_ENTITY,
           query.moveTo === undefined ? 'STATUS_IN_USE' : 'MOVE_TO_INVALID',
-          query.moveTo === undefined
-            ? 'Issues have this status: choose another status to move them to'
-            : 'Issues can move only to another status of the project',
-          { issues },
+          { extra: { issues } },
         );
       }
       const moved = await tx
@@ -404,7 +363,8 @@ export class IssueStatusesService implements OnModuleInit {
       .where(eq(issueStatus.projectId, projectId))
       .orderBy(asc(issueStatus.position), asc(issueStatus.id))
       .for('no key update');
-    if (rows.length === 0) throw new NotFoundException('Project not found');
+    if (rows.length === 0)
+      throw apiError(HttpStatus.NOT_FOUND, 'PROJECT_NOT_FOUND');
     return rows;
   }
 
@@ -417,10 +377,10 @@ export class IssueStatusesService implements OnModuleInit {
     const current = isUuid(statusId)
       ? rows.find((r) => r.id === statusId.toLowerCase())
       : undefined;
-    if (!current) throw new NotFoundException('Status not found');
+    if (!current) throw apiError(HttpStatus.NOT_FOUND, 'STATUS_NOT_FOUND');
     if (current.version !== expectedVersion) {
-      conflict('VERSION_CONFLICT', 'The status changed meanwhile', {
-        currentVersion: current.version,
+      throw apiError(HttpStatus.CONFLICT, 'VERSION_CONFLICT', {
+        extra: { currentVersion: current.version },
       });
     }
     return current;
@@ -428,10 +388,7 @@ export class IssueStatusesService implements OnModuleInit {
 
   private keepADone(rows: StatusRow[], leaving: string): void {
     if (!rows.some((r) => r.type === 'done' && r.id !== leaving)) {
-      unprocessable(
-        'LAST_DONE_STATUS',
-        'A project needs at least one status of type done',
-      );
+      throw apiError(HttpStatus.UNPROCESSABLE_ENTITY, 'LAST_DONE_STATUS');
     }
   }
 
@@ -442,10 +399,7 @@ export class IssueStatusesService implements OnModuleInit {
       [row] = await write();
     } catch (error) {
       if (isUniqueViolation(error, 'issue_status_project_id_name_key')) {
-        conflict(
-          'STATUS_NAME_TAKEN',
-          'The project already has a status with this name',
-        );
+        throw apiError(HttpStatus.CONFLICT, 'STATUS_NAME_TAKEN');
       }
       throw error;
     }

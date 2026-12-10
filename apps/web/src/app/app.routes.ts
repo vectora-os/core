@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { pageTitle } from './i18n/page-title';
 import { Route } from '@angular/router';
 import { setupPending, signedIn, signedOut } from './auth/auth.guards';
 import { NAV_ITEMS } from './navigation';
@@ -24,7 +25,7 @@ export const BARE = { bare: true } as const;
 export const appRoutes: Route[] = [
   {
     path: 'sign-in',
-    title: 'Sign in · Vectora OS',
+    title: pageTitle('auth.signInPage'),
     data: BARE,
     canActivate: [signedOut],
     loadComponent: () =>
@@ -32,7 +33,7 @@ export const appRoutes: Route[] = [
   },
   {
     path: 'setup',
-    title: 'Set up · Vectora OS',
+    title: pageTitle('auth.setupPage'),
     data: BARE,
     canActivate: [setupPending],
     loadComponent: () => import('./auth/setup.page').then((m) => m.SetupPage),
@@ -44,14 +45,14 @@ export const appRoutes: Route[] = [
       { path: '', pathMatch: 'full', redirectTo: 'projects' },
       ...NAV_ITEMS.map((item): Route => ({
         path: item.path,
-        title: `${item.label} · Vectora OS`,
+        title: pageTitle(item.labelKey),
         ...(MODULES[item.path]
           ? { loadChildren: MODULES[item.path] }
-          : { data: { section: item.label }, loadComponent: placeholder }),
+          : { data: { section: item.labelKey }, loadComponent: placeholder }),
       })),
       {
         path: '**',
-        title: 'Not found · Vectora OS',
+        title: pageTitle('page.notFound'),
         loadComponent: () =>
           import('./pages/not-found.page').then((m) => m.NotFoundPage),
       },

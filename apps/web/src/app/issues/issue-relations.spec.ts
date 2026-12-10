@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { RELATION_LABEL } from './issue-display';
+import { en } from '@vectora-os/i18n';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -7,7 +9,6 @@ import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { provideTaiga } from '@taiga-ui/core';
 import {
-  ISSUE_RELATION_LABEL,
   type CreateIssueRelationRequest,
   type IssueRelation,
 } from '@vectora-os/contracts';
@@ -102,9 +103,9 @@ async function add(
   );
   if (!input) throw new Error('no relation form');
   // The type list opens in Taiga's portal: choose through the form, as a click on the option does.
-  const value = Object.entries(ISSUE_RELATION_LABEL).find(
-    ([, label]) => label === type,
-  )?.[0];
+  const value = Object.entries(RELATION_LABEL)
+    .map(([v, key]) => [v, en[key]] as const)
+    .find(([, label]) => label === type)?.[0];
   form?.get('type')?.setValue(value);
   input.value = target;
   input.dispatchEvent(new Event('input'));

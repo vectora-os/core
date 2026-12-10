@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { pageTitle } from '../i18n/page-title';
 import { inject } from '@angular/core';
 import { type CanActivateFn, Route, Router } from '@angular/router';
 import { AuthService } from '../auth/auth.service';
@@ -35,7 +36,7 @@ export const projectsRoutes: Route[] = [
   {
     // The page sets the title to the project's key once it loads (VX-123).
     path: ':projectId/issues',
-    title: 'Issues · Vectora OS',
+    title: pageTitle('issues.title'),
     loadComponent: () =>
       import('../issues/project-issues.page').then((m) => m.ProjectIssuesPage),
   },

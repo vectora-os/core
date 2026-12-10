@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { I18n } from '../i18n/i18n';
 import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
@@ -20,7 +21,6 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TuiButton, TuiIcon, TuiLink, TuiNotification } from '@taiga-ui/core';
 import {
   ISSUE_PAGE_SIZE_MAX,
-  ISSUE_PRIORITY_LABEL,
   type Issue,
   type IssueStatus,
   type ProjectMember,
@@ -37,11 +37,11 @@ import { map } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
 import { errorMessage } from '../auth/error-message';
 import { PageCommands } from '../command-palette/page-commands';
-import { relativeTime } from '../format/relative-time';
+
 import { LastProject } from '../projects/last-project';
 import { ProjectsApi } from '../projects/projects.api';
 import { dialogsClosed } from './dialog-focus';
-import { PRIORITY_ICON, STATUS_ICON } from './issue-display';
+import { PRIORITY_ICON, PRIORITY_LABEL, STATUS_ICON } from './issue-display';
 import { IssuesApi } from './issues.api';
 import { IssueBoard } from './issue-board';
 import { NewIssueDialog } from './new-issue-dialog';
@@ -86,6 +86,8 @@ export function parseStatusFilter(
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ProjectIssuesPage {
+  private readonly i18n = inject(I18n);
+  protected readonly t = this.i18n.t;
   private readonly projects = inject(ProjectsApi);
   private readonly issuesApi = inject(IssuesApi);
   /** Loads count as pending work, so the app (and its tests) are stable only once data is in. */
@@ -126,9 +128,9 @@ export class ProjectIssuesPage {
   );
 
   protected readonly statusIcon = STATUS_ICON;
-  protected readonly priorityLabel = ISSUE_PRIORITY_LABEL;
+  protected readonly priorityLabel = PRIORITY_LABEL;
   protected readonly priorityIcon = PRIORITY_ICON;
-  protected readonly updated = (iso: string) => relativeTime(iso);
+  protected readonly updated = this.i18n.ago;
   protected readonly skeletonRows = [1, 2, 3, 4, 5];
 
   protected readonly state = signal<State>('loading');
@@ -190,7 +192,10 @@ export class ProjectIssuesPage {
         const view = this.view() === 'board' ? 'list' : 'board';
         const switchView = {
           id: 'issues:view',
-          label: `Show ${p.key} issues as a ${view}`,
+          label: this.t(
+            view === 'board' ? 'issues.showAsBoard' : 'issues.showAsList',
+            { project: p.key },
+          ),
           icon: view === 'board' ? '@tui.square-kanban' : '@tui.list',
           run: () => this.setView(view),
         };
@@ -199,7 +204,7 @@ export class ProjectIssuesPage {
           switchView,
           {
             id: 'issue:new',
-            label: `New issue in ${p.key}`,
+            label: this.t('issues.newIn', { project: p.key }),
             icon: '@tui.plus',
             shortcut: 'C',
             run: () => this.openCreate(),
@@ -211,7 +216,7 @@ export class ProjectIssuesPage {
 
   protected assignee(issue: Issue): string | null {
     if (issue.assigneeId === null) return null;
-    return this.emails().get(issue.assigneeId) ?? 'Former member';
+    return this.emails().get(issue.assigneeId) ?? this.t('issue.formerMember');
   }
 
   protected isFiltered(status: IssueStatus): boolean {
@@ -300,7 +305,11 @@ export class ProjectIssuesPage {
       this.nextBefore.set(page.nextBefore);
       this.loadedProject = id;
       this.state.set('ready');
-      this.title.setTitle(`${project.key} issues · Vectora OS`);
+      this.title.setTitle(
+        this.t('page.title', {
+          page: this.t('issues.page', { project: project.key }),
+        }),
+      );
       this.lastProject.set(project.key);
       // Old links name the project by UUID or in lower case: show its key in the address instead.
       if (id !== project.key) {
@@ -314,11 +323,15 @@ export class ProjectIssuesPage {
     } catch (error) {
       if (seq !== this.sequence) return;
       if (error instanceof HttpErrorResponse && error.status === 404) {
-        this.title.setTitle('Project not found · Vectora OS');
+        this.title.setTitle(
+          this.t('page.title', { page: this.t('issues.projectNotFound') }),
+        );
         this.state.set('not-found');
         return;
       }
-      this.loadError.set(errorMessage(error, 'Could not load the issues.'));
+      this.loadError.set(
+        errorMessage(this.t, error, this.t('issues.loadFailed')),
+      );
       this.state.set('error');
     }
   }
@@ -337,7 +350,9 @@ export class ProjectIssuesPage {
       this.nextBefore.set(page.nextBefore);
     } catch (error) {
       if (seq !== this.sequence) return;
-      this.loadError.set(errorMessage(error, 'Could not load the issues.'));
+      this.loadError.set(
+        errorMessage(this.t, error, this.t('issues.loadFailed')),
+      );
       this.state.set('error');
     } finally {
       if (seq === this.sequence) this.refreshing.set(false);
@@ -367,7 +382,9 @@ export class ProjectIssuesPage {
       ]);
       this.nextBefore.set(page.nextBefore);
     } catch (error) {
-      this.moreError.set(errorMessage(error, 'Could not load more issues.'));
+      this.moreError.set(
+        errorMessage(this.t, error, this.t('issues.loadMoreFailed')),
+      );
     } finally {
       this.loadingMore.set(false);
     }
@@ -415,9 +432,7 @@ export class ProjectIssuesPage {
   protected onCreated(issue: Issue): void {
     if (!this.shows(issue.status)) {
       this.hiddenCreated.set(issue.key);
-      this.announcement.set(
-        `${issue.key} created. The status filter hides it.`,
-      );
+      this.announcement.set(this.t('issues.createdHidden', { key: issue.key }));
       return;
     }
     this.hiddenCreated.set(null);
@@ -425,7 +440,7 @@ export class ProjectIssuesPage {
       issue,
       ...all.filter((i) => i.id !== issue.id),
     ]);
-    this.announcement.set(`${issue.key} created`);
+    this.announcement.set(this.t('issues.created', { key: issue.key }));
     // The dialog closes right after this; its close handler moves focus to the new row.
     this.createdKey = issue.key;
   }
@@ -436,11 +451,9 @@ export class ProjectIssuesPage {
     const keys = ids.map((id) => byId.get(id)).filter(Boolean);
     try {
       await navigator.clipboard.writeText(keys.join(', '));
-      this.announcement.set(
-        `Copied ${keys.length} ${keys.length === 1 ? 'key' : 'keys'}`,
-      );
+      this.announcement.set(this.t('issues.copied', { count: keys.length }));
     } catch {
-      this.announcement.set('Could not copy: the browser did not allow it.');
+      this.announcement.set(this.t('issues.copyFailed'));
     }
   }
 

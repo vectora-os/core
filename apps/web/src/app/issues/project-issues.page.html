@@ -2,11 +2,11 @@
 <header class="page-header">
   <div class="page-heading">
     <span class="skeleton skeleton_key" aria-hidden="true"></span>
-    <h1 class="title">Issues</h1>
+    <h1 class="title">{{ t('issues.title') }}</h1>
   </div>
 </header>
 <div class="panel" role="status">
-  <span class="visually-hidden">Loading issues</span>
+  <span class="visually-hidden">{{ t('issues.loading') }}</span>
   @for (row of skeletonRows; track row) {
   <div class="row row_skeleton" aria-hidden="true">
     <span class="skeleton skeleton_key"></span>
@@ -16,13 +16,13 @@
   }
 </div>
 } @case ('not-found') {
-<h1 class="title">Project not found</h1>
+<h1 class="title">{{ t('issues.projectNotFound') }}</h1>
 <p class="text">
-  It does not exist or you have no role in it.
-  <a routerLink="/projects" tuiLink>Back to Projects</a>
+  {{ t('issues.projectNotFoundText') }}
+  <a routerLink="/projects" tuiLink>{{ t('issues.backToProjects') }}</a>
 </p>
 } @case ('error') {
-<h1 class="title">Issues</h1>
+<h1 class="title">{{ t('issues.title') }}</h1>
 <div appearance="negative" class="alert" role="alert" size="m" tuiNotification>
   {{ loadError() }}
 </div>
@@ -33,7 +33,7 @@
   type="button"
   (click)="load()"
 >
-  Try again
+  {{ t('common.tryAgain') }}
 </button>
 } @default { @if (project(); as p) {
 <header class="page-header">
@@ -44,7 +44,7 @@
       >
     </p>
     <div class="title-row">
-      <h1 class="title">Issues</h1>
+      <h1 class="title">{{ t('issues.title') }}</h1>
     </div>
   </div>
   @if (canCreate()) {
@@ -53,18 +53,18 @@
     aria-keyshortcuts="c"
     iconStart="@tui.plus"
     size="m"
-    title="New issue (C)"
+    [attr.title]="t('issues.newShortcut')"
     tuiButton
     type="button"
     (click)="openCreate()"
   >
-    New issue <kbd class="button-kbd" aria-hidden="true">C</kbd>
+    {{ t('issues.new') }} <kbd class="button-kbd" aria-hidden="true">C</kbd>
   </button>
   }
 </header>
 
 <div class="toolbar">
-  <div class="view-switch" role="group" aria-label="View">
+  <div class="view-switch" role="group" [attr.aria-label]="t('issues.view')">
     <button
       class="chip"
       type="button"
@@ -72,7 +72,7 @@
       (click)="setView('list')"
     >
       <tui-icon class="status-icon" icon="@tui.list" />
-      List
+      {{ t('issues.list') }}
     </button>
     <button
       class="chip"
@@ -81,17 +81,21 @@
       (click)="setView('board')"
     >
       <tui-icon class="status-icon" icon="@tui.square-kanban" />
-      Board
+      {{ t('issues.board') }}
     </button>
   </div>
-  <div class="filters" role="group" aria-label="Filter by status">
+  <div
+    class="filters"
+    role="group"
+    [attr.aria-label]="t('issues.filterByStatus')"
+  >
     <button
       class="chip"
       type="button"
       [attr.aria-pressed]="statuses().length === 0"
       (click)="setFilter([])"
     >
-      All
+      {{ t('issues.all') }}
     </button>
     @for (status of projectStatuses(); track status.id) {
     <button
@@ -113,7 +117,7 @@
 
 @if (hiddenCreated(); as key) {
 <div appearance="info" class="alert" role="status" size="m" tuiNotification>
-  {{ key }} created. The status filter hides it.
+  {{ t('issues.createdHidden', { key }) }}
   <button
     appearance="secondary"
     size="s"
@@ -121,15 +125,15 @@
     type="button"
     (click)="setFilter([])"
   >
-    Show all
+    {{ t('issues.showAll') }}
   </button>
 </div>
 } @if (issues().length === 0) {
 <div class="empty">
   <tui-icon class="empty-icon" icon="@tui.list-todo" />
   @if (statuses().length) {
-  <h2 class="empty-title">No issues with this status</h2>
-  <p class="text">Change the filter to see the rest.</p>
+  <h2 class="empty-title">{{ t('issues.emptyFiltered') }}</h2>
+  <p class="text">{{ t('issues.emptyFilteredText') }}</p>
   <button
     appearance="secondary"
     size="m"
@@ -137,15 +141,12 @@
     type="button"
     (click)="setFilter([])"
   >
-    Show all issues
+    {{ t('issues.showAllIssues') }}
   </button>
   } @else {
-  <h2 class="empty-title">No issues yet</h2>
+  <h2 class="empty-title">{{ t('issues.empty') }}</h2>
   @if (canCreate()) {
-  <p class="text">
-    Issues hold the work of the project, for people and agents alike. Create the
-    first one, or press <kbd>C</kbd>.
-  </p>
+  <p class="text">{{ t('issues.emptyText', { key: 'C' }) }}</p>
   <button
     appearance="primary"
     aria-keyshortcuts="c"
@@ -155,12 +156,10 @@
     type="button"
     (click)="openCreate()"
   >
-    New issue
+    {{ t('issues.new') }}
   </button>
   } @else {
-  <p class="text">
-    Members of the project create issues; with your role you can read them.
-  </p>
+  <p class="text">{{ t('issues.emptyViewer') }}</p>
   } }
 </div>
 } @else if (view() === 'board') {
@@ -185,12 +184,12 @@
     [disabled]="loadingMore()"
     (click)="loadMore()"
   >
-    {{ loadingMore() ? 'Loading…' : 'Show more' }}
+    {{ loadingMore() ? t('common.loading') : t('common.showMore') }}
   </button>
 </div>
 } } @else {
 <ul
-  aria-label="Issues"
+  [attr.aria-label]="t('issues.title')"
   class="panel list issues"
   vecList
   #list="vecList"
@@ -210,7 +209,7 @@
         class="select"
         tabindex="-1"
         type="checkbox"
-        [attr.aria-label]="'Select ' + issue.key"
+        [attr.aria-label]="t('issues.select', { key: issue.key })"
         [checked]="list.isSelected(issue.id)"
         (click)="list.toggle(issue.id, $event.shiftKey)"
       />
@@ -237,7 +236,9 @@
           [class]="'priority_' + issue.priority"
           [icon]="priorityIcon[issue.priority]"
         />
-        <span class="priority-label">{{ priorityLabel[issue.priority] }}</span>
+        <span class="priority-label"
+          >{{ t(priorityLabel[issue.priority]) }}</span
+        >
       </span>
       @if (assignee(issue); as email) {
       <span class="assignee" [title]="email">
@@ -247,7 +248,7 @@
         <span class="assignee-email">{{ email }}</span>
       </span>
       } @else {
-      <span class="assignee assignee_none">Unassigned</span>
+      <span class="assignee assignee_none">{{ t('issue.unassigned') }}</span>
       }
       <time class="updated" [attr.datetime]="issue.updatedAt">
         {{ updated(issue.updatedAt) }}
@@ -269,20 +270,23 @@
     [disabled]="loadingMore()"
     (click)="loadMore()"
   >
-    {{ loadingMore() ? 'Loading…' : 'Show more' }}
+    {{ loadingMore() ? t('common.loading') : t('common.showMore') }}
   </button>
 </div>
 }
 <p class="list-hint">
-  <span><kbd>J</kbd><kbd>K</kbd>move</span>
-  <span><kbd>X</kbd>select</span>
-  <span><kbd>Enter</kbd>open</span>
+  <span><kbd>J</kbd><kbd>K</kbd>{{ t('hint.move') }}</span>
+  <span><kbd>X</kbd>{{ t('hint.select') }}</span>
+  <span><kbd>Enter</kbd>{{ t('hint.open') }}</span>
   @if (canCreate()) {
-  <span><kbd>C</kbd>new issue</span>
+  <span><kbd>C</kbd>{{ t('hint.newIssue') }}</span>
   }
 </p>
 <vec-bulk-bar
+  [clearLabel]="t('bulk.clear')"
   [count]="list.selected().length"
+  [countLabel]="t('bulk.count', { count: list.selected().length })"
+  [label]="t('bulk.label')"
   (cleared)="list.clear(); list.focusActive()"
 >
   <button
@@ -294,7 +298,7 @@
     type="button"
     (click)="copyKeys(list.selected())"
   >
-    Copy keys
+    {{ t('issues.copyKeys') }}
   </button>
 </vec-bulk-bar>
 }

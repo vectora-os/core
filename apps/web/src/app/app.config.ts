@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { I18n } from './i18n/i18n';
+import { languageInterceptor } from './i18n/language.interceptor';
 import {
   provideHttpClient,
   withFetch,
@@ -7,6 +9,8 @@ import {
 } from '@angular/common/http';
 import {
   ApplicationConfig,
+  inject,
+  provideAppInitializer,
   provideBrowserGlobalErrorListeners,
 } from '@angular/core';
 import { provideRouter, withComponentInputBinding } from '@angular/router';
@@ -29,8 +33,9 @@ export const appConfig: ApplicationConfig = {
         cookieName: CSRF_COOKIE,
         headerName: CSRF_HEADER,
       }),
-      withInterceptors([sessionInterceptor]),
-    ),
+      withInterceptors([languageInterceptor, sessionInterceptor]),
+    ), // The language is known before the first render (VX-151).
+    provideAppInitializer(() => inject(I18n).init()),
     provideTaiga(),
     appValidationErrors,
   ],

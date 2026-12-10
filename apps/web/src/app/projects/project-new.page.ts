@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { I18n } from '../i18n/i18n';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -156,6 +157,7 @@ import { projectValidationErrors } from './validation-errors';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ProjectNewPage {
+  private readonly i18n = inject(I18n);
   private readonly api = inject(ProjectsApi);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
@@ -232,7 +234,9 @@ export class ProjectNewPage {
         await this.router.navigate(['/projects'], { state });
       }
     } catch (error) {
-      this.error.set(errorMessage(error, 'Could not create the project.'));
+      this.error.set(
+        errorMessage(this.i18n.t, error, 'Could not create the project.'),
+      );
     } finally {
       this.submitting.set(false);
     }

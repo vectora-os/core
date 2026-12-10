@@ -97,7 +97,7 @@ All schemas are in `packages/contracts` (`auth.ts`).
 | `POST /api/auth/logout` | session + CSRF → `204`, cookies cleared; without a live session also `204` |
 | `GET /api/auth/me` | session → `{ user }`; `401` without one |
 
-`user` is `{ id, email, instanceAdmin }`, nothing more. Errors follow `ApiError`: `{ statusCode, error?, message, issues? }`, where `issues` lists field paths and messages, never the values sent.
+`user` is `{ id, email, instanceAdmin }`, nothing more. Errors follow `ApiError`: `{ statusCode, error?, code?, message, params?, issues? }`. `code` is machine-readable (`error-codes.ts`), `message` is its text in the language of `Accept-Language` (English, Ukrainian or Russian), and `issues` lists the path, code and message of each invalid field, never the values sent.
 
 These session endpoints take no `idempotencyKey` or `expectedVersion`. That is an accepted exemption from the project invariant (VX-ADR-32): every sign-in must create a fresh session, setup is serialized by a lock and answers `409` once done, and sign-out is idempotent by nature.
 

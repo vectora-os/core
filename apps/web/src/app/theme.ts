@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import type { PlainKey } from '@vectora-os/i18n';
 import { DOCUMENT } from '@angular/common';
 import { Injectable, effect, inject, signal } from '@angular/core';
 import { TUI_DARK_MODE } from '@taiga-ui/core';
@@ -19,18 +20,18 @@ export type ThemeMode = 'light' | 'dark' | 'system';
 
 export const THEME_MODES: readonly ThemeMode[] = ['light', 'dark', 'system'];
 
-/** Display names, also used by the palette. */
-export const FAMILY_LABELS: Record<ThemeFamily, string> = {
-  aqua: 'Aqua',
-  luminous: 'Luminous',
-  meadow: 'Meadow',
-  orchid: 'Orchid',
+/** Display names (message keys), also used by the palette. */
+export const FAMILY_LABELS: Record<ThemeFamily, PlainKey> = {
+  aqua: 'theme.family.aqua',
+  luminous: 'theme.family.luminous',
+  meadow: 'theme.family.meadow',
+  orchid: 'theme.family.orchid',
 };
 
-export const MODE_LABELS: Record<ThemeMode, string> = {
-  light: 'Light',
-  dark: 'Dark',
-  system: 'System',
+export const MODE_LABELS: Record<ThemeMode, PlainKey> = {
+  light: 'theme.mode.light',
+  dark: 'theme.mode.dark',
+  system: 'theme.mode.system',
 };
 
 type View = Pick<Window, 'localStorage'> | null | undefined;

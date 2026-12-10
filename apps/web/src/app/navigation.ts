@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import type { PlainKey } from '@vectora-os/i18n';
 
 /** A top-level section of the workspace: one sidebar entry, one lazy route, one palette command. */
 export interface NavItem {
   readonly path: string;
-  readonly label: string;
+  readonly labelKey: PlainKey;
   /** Taiga UI icon name (`@tui.<lucide name>`). */
   readonly icon: string;
 }
@@ -11,7 +12,7 @@ export interface NavItem {
 /** A titled group of sections in the sidebar. A group without a title sits apart at the bottom. */
 export interface NavGroup {
   readonly id: string;
-  readonly title: string | null;
+  readonly titleKey: PlainKey | null;
   readonly items: readonly NavItem[];
 }
 
@@ -19,33 +20,39 @@ export interface NavGroup {
 export const NAV_GROUPS: readonly NavGroup[] = [
   {
     id: 'work',
-    title: 'Work',
+    titleKey: 'nav.work',
     items: [
-      { path: 'projects', label: 'Projects', icon: '@tui.folder' },
-      { path: 'issues', label: 'Issues', icon: '@tui.list-todo' },
+      { path: 'projects', labelKey: 'nav.projects', icon: '@tui.folder' },
+      { path: 'issues', labelKey: 'nav.issues', icon: '@tui.list-todo' },
     ],
   },
   {
     id: 'knowledge',
-    title: 'Knowledge',
+    titleKey: 'nav.knowledgeGroup',
     items: [
-      { path: 'documents', label: 'Documents', icon: '@tui.file-text' },
-      { path: 'decisions', label: 'Decisions', icon: '@tui.scale' },
-      { path: 'knowledge', label: 'Knowledge', icon: '@tui.book-open' },
+      { path: 'documents', labelKey: 'nav.documents', icon: '@tui.file-text' },
+      { path: 'decisions', labelKey: 'nav.decisions', icon: '@tui.scale' },
+      { path: 'knowledge', labelKey: 'nav.knowledge', icon: '@tui.book-open' },
     ],
   },
   {
     id: 'agents',
-    title: 'Agents',
+    titleKey: 'nav.agentsGroup',
     items: [
-      { path: 'agents', label: 'Agents', icon: '@tui.bot' },
-      { path: 'approvals', label: 'Approvals', icon: '@tui.shield-check' },
+      { path: 'agents', labelKey: 'nav.agents', icon: '@tui.bot' },
+      {
+        path: 'approvals',
+        labelKey: 'nav.approvals',
+        icon: '@tui.shield-check',
+      },
     ],
   },
   {
     id: 'settings',
-    title: null,
-    items: [{ path: 'settings', label: 'Settings', icon: '@tui.settings' }],
+    titleKey: null,
+    items: [
+      { path: 'settings', labelKey: 'nav.settings', icon: '@tui.settings' },
+    ],
   },
 ];
 

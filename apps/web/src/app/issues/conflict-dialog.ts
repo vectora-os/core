@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { I18n } from '../i18n/i18n';
 import {
   ChangeDetectionStrategy,
   Component,
+  inject,
   input,
   model,
   output,
@@ -18,16 +20,18 @@ import { TuiButton, TuiDialog } from '@taiga-ui/core';
   imports: [TuiButton, TuiDialog],
   template: `
     <ng-template
-      [tuiDialogOptions]="{ label: 'Someone changed ' + issueKey(), size: 's' }"
+      [tuiDialogOptions]="{
+        label: t('conflict.title', { key: issueKey() }),
+        size: 's',
+      }"
       [(tuiDialog)]="open"
     >
       <p class="text">
-        {{ issueKey() }} changed after you opened it, so your change was not
-        saved. Apply it to the latest version, or drop it and see what changed.
+        {{ t('conflict.text', { key: issueKey() }) }}
       </p>
       <div class="actions">
         <button size="m" tuiButton type="button" (click)="reapply.emit()">
-          Apply my change
+          {{ t('conflict.apply') }}
         </button>
         <button
           appearance="secondary"
@@ -36,7 +40,7 @@ import { TuiButton, TuiDialog } from '@taiga-ui/core';
           type="button"
           (click)="discard.emit()"
         >
-          Show the latest
+          {{ t('conflict.latest') }}
         </button>
       </div>
     </ng-template>
@@ -57,6 +61,7 @@ import { TuiButton, TuiDialog } from '@taiga-ui/core';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class IssueConflictDialog {
+  protected readonly t = inject(I18n).t;
   readonly open = model(false);
   readonly issueKey = input.required<string>();
   readonly reapply = output();

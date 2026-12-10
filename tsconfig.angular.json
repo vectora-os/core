@@ -11,7 +11,8 @@
     "rootDir": ".",
     "paths": {
       "@vectora-os/ui": ["./packages/ui/src/index.ts"],
-      "@vectora-os/contracts": ["./packages/contracts/src/index.ts"]
+      "@vectora-os/contracts": ["./packages/contracts/src/index.ts"],
+      "@vectora-os/i18n": ["./packages/i18n/src/index.ts"]
     }
   }
 }

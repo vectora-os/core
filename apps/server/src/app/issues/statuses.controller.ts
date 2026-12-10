@@ -6,7 +6,6 @@ import {
   Get,
   HttpStatus,
   Inject,
-  NotFoundException,
   Param,
   Patch,
   Post,
@@ -16,6 +15,7 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
+import { apiError } from '../http/api-error.js';
 import type { UserPrincipal } from '@vectora-os/authz';
 import {
   CreateIssueStatusRequest,
@@ -162,13 +162,13 @@ export class IssueStatusesController {
   }
 
   private statusId(ref: string): string {
-    if (!isUuid(ref)) throw new NotFoundException('Status not found');
+    if (!isUuid(ref)) throw apiError(HttpStatus.NOT_FOUND, 'STATUS_NOT_FOUND');
     return ref.toLowerCase();
   }
 
   private async projectId(ref: string): Promise<string> {
     const projectId = await this.projects.resolveId(ref);
-    if (!projectId) throw new NotFoundException('Project not found');
+    if (!projectId) throw apiError(HttpStatus.NOT_FOUND, 'PROJECT_NOT_FOUND');
     return projectId;
   }
 

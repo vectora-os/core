@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { I18n } from '../i18n/i18n';
+import { LanguageMenu } from '../language-menu/language-menu';
+import type { PlainKey } from '@vectora-os/i18n';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -37,6 +40,7 @@ export const SETUP_TAKEN = 'setup';
 @Component({
   selector: 'vec-sign-in-page',
   imports: [
+    LanguageMenu,
     ReactiveFormsModule,
     TuiButton,
     TuiButtonLoading,
@@ -51,10 +55,13 @@ export const SETUP_TAKEN = 'setup';
   providers: [validationErrors],
   template: `
     <main class="card" aria-labelledby="sign-in-title">
-      <img class="logo" alt="" width="59" height="32" [src]="logo()" />
-      <h1 id="sign-in-title" class="title">Sign in to Vectora OS</h1>
-      <p class="lead">Use the email and password of your account.</p>
-      @if (notice(); as text) {
+      <div class="card-top">
+        <img class="logo" alt="" width="59" height="32" [src]="logo()" />
+        <vec-language-menu />
+      </div>
+      <h1 id="sign-in-title" class="title">{{ t('auth.signInTitle') }}</h1>
+      <p class="lead">{{ t('auth.signInLead') }}</p>
+      @if (notice(); as key) {
         <div
           appearance="info"
           class="alert"
@@ -62,7 +69,7 @@ export const SETUP_TAKEN = 'setup';
           size="m"
           tuiNotification
         >
-          {{ text }}
+          {{ t(key) }}
         </div>
       }
       @if (error(); as message) {
@@ -78,7 +85,7 @@ export const SETUP_TAKEN = 'setup';
       }
       <form class="form" novalidate [formGroup]="form" (ngSubmit)="submit()">
         <label class="field" tuiLabel>
-          Email
+          {{ t('auth.email') }}
           <tui-textfield>
             <input
               aria-describedby="sign-in-email-error"
@@ -91,7 +98,7 @@ export const SETUP_TAKEN = 'setup';
         </label>
         <tui-error formControlName="email" id="sign-in-email-error" />
         <label class="field" tuiLabel>
-          Password
+          {{ t('auth.password') }}
           <tui-textfield>
             <input
               aria-describedby="sign-in-password-error"
@@ -111,7 +118,7 @@ export const SETUP_TAKEN = 'setup';
           type="submit"
           [loading]="submitting()"
         >
-          Sign in
+          {{ t('auth.signIn') }}
         </button>
       </form>
     </main>
@@ -120,6 +127,7 @@ export const SETUP_TAKEN = 'setup';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class SignInPage {
+  protected readonly t = inject(I18n).t;
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
@@ -135,11 +143,11 @@ export class SignInPage {
   protected readonly error = signal<string | null>(null);
 
   /** Why the visitor is here, from the query string: fixed texts only, never the value itself. */
-  protected readonly notice = signal<string | null>(
+  protected readonly notice = signal<PlainKey | null>(
     this.route.snapshot.queryParamMap.has(UNAVAILABLE)
-      ? 'Cannot reach the server. Check the connection, then sign in.'
+      ? 'auth.unreachable'
       : this.route.snapshot.queryParamMap.get(SETUP_TAKEN) === 'taken'
-        ? 'This instance is already set up. Sign in with an existing account.'
+        ? 'auth.alreadySetUp'
         : null,
   );
 
@@ -170,7 +178,7 @@ export class SignInPage {
       );
     } catch (error) {
       this.form.controls.password.reset();
-      this.error.set(errorMessage(error, 'Sign-in failed. Try again.'));
+      this.error.set(errorMessage(this.t, error, this.t('auth.signInFailed')));
     } finally {
       this.submitting.set(false);
     }

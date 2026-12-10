@@ -1,23 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import {
-  ConflictException,
-  ForbiddenException,
+  type HttpException,
   HttpStatus,
   InternalServerErrorException,
-  NotFoundException,
-  UnprocessableEntityException,
 } from '@nestjs/common';
 import { type AuthorizeDecision, denialStatus } from '@vectora-os/authz';
-
-export function conflict(code: string, message: string, extra: object = {}) {
-  return new ConflictException({
-    statusCode: HttpStatus.CONFLICT,
-    error: 'Conflict',
-    code,
-    message,
-    ...extra,
-  });
-}
+import { apiError } from '../http/api-error.js';
 
 /** One place that turns a denial into the HTTP answer (404 hides what the caller cannot see). */
 export function ensureAllowed(
@@ -27,9 +15,12 @@ export function ensureAllowed(
   if (decision.allowed) return;
   switch (denialStatus(decision.reason)) {
     case 'not_found':
-      throw new NotFoundException(`${what} not found`);
+      throw apiError(
+        HttpStatus.NOT_FOUND,
+        what === 'Project' ? 'PROJECT_NOT_FOUND' : 'DEPARTMENT_NOT_FOUND',
+      );
     case 'forbidden':
-      throw new ForbiddenException('Not allowed');
+      throw apiError(HttpStatus.FORBIDDEN, 'NOT_ALLOWED');
     case 'invalid':
       throw new InternalServerErrorException();
   }
@@ -44,11 +35,6 @@ export const isUniqueViolation = (error: unknown, constraint: string) => {
   );
 };
 
-export function userNotFound(): UnprocessableEntityException {
-  return new UnprocessableEntityException({
-    statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
-    error: 'Unprocessable Entity',
-    code: 'USER_NOT_FOUND',
-    message: 'No account with this email',
-  });
+export function userNotFound(): HttpException {
+  return apiError(HttpStatus.UNPROCESSABLE_ENTITY, 'USER_NOT_FOUND');
 }

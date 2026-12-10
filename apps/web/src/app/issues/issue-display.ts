@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import type { IssuePriority, IssueStatusType } from '@vectora-os/contracts';
+import type {
+  IssuePriority,
+  IssueRelationType,
+  IssueStatusColor,
+  IssueStatusType,
+} from '@vectora-os/contracts';
+import type { PlainKey } from '@vectora-os/i18n';
 
 /**
  * How statuses and priorities look (docs/ux.md §3): an icon and a word, never colour alone. A
@@ -20,4 +26,38 @@ export const PRIORITY_ICON: Record<IssuePriority, string> = {
   medium: '@tui.signal-medium',
   low: '@tui.signal-low',
   none: '@tui.minus',
+};
+
+/** Names of priorities, status types, relations and status colours, as message keys (VX-151). */
+export const PRIORITY_LABEL: Record<IssuePriority, PlainKey> = {
+  urgent: 'priority.urgent',
+  high: 'priority.high',
+  medium: 'priority.medium',
+  low: 'priority.low',
+  none: 'priority.none',
+};
+
+export const STATUS_TYPE_LABEL: Record<IssueStatusType, PlainKey> = {
+  backlog: 'statusType.backlog',
+  unstarted: 'statusType.unstarted',
+  started: 'statusType.started',
+  done: 'statusType.done',
+  canceled: 'statusType.canceled',
+};
+
+export const RELATION_LABEL: Record<IssueRelationType, PlainKey> = {
+  blocks: 'relation.blocks',
+  blocked_by: 'relation.blocked_by',
+  relates: 'relation.relates',
+  duplicates: 'relation.duplicates',
+  duplicated_by: 'relation.duplicated_by',
+};
+
+export const STATUS_COLOR_LABEL: Record<IssueStatusColor, PlainKey> = {
+  neutral: 'statusColor.neutral',
+  info: 'statusColor.info',
+  warning: 'statusColor.warning',
+  success: 'statusColor.success',
+  danger: 'statusColor.danger',
+  accent: 'statusColor.accent',
 };

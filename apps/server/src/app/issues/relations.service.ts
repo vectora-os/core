@@ -1,13 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import {
-  ConflictException,
-  HttpStatus,
-  Inject,
-  Injectable,
-  Logger,
-  NotFoundException,
-  UnprocessableEntityException,
-} from '@nestjs/common';
+import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
+import { apiError } from '../http/api-error.js';
 import { authorize, type UserPrincipal } from '@vectora-os/authz';
 import {
   ISSUE_RELATION_TYPES,
@@ -66,15 +59,6 @@ export function fromStored(
   return type === 'blocks' ? 'blocked_by' : 'duplicated_by';
 }
 
-function unprocessable(code: string, message: string): never {
-  throw new UnprocessableEntityException({
-    statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
-    error: 'Unprocessable Entity',
-    code,
-    message,
-  });
-}
-
 /**
  * Relations between issues of one project (VX-125): the Issues module owns `issue_relation`. Reading
  * needs `issue.read` on the issue, adding and removing `issue.write`; the other issue must be
@@ -114,13 +98,10 @@ export class IssueRelationsService {
       tx,
     );
     if (other.projectId !== self.projectId) {
-      unprocessable(
-        'RELATION_OTHER_PROJECT',
-        'Issues can be related only within one project',
-      );
+      throw apiError(HttpStatus.UNPROCESSABLE_ENTITY, 'RELATION_OTHER_PROJECT');
     }
     if (other.id === self.id) {
-      unprocessable('RELATION_SELF', 'An issue cannot be related to itself');
+      throw apiError(HttpStatus.UNPROCESSABLE_ENTITY, 'RELATION_SELF');
     }
     const stored = toStored(input.type, self.id, other.id);
     // One writer of `blocks` per project at a time, so two requests cannot close a cycle together.
@@ -131,10 +112,7 @@ export class IssueRelationsService {
       stored.type === 'blocks' &&
       (await this.blocks(tx, stored.to, stored.from))
     ) {
-      unprocessable(
-        'RELATION_CYCLE',
-        'This would make the issues block each other',
-      );
+      throw apiError(HttpStatus.UNPROCESSABLE_ENTITY, 'RELATION_CYCLE');
     }
     const [inserted] = await tx
       .insert(issueRelation)
@@ -147,12 +125,7 @@ export class IssueRelationsService {
       .onConflictDoNothing()
       .returning();
     if (!inserted) {
-      throw new ConflictException({
-        statusCode: HttpStatus.CONFLICT,
-        error: 'Conflict',
-        code: 'RELATION_EXISTS',
-        message: 'These issues already have this relation',
-      });
+      throw apiError(HttpStatus.CONFLICT, 'RELATION_EXISTS');
     }
     // Ids only: titles never go to logs.
     this.logger.log(
@@ -202,13 +175,9 @@ export class IssueRelationsService {
       .from(issueRelation)
       .where(ofThisIssue)
       .limit(1);
-    if (!current) throw new NotFoundException('Relation not found');
-    throw new ConflictException({
-      statusCode: HttpStatus.CONFLICT,
-      error: 'Conflict',
-      code: 'VERSION_CONFLICT',
-      message: 'The relation changed meanwhile',
-      currentVersion: current.version,
+    if (!current) throw apiError(HttpStatus.NOT_FOUND, 'RELATION_NOT_FOUND');
+    throw apiError(HttpStatus.CONFLICT, 'VERSION_CONFLICT', {
+      extra: { currentVersion: current.version },
     });
   }
 

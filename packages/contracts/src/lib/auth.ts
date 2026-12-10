@@ -10,25 +10,34 @@ export const Email = z.string().trim().max(254).pipe(z.email());
 
 export const Password = z
   .string()
-  .min(PASSWORD_MIN_LENGTH, {
-    message: `Password must have at least ${PASSWORD_MIN_LENGTH} characters`,
-  })
+  .min(PASSWORD_MIN_LENGTH)
   .max(PASSWORD_MAX_LENGTH);
 
+const ErrorParams = z.record(z.string(), z.union([z.string(), z.number()]));
+
 /**
- * Error body of `/api/auth` (and other REST endpoints): a message, plus field paths and messages
- * for invalid input. Request values never come back.
+ * Error body of REST endpoints: a reason (`code`), its text in the language of the request
+ * (`Accept-Language`), plus the same for each invalid field. Request values never come back.
  */
 export const ApiError = z.object({
   statusCode: z.number().int(),
   error: z.string().optional(),
   message: z.string(),
-  /** Machine-readable reason of a refused mutation, e.g. `VERSION_CONFLICT` (contracts `projects.ts`). */
+  /** Machine-readable reason, e.g. `VERSION_CONFLICT` (`error-codes.ts`). */
   code: z.string().optional(),
+  /** Values in the text, e.g. `{ key: 'VX' }`. */
+  params: ErrorParams.optional(),
   /** With `VERSION_CONFLICT`: the version the record has now. */
   currentVersion: z.number().int().optional(),
   issues: z
-    .array(z.object({ path: z.string(), message: z.string() }))
+    .array(
+      z.object({
+        path: z.string(),
+        message: z.string(),
+        code: z.string().optional(),
+        params: ErrorParams.optional(),
+      }),
+    )
     .optional(),
 });
 export type ApiError = z.infer<typeof ApiError>;

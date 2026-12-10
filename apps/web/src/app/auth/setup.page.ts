@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { I18n } from '../i18n/i18n';
+import { LanguageMenu } from '../language-menu/language-menu';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
@@ -43,6 +45,7 @@ import { validationErrors } from './validation-errors';
 @Component({
   selector: 'vec-setup-page',
   imports: [
+    LanguageMenu,
     ReactiveFormsModule,
     TuiButton,
     TuiButtonLoading,
@@ -57,10 +60,13 @@ import { validationErrors } from './validation-errors';
   providers: [validationErrors],
   template: `
     <main class="card" aria-labelledby="setup-title">
-      <img class="logo" alt="" width="59" height="32" [src]="logo()" />
-      <h1 id="setup-title" class="title">Set up Vectora OS</h1>
+      <div class="card-top">
+        <img class="logo" alt="" width="59" height="32" [src]="logo()" />
+        <vec-language-menu />
+      </div>
+      <h1 id="setup-title" class="title">{{ t('auth.setupTitle') }}</h1>
       <p class="lead" id="setup-help">
-        Create the first admin. The one-time setup code is in the server log:
+        {{ t('auth.setupLead') }}
         <code>docker compose logs vectora | grep "setup code"</code>
       </p>
       @if (error(); as message) {
@@ -82,7 +88,7 @@ import { validationErrors } from './validation-errors';
         (ngSubmit)="submit()"
       >
         <label class="field" tuiLabel>
-          Setup code
+          {{ t('auth.setupCode') }}
           <tui-textfield>
             <input
               aria-describedby="setup-code-error"
@@ -96,7 +102,7 @@ import { validationErrors } from './validation-errors';
         </label>
         <tui-error formControlName="setupCode" id="setup-code-error" />
         <label class="field" tuiLabel>
-          Admin email
+          {{ t('auth.adminEmail') }}
           <tui-textfield>
             <input
               aria-describedby="setup-email-error"
@@ -109,7 +115,7 @@ import { validationErrors } from './validation-errors';
         </label>
         <tui-error formControlName="email" id="setup-email-error" />
         <label class="field" tuiLabel>
-          Password (at least {{ minLength }} characters)
+          {{ t('auth.newPassword', { count: minLength }) }}
           <tui-textfield>
             <input
               aria-describedby="setup-password-error"
@@ -129,7 +135,7 @@ import { validationErrors } from './validation-errors';
           type="submit"
           [loading]="submitting()"
         >
-          Create admin and sign in
+          {{ t('auth.createAdmin') }}
         </button>
       </form>
     </main>
@@ -138,6 +144,7 @@ import { validationErrors } from './validation-errors';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class SetupPage {
+  protected readonly t = inject(I18n).t;
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly darkMode = inject(TUI_DARK_MODE);
@@ -188,7 +195,7 @@ export class SetupPage {
         await this.router.navigateByUrl(`/sign-in?${SETUP_TAKEN}=taken`);
         return;
       }
-      this.error.set(errorMessage(error, 'Setup failed. Try again.'));
+      this.error.set(errorMessage(this.t, error, this.t('auth.setupFailed')));
     } finally {
       this.submitting.set(false);
     }

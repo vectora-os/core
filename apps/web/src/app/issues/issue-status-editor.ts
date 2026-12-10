@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { STATUS_COLOR_LABEL, STATUS_TYPE_LABEL } from './issue-display';
+import { I18n } from '../i18n/i18n';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
@@ -46,7 +48,6 @@ import {
   ISSUE_STATUS_COLORS,
   ISSUE_STATUS_NAME_MAX_LENGTH,
   ISSUE_STATUS_TYPES,
-  ISSUE_STATUS_TYPE_LABEL,
   type CreateIssueStatusRequest,
   type IssueStatus,
   type IssueStatusColor,
@@ -61,21 +62,8 @@ import { StatusLabel } from './status-label';
 
 type State = 'loading' | 'error' | 'ready';
 
-/** Colour names as people read them; the colours are theme tokens (VX-130). */
-export const STATUS_COLOR_LABEL: Record<IssueStatusColor, string> = {
-  neutral: 'Grey',
-  info: 'Blue',
-  warning: 'Amber',
-  success: 'Green',
-  danger: 'Red',
-  accent: 'Accent',
-};
-
 const canBeDefault = (type: IssueStatusType) =>
   (ISSUE_DEFAULT_STATUS_TYPES as readonly string[]).includes(type);
-
-const CONFLICT_MESSAGE =
-  'Someone changed the statuses meanwhile. This is the latest list; make your change again.';
 
 /**
  * A project's issue statuses on its page (VX-131, VX-ADR-37): everyone with a role sees the set in
@@ -108,7 +96,9 @@ const CONFLICT_MESSAGE =
   template: `
     <section class="panel" aria-labelledby="statuses-title">
       <div class="panel-header">
-        <h2 class="section-title" id="statuses-title">Issue statuses</h2>
+        <h2 class="section-title" id="statuses-title">
+          {{ t('statuses.title') }}
+        </h2>
         @if (state() === 'ready') {
           <span class="count" aria-hidden="true">{{ statuses().length }}</span>
         }
@@ -123,14 +113,14 @@ const CONFLICT_MESSAGE =
             [disabled]="statuses().length >= max"
             (click)="openCreate()"
           >
-            Add status
+            {{ t('statuses.add') }}
           </button>
         }
       </div>
       @switch (state()) {
         @case ('loading') {
           <div class="statuses-body" role="status">
-            <span class="visually-hidden">Loading the statuses</span>
+            <span class="visually-hidden">{{ t('statuses.loading') }}</span>
             <span class="skeleton skeleton_text" aria-hidden="true"></span>
           </div>
         }
@@ -152,7 +142,7 @@ const CONFLICT_MESSAGE =
               type="button"
               (click)="load()"
             >
-              Try again
+              {{ t('common.tryAgain') }}
             </button>
           </div>
         }
@@ -178,9 +168,9 @@ const CONFLICT_MESSAGE =
             ) {
               <li class="status-row" [attr.data-status]="s.name">
                 <vec-status-label class="status-name" [status]="s" />
-                <span class="status-type">{{ typeLabel[s.type] }}</span>
+                <span class="status-type">{{ t(typeLabel[s.type]) }}</span>
                 @if (s.isDefault) {
-                  <span class="badge">Default</span>
+                  <span class="badge">{{ t('statuses.default') }}</span>
                 }
                 @if (canManage()) {
                   <span class="row-actions">
@@ -191,7 +181,9 @@ const CONFLICT_MESSAGE =
                       size="xs"
                       tuiIconButton
                       type="button"
-                      [attr.aria-label]="'Move ' + s.name + ' up'"
+                      [attr.aria-label]="
+                        t('statuses.moveUp', { status: s.name })
+                      "
                       [disabled]="first || busy()"
                       (click)="move(s, -1)"
                     ></button>
@@ -202,7 +194,9 @@ const CONFLICT_MESSAGE =
                       size="xs"
                       tuiIconButton
                       type="button"
-                      [attr.aria-label]="'Move ' + s.name + ' down'"
+                      [attr.aria-label]="
+                        t('statuses.moveDown', { status: s.name })
+                      "
                       [disabled]="last || busy()"
                       (click)="move(s, 1)"
                     ></button>
@@ -213,7 +207,9 @@ const CONFLICT_MESSAGE =
                       size="xs"
                       tuiIconButton
                       type="button"
-                      [attr.aria-label]="'Edit ' + s.name"
+                      [attr.aria-label]="
+                        t('statuses.editOne', { status: s.name })
+                      "
                       [disabled]="busy()"
                       (click)="openEdit(s)"
                     ></button>
@@ -224,7 +220,9 @@ const CONFLICT_MESSAGE =
                       size="xs"
                       tuiIconButton
                       type="button"
-                      [attr.aria-label]="'Delete ' + s.name"
+                      [attr.aria-label]="
+                        t('statuses.deleteOne', { status: s.name })
+                      "
                       [disabled]="busy()"
                       (click)="openDelete(s)"
                     ></button>
@@ -234,10 +232,9 @@ const CONFLICT_MESSAGE =
             }
           </ol>
           <p class="statuses-hint">
-            New issues start in the default status. Views across projects and
-            progress count statuses by their type.
+            {{ t('statuses.hint') }}
             @if (canManage() && statuses().length >= max) {
-              A project has at most {{ max }} statuses.
+              {{ t('statuses.limit', { count: max }) }}
             }
           </p>
         }
@@ -247,7 +244,7 @@ const CONFLICT_MESSAGE =
 
     <ng-template
       [tuiDialogOptions]="{
-        label: editing() ? 'Edit status' : 'New status',
+        label: editing() ? t('statuses.editTitle') : t('statuses.newTitle'),
         size: 's',
       }"
       [(tuiDialog)]="formOpen"
@@ -265,7 +262,7 @@ const CONFLICT_MESSAGE =
       }
       <form class="form" novalidate [formGroup]="form" (ngSubmit)="save()">
         <label class="field" tuiLabel>
-          Name
+          {{ t('statuses.name') }}
           <tui-textfield>
             <input
               aria-describedby="status-name-error"
@@ -278,7 +275,7 @@ const CONFLICT_MESSAGE =
         </label>
         <tui-error formControlName="name" id="status-name-error" />
         <label class="field" tuiLabel>
-          Type
+          {{ t('statuses.type') }}
           <tui-textfield
             tuiChevron
             [content]="typeOption"
@@ -298,10 +295,10 @@ const CONFLICT_MESSAGE =
           </tui-textfield>
         </label>
         <p class="hint" id="status-type-hint">
-          The type sets the icon and how views across projects count the status.
+          {{ t('statuses.typeHint') }}
         </p>
         <label class="field" tuiLabel>
-          Colour
+          {{ t('statuses.colour') }}
           <tui-textfield
             tuiChevron
             [content]="colorOption"
@@ -324,22 +321,21 @@ const CONFLICT_MESSAGE =
               tuiCheckbox
               type="checkbox"
             />
-            Default status
+            {{ t('statuses.defaultField') }}
           </label>
           <p class="hint" id="status-default-hint">
             @if (status.isDefault) {
-              New issues start here. To change it, make another status the
-              default.
+              {{ t('statuses.isDefaultHint') }}
             } @else if (canBeDefault(form.controls.type.value)) {
-              New issues will start here instead of in the current default.
+              {{ t('statuses.willBeDefaultHint') }}
             } @else {
-              Only a Backlog or Not started status can be the default.
+              {{ t('statuses.cannotBeDefaultHint') }}
             }
           </p>
         }
         <div class="actions">
           <button size="m" tuiButton type="submit" [loading]="saving()">
-            {{ editing() ? 'Save' : 'Add status' }}
+            {{ editing() ? t('common.save') : t('statuses.add') }}
           </button>
           <button
             appearance="secondary"
@@ -348,7 +344,7 @@ const CONFLICT_MESSAGE =
             type="button"
             (click)="formOpen.set(false)"
           >
-            Cancel
+            {{ t('common.cancel') }}
           </button>
         </div>
       </form>
@@ -356,7 +352,7 @@ const CONFLICT_MESSAGE =
 
     <ng-template
       [tuiDialogOptions]="{
-        label: 'Delete ' + (deleting()?.name ?? 'status'),
+        label: t('statuses.deleteOne', { status: deleting()?.name ?? '' }),
         size: 's',
       }"
       [(tuiDialog)]="deleteOpen"
@@ -375,8 +371,7 @@ const CONFLICT_MESSAGE =
         }
         @if (status.isDefault) {
           <p class="text">
-            New issues start in {{ status.name }}. Make another status the
-            default first, then delete this one.
+            {{ t('statuses.deleteDefault', { status: status.name }) }}
           </p>
           <div class="actions">
             <button
@@ -386,13 +381,12 @@ const CONFLICT_MESSAGE =
               type="button"
               (click)="deleteOpen.set(false)"
             >
-              Close
+              {{ t('common.close') }}
             </button>
           </div>
         } @else if (isLastDone(status)) {
           <p class="text">
-            {{ status.name }} is the project's only status of type Done. Add
-            another Done status first, then delete this one.
+            {{ t('statuses.deleteLastDone', { status: status.name }) }}
           </p>
           <div class="actions">
             <button
@@ -402,7 +396,7 @@ const CONFLICT_MESSAGE =
               type="button"
               (click)="deleteOpen.set(false)"
             >
-              Close
+              {{ t('common.close') }}
             </button>
           </div>
         } @else {
@@ -413,11 +407,10 @@ const CONFLICT_MESSAGE =
             (ngSubmit)="remove()"
           >
             <p class="text">
-              Issues in {{ status.name }}, if any, move to the status you
-              choose. Their history keeps the old name.
+              {{ t('statuses.deleteMoves', { status: status.name }) }}
             </p>
             <label class="field" tuiLabel>
-              Move its issues to
+              {{ t('statuses.moveTo') }}
               <tui-textfield
                 tuiChevron
                 [content]="statusOption"
@@ -434,7 +427,7 @@ const CONFLICT_MESSAGE =
             </label>
             <div class="actions">
               <button size="m" tuiButton type="submit" [loading]="saving()">
-                Delete status
+                {{ t('statuses.delete') }}
               </button>
               <button
                 appearance="secondary"
@@ -443,7 +436,7 @@ const CONFLICT_MESSAGE =
                 type="button"
                 (click)="deleteOpen.set(false)"
               >
-                Cancel
+                {{ t('common.cancel') }}
               </button>
             </div>
           </form>
@@ -471,6 +464,7 @@ const CONFLICT_MESSAGE =
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class IssueStatusEditor {
+  protected readonly t = inject(I18n).t;
   private readonly api = inject(IssuesApi);
   private readonly pending = inject(PendingTasks);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -485,21 +479,22 @@ export class IssueStatusEditor {
   protected readonly max = ISSUE_STATUSES_MAX;
   protected readonly types = ISSUE_STATUS_TYPES;
   protected readonly colors = ISSUE_STATUS_COLORS;
-  protected readonly typeLabel = ISSUE_STATUS_TYPE_LABEL;
+  protected readonly typeLabel = STATUS_TYPE_LABEL;
   protected readonly colorLabel = STATUS_COLOR_LABEL;
   protected readonly canBeDefault = canBeDefault;
-  protected readonly typeName = (t: IssueStatusType) =>
-    ISSUE_STATUS_TYPE_LABEL[t];
-  protected readonly colorName = (c: IssueStatusColor) => STATUS_COLOR_LABEL[c];
+  protected readonly typeName = (type: IssueStatusType) =>
+    this.t(STATUS_TYPE_LABEL[type]);
+  protected readonly colorName = (color: IssueStatusColor) =>
+    this.t(STATUS_COLOR_LABEL[color]);
   protected readonly statusName = (s: IssueStatus) => s.name;
   /** How a type and a colour look in their pickers: the icon and the word, as on a status. */
   protected readonly typeSample = (type: IssueStatusType) => ({
-    name: ISSUE_STATUS_TYPE_LABEL[type],
+    name: this.t(STATUS_TYPE_LABEL[type]),
     type,
     color: 'neutral' as const,
   });
   protected readonly colorSample = (color: IssueStatusColor) => ({
-    name: STATUS_COLOR_LABEL[color],
+    name: this.t(STATUS_COLOR_LABEL[color]),
     type: this.form.controls.type.value,
     color,
   });
@@ -567,7 +562,11 @@ export class IssueStatusEditor {
       this.state.set('ready');
     } catch (error) {
       if (id !== this.projectId()) return;
-      const message = errorMessage(error, 'Could not load the statuses.');
+      const message = errorMessage(
+        this.t,
+        error,
+        this.t('statuses.loadFailed'),
+      );
       if (first || this.state() !== 'ready') {
         this.loadError.set(message);
         this.state.set('error');
@@ -608,7 +607,11 @@ export class IssueStatusEditor {
       const moved = this.statuses().find((s) => s.id === status.id);
       if (moved) {
         this.announcement.set(
-          `${moved.name} moved to ${moved.position + 1} of ${this.statuses().length}`,
+          this.t('statuses.moved', {
+            status: moved.name,
+            position: moved.position + 1,
+            total: this.statuses().length,
+          }),
         );
         this.focusRow(moved, delta < 0 ? 'up' : 'down');
       }
@@ -698,9 +701,7 @@ export class IssueStatusEditor {
     );
     return taken
       ? {
-          taken: new TuiValidationError(
-            'The project already has a status with this name',
-          ),
+          taken: new TuiValidationError(this.t('error.STATUS_NAME_TAKEN')),
         }
       : null;
   }
@@ -758,7 +759,9 @@ export class IssueStatusEditor {
       await this.refresh();
       this.formOpen.set(false);
       this.announcement.set(
-        current ? `${saved.name} saved` : `${saved.name} added`,
+        this.t(current ? 'statuses.saved' : 'statuses.added', {
+          status: saved.name,
+        }),
       );
     } catch (error) {
       await this.refused(error, (message) => {
@@ -771,7 +774,7 @@ export class IssueStatusEditor {
           this.fill(latest);
         } else {
           this.formOpen.set(false);
-          this.listError.set('Someone deleted this status meanwhile.');
+          this.listError.set(this.t('statuses.deletedMeanwhile'));
         }
       });
     } finally {
@@ -815,7 +818,9 @@ export class IssueStatusEditor {
       this.attempt.done();
       await this.refresh();
       this.deleteOpen.set(false);
-      this.announcement.set(`${status.name} deleted`);
+      this.announcement.set(
+        this.t('statuses.deleted', { status: status.name }),
+      );
     } catch (error) {
       await this.refused(error, (message) => {
         this.deleteError.set(message);
@@ -836,13 +841,13 @@ export class IssueStatusEditor {
   ): Promise<void> {
     if (errorCode(error) === 'VERSION_CONFLICT') {
       await this.refresh();
-      show(CONFLICT_MESSAGE);
+      show(this.t('statuses.conflict'));
       return;
     }
     if (error instanceof HttpErrorResponse && error.status === 403) {
-      show('Only maintainers and owners change the statuses.');
+      show(this.t('statuses.notAllowed'));
       return;
     }
-    show(errorMessage(error, 'Could not save the change.'));
+    show(errorMessage(this.t, error, this.t('issue.saveFailed')));
   }
 }

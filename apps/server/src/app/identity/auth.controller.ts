@@ -1,23 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import {
-  BadRequestException,
   Body,
-  ConflictException,
   Controller,
-  ForbiddenException,
   Get,
   HttpCode,
-  HttpException,
   HttpStatus,
   Inject,
   Logger,
   Post,
   Req,
   Res,
-  UnauthorizedException,
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
+import { apiError } from '../http/api-error.js';
+import { parseRequest } from '../http/parse-request.js';
 import {
   CSRF_COOKIE,
   LoginRequest,
@@ -59,43 +56,10 @@ import {
 import { SetupCodeService } from './setup-code.service.js';
 import { type UserRecord, UsersService } from './users.service.js';
 
-/** Field paths and messages only: request values (passwords, emails) never reach the response. */
-interface Schema<T> {
-  safeParse(input: unknown):
-    | { success: true; data: T }
-    | {
-        success: false;
-        error: { issues: { path: PropertyKey[]; message: string }[] };
-      };
-}
-
-function parse<T>(schema: Schema<T>, body: unknown): T {
-  const result = schema.safeParse(body);
-  if (!result.success) {
-    throw new BadRequestException({
-      statusCode: HttpStatus.BAD_REQUEST,
-      error: 'Bad Request',
-      message: 'Invalid request',
-      issues: result.error.issues.map((issue) => ({
-        path: issue.path.map(String).join('.'),
-        message: issue.message,
-      })),
-    });
-  }
-  return result.data;
-}
-
 /** 429 with `Retry-After`; the same answer whether or not the account exists. */
 function tooManyAttempts(res: ServerResponse, seconds: number): never {
   res.setHeader('Retry-After', String(seconds));
-  throw new HttpException(
-    {
-      statusCode: HttpStatus.TOO_MANY_REQUESTS,
-      error: 'Too Many Requests',
-      message: 'Too many attempts. Try again later.',
-    },
-    HttpStatus.TOO_MANY_REQUESTS,
-  );
+  throw apiError(HttpStatus.TOO_MANY_REQUESTS, 'TOO_MANY_ATTEMPTS');
 }
 
 /** A full argon2 queue becomes the same 429 as the attempt limit; anything else propagates. */
@@ -139,23 +103,23 @@ export class AuthController {
     const wait = this.throttle.retryAfter(address, THROTTLE_RULES.setup);
     if (wait > 0) tooManyAttempts(res, wait);
 
-    const input = parse(SetupRequest, body);
+    const input = parseRequest(SetupRequest, body);
     // Checked and counted with no await in between, so parallel guesses all count.
     if (!this.setupCode.matches(input.setupCode)) {
       this.throttle.recordFailure(address, THROTTLE_RULES.setup);
       if (await this.users.hasUsers()) {
-        throw new ConflictException('The instance is already set up');
+        throw apiError(HttpStatus.CONFLICT, 'ALREADY_SET_UP');
       }
       this.logger.warn('rejected: wrong setup code');
-      throw new ForbiddenException('Invalid setup code');
+      throw apiError(HttpStatus.FORBIDDEN, 'INVALID_SETUP_CODE');
     }
     if (await this.users.hasUsers()) {
-      throw new ConflictException('The instance is already set up');
+      throw apiError(HttpStatus.CONFLICT, 'ALREADY_SET_UP');
     }
     const user = await this.users
       .createFirstAdmin(input.email, input.password)
       .catch((error: unknown) => rethrowBusy(error, res));
-    if (!user) throw new ConflictException('The instance is already set up');
+    if (!user) throw apiError(HttpStatus.CONFLICT, 'ALREADY_SET_UP');
     this.setupCode.consume();
     this.logger.log(`first instance admin created (user ${user.id})`);
     return this.signIn(user, req, res);
@@ -169,7 +133,7 @@ export class AuthController {
     @Req() req: IncomingMessage,
     @Res({ passthrough: true }) res: ServerResponse,
   ): Promise<SessionResponse> {
-    const input = parse(LoginRequest, body);
+    const input = parseRequest(LoginRequest, body);
     // Checked before any password work, so a blocked attacker costs no argon2 at all.
     const account = accountKey(input.email);
     const address = addressKey(req.socket.remoteAddress);
@@ -197,7 +161,7 @@ export class AuthController {
     if (!user) {
       // Same answer for an unknown email and a wrong password; the email is not logged.
       this.logger.warn('rejected: invalid credentials');
-      throw new UnauthorizedException('Invalid email or password');
+      throw apiError(HttpStatus.UNAUTHORIZED, 'INVALID_CREDENTIALS');
     }
     this.throttle.reset(account);
     this.throttle.forgiveOne(address);
@@ -228,7 +192,7 @@ export class AuthController {
   @UseGuards(SessionGuard)
   me(@Req() req: SessionRequest): SessionResponse {
     const active = req.vectoraSession;
-    if (!active) throw new UnauthorizedException('Sign in required');
+    if (!active) throw apiError(HttpStatus.UNAUTHORIZED, 'SIGN_IN_REQUIRED');
     return SessionResponse.parse({ user: active.user });
   }
 

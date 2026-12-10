@@ -62,11 +62,20 @@ WCAG 2.2 AA is the floor, not a goal:
 
 Every screen is checked with the keyboard alone and with axe before review.
 
+## Languages
+
+The interface is in English, Ukrainian and Russian (VX-151). The language is the one picked in the sidebar or on the sign-in screen (kept in the browser), else the browser's, else English; it changes without a reload.
+
+- Texts live in [`packages/i18n`](../packages/i18n/README.md), never in a template or a contract; screens call `t('key')`. Not moved there yet: the project screens, what Taiga UI says itself and the CLI (VX-152).
+- The server answers a refused request with a `code` and a `message` in the language of `Accept-Language`.
+- What people write stays as written, the names of a project's statuses included. Logs and everything agents get over MCP are English.
+
 ## Checklist for a UI change
 
 - [ ] Every new action has a shortcut or a palette command, shown in the UI.
 - [ ] Mutations are optimistic, carry an idempotency key and `expectedVersion`, and handle `409 VERSION_CONFLICT`.
 - [ ] Loading uses a skeleton; the empty state offers the next step; errors are plain sentences.
+- [ ] Every text is in all three languages and fits at 320 px in the longest one.
 - [ ] Only design tokens, no raw colours or sizes.
 - [ ] Works in light and dark themes, with the keyboard alone, at 320 px and 200 % zoom.
 - [ ] Agent-authored content is rendered as data and labelled with its author.

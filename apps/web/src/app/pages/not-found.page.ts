@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { I18n } from '../i18n/i18n';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TuiLink } from '@taiga-ui/core';
 
@@ -7,10 +8,10 @@ import { TuiLink } from '@taiga-ui/core';
   selector: 'vec-not-found-page',
   imports: [RouterLink, TuiLink],
   template: `
-    <h1 class="title">Page not found</h1>
+    <h1 class="title">{{ t('page.notFoundTitle') }}</h1>
     <p class="text">
-      Nothing lives at this address.
-      <a routerLink="/" tuiLink>Go to Projects</a>
+      {{ t('page.notFoundText') }}
+      <a routerLink="/" tuiLink>{{ t('page.goToProjects') }}</a>
     </p>
   `,
   styles: `
@@ -27,4 +28,6 @@ import { TuiLink } from '@taiga-ui/core';
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class NotFoundPage {}
+export class NotFoundPage {
+  protected readonly t = inject(I18n).t;
+}

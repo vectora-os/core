@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { I18n } from '../i18n/i18n';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -35,7 +36,6 @@ import {
   TuiSelect,
 } from '@taiga-ui/kit';
 import {
-  ISSUE_RELATION_LABEL,
   ISSUE_RELATION_TYPES,
   type IssueRelation,
   type IssueRelationType,
@@ -43,16 +43,8 @@ import {
 import { HttpErrorResponse } from '@angular/common/http';
 import { errorCode, errorMessage } from '../auth/error-message';
 import { IdempotentAttempt } from '../projects/projects.api';
-import { STATUS_ICON } from './issue-display';
+import { RELATION_LABEL, STATUS_ICON } from './issue-display';
 import { IssuesApi } from './issues.api';
-
-/** Codes of a refused relation, as plain sentences (docs/ux.md §5). */
-const REFUSED: Record<string, string> = {
-  RELATION_CYCLE: 'That would make these issues block each other.',
-  RELATION_EXISTS: 'These issues already have this relation.',
-  RELATION_SELF: 'An issue cannot be related to itself.',
-  RELATION_OTHER_PROJECT: 'Only issues of this project can be related.',
-};
 
 /**
  * The "Relations" block of an issue (VX-125): blocks / blocked by, relates, duplicates /
@@ -78,14 +70,16 @@ const REFUSED: Record<string, string> = {
   ],
   template: `
     <section class="panel panel_padded" aria-labelledby="relations-title">
-      <h2 class="section-title" id="relations-title">Relations</h2>
+      <h2 class="section-title" id="relations-title">
+        {{ t('relations.title') }}
+      </h2>
       @if (loadError(); as message) {
         <p class="error" role="alert">{{ message }}</p>
       } @else if (groups().length === 0) {
-        <p class="text">No relations.</p>
+        <p class="text">{{ t('relations.none') }}</p>
       } @else {
         @for (group of groups(); track group.type) {
-          <h3 class="group-title">{{ label[group.type] }}</h3>
+          <h3 class="group-title">{{ t(label[group.type]) }}</h3>
           <ul class="relations">
             @for (r of group.relations; track r.id) {
               <li class="relation">
@@ -110,7 +104,10 @@ const REFUSED: Record<string, string> = {
                     tuiIconButton
                     type="button"
                     [attr.aria-label]="
-                      'Remove: ' + label[r.type] + ' ' + r.issue.key
+                      t('relations.remove', {
+                        relation: t(label[r.type]),
+                        key: r.issue.key,
+                      })
                     "
                     [disabled]="removing() === r.id"
                     (click)="remove(r)"
@@ -124,7 +121,7 @@ const REFUSED: Record<string, string> = {
       @if (canEdit()) {
         <form class="add" novalidate [formGroup]="form" (ngSubmit)="add()">
           <label class="field add-field" tuiLabel>
-            Relation
+            {{ t('relations.type') }}
             <tui-textfield
               tuiChevron
               [stringify]="typeName"
@@ -136,7 +133,7 @@ const REFUSED: Record<string, string> = {
           </label>
           <label class="field add-field add-field_key" tuiLabel>
             <span class="picker-label"
-              >Issue <kbd aria-hidden="true">R</kbd></span
+              >{{ t('relations.issue') }} <kbd aria-hidden="true">R</kbd></span
             >
             <tui-textfield>
               <input
@@ -158,7 +155,7 @@ const REFUSED: Record<string, string> = {
             type="submit"
             [loading]="adding()"
           >
-            Add
+            {{ t('common.add') }}
           </button>
         </form>
       }
@@ -175,6 +172,7 @@ const REFUSED: Record<string, string> = {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class IssueRelations {
+  protected readonly t = inject(I18n).t;
   private readonly api = inject(IssuesApi);
   private readonly pending = inject(PendingTasks);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -187,9 +185,9 @@ export class IssueRelations {
   readonly canEdit = input(false);
 
   protected readonly types = ISSUE_RELATION_TYPES;
-  protected readonly label = ISSUE_RELATION_LABEL;
-  protected readonly typeName = (t: IssueRelationType) =>
-    ISSUE_RELATION_LABEL[t];
+  protected readonly label = RELATION_LABEL;
+  protected readonly typeName = (type: IssueRelationType) =>
+    this.t(RELATION_LABEL[type]);
   protected readonly statusIcon = STATUS_ICON;
 
   protected readonly relations = signal<IssueRelation[]>([]);
@@ -235,7 +233,9 @@ export class IssueRelations {
       this.relations.set(relations);
       this.loadError.set(null);
     } catch (error) {
-      this.loadError.set(errorMessage(error, 'Could not load the relations.'));
+      this.loadError.set(
+        errorMessage(this.t, error, this.t('relations.loadFailed')),
+      );
     }
   }
 
@@ -247,7 +247,7 @@ export class IssueRelations {
     if (this.adding()) return;
     const target = this.form.controls.target.value.trim();
     if (!target) {
-      this.refuse('Enter the key of an issue, such as VX-12.');
+      this.refuse(this.t('relations.enterKey'));
       return;
     }
     const request = { type: this.form.controls.type.value, target };
@@ -262,17 +262,18 @@ export class IssueRelations {
       this.addAttempt.done();
       this.form.controls.target.setValue('');
       this.announcement.set(
-        `${this.label[added.type]} ${added.issue.key} added`,
+        this.t('relations.added', {
+          relation: this.t(this.label[added.type]),
+          key: added.issue.key,
+        }),
       );
       await this.load();
       this.focusAdd();
     } catch (error) {
-      const code = errorCode(error);
       this.refuse(
-        (code && REFUSED[code]) ??
-          (error instanceof HttpErrorResponse && error.status === 404
-            ? `No issue ${target.toUpperCase()} in this project.`
-            : errorMessage(error, 'Could not add the relation.')),
+        error instanceof HttpErrorResponse && error.status === 404
+          ? this.t('relations.noIssue', { key: target.toUpperCase() })
+          : errorMessage(this.t, error, this.t('relations.addFailed')),
       );
     } finally {
       this.adding.set(false);
@@ -308,15 +309,18 @@ export class IssueRelations {
       );
       this.removeAttempt.done();
       this.announcement.set(
-        `${this.label[relation.type]} ${relation.issue.key} removed`,
+        this.t('relations.removed', {
+          relation: this.t(this.label[relation.type]),
+          key: relation.issue.key,
+        }),
       );
     } catch (error) {
       // Someone removed or changed it meanwhile: the reload shows what is true now.
       const status = error instanceof HttpErrorResponse ? error.status : 0;
       this.announcement.set(
         status === 404 || errorCode(error) === 'VERSION_CONFLICT'
-          ? 'The relations changed meanwhile; the list is up to date.'
-          : errorMessage(error, 'Could not remove the relation.'),
+          ? this.t('relations.changed')
+          : errorMessage(this.t, error, this.t('relations.removeFailed')),
       );
     } finally {
       this.removing.set(null);

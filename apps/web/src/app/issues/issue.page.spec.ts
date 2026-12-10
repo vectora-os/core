@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { PRIORITY_LABEL } from './issue-display';
+import { en } from '@vectora-os/i18n';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, input, model, output, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -12,7 +14,6 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import type { FormGroup } from '@angular/forms';
 import { provideTaiga } from '@taiga-ui/core';
 import {
-  ISSUE_PRIORITY_LABEL,
   type CurrentUser,
   type Issue,
   type IssueHistoryEntry,
@@ -171,7 +172,7 @@ function pick(_root: HTMLElement, field: string, label: string) {
   const values: Record<string, string> = {
     ...Object.fromEntries(STATUSES.map((s) => [s.name, s.id])),
     ...Object.fromEntries(
-      Object.entries(ISSUE_PRIORITY_LABEL).map(([v, l]) => [l, v]),
+      Object.entries(PRIORITY_LABEL).map(([v, key]) => [en[key], v]),
     ),
     [ANA.email]: ANA.id,
     [ME.email]: ME.id,

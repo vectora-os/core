@@ -1,13 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import {
-  ConflictException,
-  HttpStatus,
-  Inject,
-  Injectable,
-  Logger,
-  NotFoundException,
-  UnprocessableEntityException,
-} from '@nestjs/common';
+import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
+import { apiError } from '../http/api-error.js';
 import { authorize, type UserPrincipal } from '@vectora-os/authz';
 import {
   type CreateIssueRequest,
@@ -94,7 +87,7 @@ export class IssuesService {
       'Project',
     );
     const owner = await this.projects.find(projectId, tx);
-    if (!owner) throw new NotFoundException('Project not found');
+    if (!owner) throw apiError(HttpStatus.NOT_FOUND, 'PROJECT_NOT_FOUND');
     const status = await this.statuses.resolve(tx, projectId, input.statusId);
     const number = await this.keys.allocate(tx, projectId, 'issue');
     const [row] = await tx
@@ -135,7 +128,7 @@ export class IssuesService {
       'Project',
     );
     const owner = await this.projects.find(projectId);
-    if (!owner) throw new NotFoundException('Project not found');
+    if (!owner) throw apiError(HttpStatus.NOT_FOUND, 'PROJECT_NOT_FOUND');
     const rows = await this.db
       .select({ row: issue, status: issueStatus })
       .from(issue)
@@ -201,12 +194,7 @@ export class IssuesService {
       input.assigneeId &&
       !(await this.projects.isMember(projectId, input.assigneeId, tx))
     ) {
-      throw new UnprocessableEntityException({
-        statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
-        error: 'Unprocessable Entity',
-        code: 'ASSIGNEE_NOT_MEMBER',
-        message: 'The assignee must be a member of the project',
-      });
+      throw apiError(HttpStatus.UNPROCESSABLE_ENTITY, 'ASSIGNEE_NOT_MEMBER');
     }
     const nextStatus =
       input.statusId === undefined
@@ -234,12 +222,8 @@ export class IssuesService {
         .select({ version: issue.version })
         .from(issue)
         .where(eq(issue.id, before.id));
-      throw new ConflictException({
-        statusCode: HttpStatus.CONFLICT,
-        error: 'Conflict',
-        code: 'VERSION_CONFLICT',
-        message: 'The issue changed meanwhile',
-        currentVersion: current?.version,
+      throw apiError(HttpStatus.CONFLICT, 'VERSION_CONFLICT', {
+        extra: { currentVersion: current?.version },
       });
     }
     // The version matched, so `before` is the state this change replaced.
@@ -307,7 +291,7 @@ export class IssuesService {
         projectId: found.row.projectId,
       }).allowed
     ) {
-      throw new NotFoundException('Issue not found');
+      throw apiError(HttpStatus.NOT_FOUND, 'ISSUE_NOT_FOUND');
     }
     return found;
   }
