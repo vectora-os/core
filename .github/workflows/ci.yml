@@ -12,6 +12,11 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# Nx Cloud stays off in CI (VX-ADR-44): its remote cache can be read, and perhaps written, without
+# signing in, so a check must not take its result from there.
+env:
+  NX_NO_CLOUD: 'true'
+
 jobs:
   # Quality gates (lint, format, types, tests, Vectora Kit checks) run in ai-checks.yml.
   build:
