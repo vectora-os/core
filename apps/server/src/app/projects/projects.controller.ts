@@ -26,6 +26,7 @@ import {
   type ProjectListResponse,
   type ProjectMemberListResponse,
   type ProjectMemberResponse,
+  type ProjectPersonListResponse,
   type ProjectResponse,
   UpdateMemberRequest,
   UpdateProjectRequest,
@@ -121,6 +122,17 @@ export class ProjectsController {
         await this.principal(req),
         projectId,
       ),
+    };
+  }
+
+  @Get(':projectId/people')
+  async people(
+    @Req() req: SessionRequest,
+    @Param('projectId') projectRef: string,
+  ): Promise<ProjectPersonListResponse> {
+    const projectId = await this.projectId(projectRef);
+    return {
+      people: await this.projects.people(await this.principal(req), projectId),
     };
   }
 

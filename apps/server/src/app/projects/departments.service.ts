@@ -36,7 +36,10 @@ import { claimKey } from './keys.js';
 
 type Db = Database | Tx;
 
-function toDepartment(row: typeof department.$inferSelect): Department {
+function toDepartment(
+  row: typeof department.$inferSelect,
+  principal: UserPrincipal,
+): Department {
   return {
     id: row.id,
     key: row.key,
@@ -44,6 +47,7 @@ function toDepartment(row: typeof department.$inferSelect): Department {
     description: row.description,
     version: row.version,
     updatedAt: row.updatedAt.toISOString(),
+    role: principal.departmentRoles[row.id] ?? null,
   };
 }
 
@@ -87,6 +91,16 @@ export class DepartmentsService {
         ),
       ),
     };
+  }
+
+  /** Who has a role in a project through its department. No authorization: the caller has it. */
+  async membersOfProject(projectId: string): Promise<DepartmentMember[]> {
+    const [row] = await this.db
+      .select({ departmentId: project.departmentId })
+      .from(project)
+      .where(eq(project.id, projectId))
+      .limit(1);
+    return row?.departmentId ? this.memberRows(this.db, row.departmentId) : [];
   }
 
   /** Those of the given departments the caller may see, by id. */
@@ -139,7 +153,7 @@ export class DepartmentsService {
       .from(department)
       .where(inArray(department.id, ids))
       .orderBy(asc(department.key));
-    return rows.map(toDepartment);
+    return rows.map((row) => toDepartment(row, principal));
   }
 
   async get(
@@ -147,7 +161,7 @@ export class DepartmentsService {
     departmentId: string,
   ): Promise<Department> {
     this.check(principal, { action: 'department.read', departmentId });
-    return this.load(this.db, departmentId);
+    return toDepartment(await this.load(this.db, departmentId), principal);
   }
 
   async create(
@@ -186,7 +200,18 @@ export class DepartmentsService {
     this.logger.log(
       `department ${row.id} created by user ${principal.userId}, owner user ${ownerId}`,
     );
-    return toDepartment(row);
+    return toDepartment(
+      row,
+      ownerId === principal.userId
+        ? {
+            ...principal,
+            departmentRoles: {
+              ...principal.departmentRoles,
+              [row.id]: 'owner',
+            },
+          }
+        : principal,
+    );
   }
 
   async update(
@@ -213,7 +238,7 @@ export class DepartmentsService {
         ),
       )
       .returning();
-    if (row) return toDepartment(row);
+    if (row) return toDepartment(row, principal);
     const current = await this.load(tx, departmentId);
     throw apiError(HttpStatus.CONFLICT, 'VERSION_CONFLICT', {
       extra: { currentVersion: current.version },
@@ -342,14 +367,14 @@ export class DepartmentsService {
     }
   }
 
-  private async load(db: Db, departmentId: string): Promise<Department> {
+  private async load(db: Db, departmentId: string) {
     const [row] = await db
       .select()
       .from(department)
       .where(eq(department.id, departmentId))
       .limit(1);
     if (!row) throw apiError(HttpStatus.NOT_FOUND, 'DEPARTMENT_NOT_FOUND');
-    return toDepartment(row);
+    return row;
   }
 
   private async userByEmail(tx: Tx, email: string) {

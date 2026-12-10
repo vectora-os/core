@@ -48,12 +48,14 @@ interface Project {
   key: string;
   version: number;
   department: { id: string; key: string; name: string } | null;
+  role: string | null;
 }
 interface Department {
   id: string;
   key: string;
   name: string;
   version: number;
+  role: string | null;
 }
 interface Body {
   [key: string]: unknown;
@@ -63,6 +65,7 @@ interface Body {
   departments: Department[];
   member: Member;
   members: Member[];
+  people: { email: string; role: string; inherited: boolean }[];
   issue: { id: string; key: string; version: number };
   code?: string;
   currentVersion?: number;
@@ -413,6 +416,86 @@ describe('projects of a department', () => {
       });
     expect((await assign(ids['outsider'])).status).toBe(422);
     expect((await assign(ids['viewer'])).status).toBe(200);
+  });
+
+  it('tell the caller their role, and who else has access', async () => {
+    const roleOf = async (who: Browser) =>
+      (await ok(call(who, 'GET', '/projects/CORE'))).project.role;
+    expect(await roleOf(deptOwner)).toBe('owner');
+    expect(await roleOf(lead)).toBe('owner');
+    expect(await roleOf(viewer)).toBe('viewer');
+    expect(
+      (await ok(call(viewer, 'GET', '/departments/ENG'))).department.role,
+    ).toBe('viewer');
+
+    const { people } = await ok(call(viewer, 'GET', '/projects/CORE/people'));
+    expect(people.map((p) => [p.email, p.role, p.inherited])).toEqual([
+      [mail('head'), 'owner', true],
+      [mail('lead'), 'owner', false],
+      [mail('viewer'), 'viewer', true],
+    ]);
+    for (const who of [admin, otherOwner, outsider]) {
+      expect((await call(who, 'GET', '/projects/CORE/people')).status).toBe(
+        404,
+      );
+    }
+  });
+
+  it('tell a creator who made it for someone else that they have no role', async () => {
+    const solo = await ok(
+      call(admin, 'POST', '/projects', { key: 'MINE', name: 'x' }),
+      201,
+    );
+    expect(solo.project.role).toBe('owner');
+    const given = await ok(
+      call(admin, 'POST', '/projects', {
+        key: 'GIVEN',
+        name: 'x',
+        ownerEmail: mail('lead'),
+      }),
+      201,
+    );
+    expect(given.project.role).toBeNull();
+    const dept = await ok(
+      call(admin, 'POST', '/departments', { key: 'OWNED', name: 'x' }),
+      201,
+    );
+    expect(dept.department.role).toBe('owner');
+  });
+
+  it('count their issues by status type, only for those who can read them', async () => {
+    const progress = async (who: Browser) => {
+      const reply = await call(who, 'GET', '/issue-progress');
+      expect(reply.status).toBe(200);
+      return reply.body.projects as unknown as {
+        projectId: string;
+        counts: Record<string, number>;
+      }[];
+    };
+    const { project } = await ok(call(viewer, 'GET', '/projects/CORE'));
+    const { statuses } = (await ok(
+      call(viewer, 'GET', '/projects/CORE/issue-statuses'),
+    )) as unknown as { statuses: { id: string; type: string }[] };
+    const { issue } = await ok(
+      call(deptOwner, 'POST', '/projects/CORE/issues', {
+        title: 'Finished',
+        statusId: statuses.find((s) => s.type === 'done')?.id,
+      }),
+      201,
+    );
+    expect(issue.key).toBe('CORE-2');
+    for (const who of [viewer, deptOwner, lead]) {
+      expect(
+        (await progress(who)).find((p) => p.projectId === project.id)?.counts,
+      ).toEqual({ backlog: 1, unstarted: 0, started: 0, done: 1, canceled: 0 });
+    }
+    for (const who of [admin, otherOwner, outsider]) {
+      expect((await progress(who)).map((p) => p.projectId)).not.toContain(
+        project.id,
+      );
+    }
+    const anonymous = { cookie: '', csrf: '' };
+    expect((await call(anonymous, 'GET', '/issue-progress')).status).toBe(401);
   });
 
   it('the higher of the own and the inherited role counts', async () => {

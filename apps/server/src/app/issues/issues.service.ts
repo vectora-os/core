@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import { apiError } from '../http/api-error.js';
-import { authorize, type UserPrincipal } from '@vectora-os/authz';
+import { authorize, projectScope, type UserPrincipal } from '@vectora-os/authz';
 import {
   type CreateIssueRequest,
   formatObjectKey,
   type Issue,
+  type IssueCounts,
   type IssueHistoryEntry,
   type IssueListQuery,
   type IssuePriority,
+  type IssueProgressResponse,
   type IssueStatusType,
   isUuid,
   parseObjectKey,
@@ -21,7 +23,7 @@ import {
   issueStatusHistory,
   project,
 } from '@vectora-os/db';
-import { and, asc, desc, eq, inArray, lt, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, lt, sql } from 'drizzle-orm';
 import { DATABASE } from '../database/database.module.js';
 import type { Tx } from '../idempotency/idempotency.service.js';
 import { ObjectKeysService } from '../object-keys/object-keys.service.js';
@@ -115,6 +117,41 @@ export class IssuesService {
       `issue ${row.id} created in project ${projectId} by user ${principal.userId}`,
     );
     return toIssue(row, owner.key, status);
+  }
+
+  /** The issues of every project the caller can read, counted by status type; none, no entry. */
+  async progress(
+    principal: UserPrincipal,
+  ): Promise<IssueProgressResponse['projects']> {
+    const scope = projectScope(principal, 'issue.read');
+    if (scope.kind === 'projects' && scope.projectIds.length === 0) return [];
+    const rows = await this.db
+      .select({
+        projectId: issue.projectId,
+        type: issueStatus.type,
+        issues: count(),
+      })
+      .from(issue)
+      .innerJoin(issueStatus, eq(issueStatus.id, issue.statusId))
+      .where(
+        scope.kind === 'all'
+          ? undefined
+          : inArray(issue.projectId, scope.projectIds),
+      )
+      .groupBy(issue.projectId, issueStatus.type);
+    const byProject = new Map<string, IssueCounts>();
+    for (const row of rows) {
+      const counts = byProject.get(row.projectId) ?? {
+        backlog: 0,
+        unstarted: 0,
+        started: 0,
+        done: 0,
+        canceled: 0,
+      };
+      counts[row.type as IssueStatusType] = row.issues;
+      byProject.set(row.projectId, counts);
+    }
+    return [...byProject].map(([projectId, counts]) => ({ projectId, counts }));
   }
 
   /** Newest first; `nextBefore` continues below the last number of this page. */

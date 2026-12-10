@@ -8,6 +8,7 @@ import {
   ProjectKey,
   ProjectMember,
   ProjectName,
+  ProjectRole,
 } from './projects.js';
 
 /**
@@ -23,6 +24,8 @@ export const Department = z.object({
   description: z.string(),
   version: z.number().int().positive(),
   updatedAt: z.iso.datetime(),
+  /** The caller's role; `null` only right after creating one for someone else. */
+  role: ProjectRole.nullable(),
 });
 export type Department = z.infer<typeof Department>;
 

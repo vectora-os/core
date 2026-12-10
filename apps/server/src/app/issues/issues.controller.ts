@@ -25,6 +25,7 @@ import {
   IDEMPOTENCY_KEY_HEADER,
   IDEMPOTENT_REPLAYED_HEADER,
   type IssueHistoryResponse,
+  type IssueProgressResponse,
   type IssueRelationListResponse,
   type IssueRelationResponse,
   IssueListQuery,
@@ -61,6 +62,13 @@ export class IssuesController {
     @Inject(IdempotencyService)
     private readonly idempotency: IdempotencyService,
   ) {}
+
+  @Get('issue-progress')
+  async progress(@Req() req: SessionRequest): Promise<IssueProgressResponse> {
+    return {
+      projects: await this.issues.progress(await this.principal(req)),
+    };
+  }
 
   @Post('projects/:projectId/issues')
   async create(
