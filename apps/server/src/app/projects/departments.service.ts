@@ -234,7 +234,7 @@ export class DepartmentsService {
     departmentId: string,
     input: AddMemberRequest,
   ): Promise<DepartmentMember> {
-    this.check(principal, { action: 'department.member.manage', departmentId });
+    this.checkCanGrant(principal, departmentId, input.role);
     await this.lock(tx, departmentId);
     const user = await this.userByEmail(tx, input.email);
     try {
@@ -260,7 +260,7 @@ export class DepartmentsService {
     userId: string,
     input: UpdateMemberRequest,
   ): Promise<DepartmentMember> {
-    this.check(principal, { action: 'department.member.manage', departmentId });
+    this.checkCanGrant(principal, departmentId, input.role);
     await this.lock(tx, departmentId);
     const current = await this.member(tx, departmentId, userId);
     this.checkVersion(current, input.expectedVersion);
@@ -307,6 +307,24 @@ export class DepartmentsService {
 
   private check(principal: UserPrincipal, request: AuthorizeRequest): void {
     ensureAllowed(authorize(principal, request), 'Department');
+  }
+
+  /**
+   * Owners manage members. An instance admin may also make someone an owner, so a department never
+   * stays without one, but gets no other say in it (VX-ADR-37), as with projects.
+   */
+  private checkCanGrant(
+    principal: UserPrincipal,
+    departmentId: string,
+    role: ProjectRole,
+  ): void {
+    if (
+      role === 'owner' &&
+      authorize(principal, { action: 'department.assign_owner' }).allowed
+    ) {
+      return;
+    }
+    this.check(principal, { action: 'department.member.manage', departmentId });
   }
 
   /** Under the department's row lock, so the version cannot change after this check. */
