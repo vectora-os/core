@@ -30,11 +30,6 @@ jobs:
           cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-      # Nx Cloud without workers, before any other Nx command of the job (VX-ADR-44). An outage there
-      # must not fail CI.
-      - name: Start Nx Cloud
-        run: pnpm nx start-ci-run --no-distribution
-        continue-on-error: true
       - name: Generate agents and skill links
         run: pnpm run setup:ai
       - name: Pre-merge quality gates
