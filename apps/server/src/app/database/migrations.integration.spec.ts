@@ -147,7 +147,7 @@ describe('prepareDatabase (server startup)', () => {
       { role: 'all', databaseUrl: config.databaseUrl },
       { stopTimeoutMs: 1_000 },
     );
-    await expect(queue.onModuleInit()).rejects.toThrow(/requires migrations/);
+    await expect(queue.onModuleInit()).rejects.toThrow(SchemaDowngradeError);
   });
 
   it('upgrades an older pgboss schema, including the CONCURRENTLY index builds', async () => {

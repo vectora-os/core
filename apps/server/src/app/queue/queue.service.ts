@@ -4,6 +4,7 @@ import {
   type OnApplicationShutdown,
   type OnModuleInit,
 } from '@nestjs/common';
+import pg from 'pg';
 import {
   type Job,
   PgBoss,
@@ -13,6 +14,7 @@ import {
   type WorkOptions,
 } from 'pg-boss';
 import { type QueueConfig, type Role, runsWorker } from './queue.config.js';
+import { pgBossStep } from './queue.migrations.js';
 
 /**
  * The part of a `pg` client (or Drizzle transaction, later) that a job needs to join the
@@ -48,7 +50,10 @@ export class QueueService implements OnModuleInit, OnApplicationShutdown {
   protected readonly boss: PgBoss;
   private readonly stopTimeoutMs: number;
 
-  constructor(config: QueueConfig, options: QueueServiceOptions = {}) {
+  constructor(
+    private readonly config: QueueConfig,
+    options: QueueServiceOptions = {},
+  ) {
     this.role = config.role;
     this.stopTimeoutMs = options.stopTimeoutMs ?? 8_000;
     const worker = runsWorker(config.role);
@@ -57,7 +62,7 @@ export class QueueService implements OnModuleInit, OnApplicationShutdown {
       application_name: `vectora-${config.role}`,
       useListenNotify: options.listenNotify ?? false,
       // The schema is migrated by the shared runner before startup (VX-ADR-26); pg-boss only
-      // checks that it matches this release and refuses to start otherwise.
+      // refuses a missing or older one. A newer one is refused by `refuseNewerSchema`.
       migrate: false,
       // Maintenance and cron belong to the worker; an API-only process just enqueues.
       supervise: worker,
@@ -70,7 +75,24 @@ export class QueueService implements OnModuleInit, OnApplicationShutdown {
   }
 
   async onModuleInit(): Promise<void> {
+    await this.refuseNewerSchema();
     await this.boss.start();
+  }
+
+  /**
+   * Since 12.41 pg-boss starts on a schema newer than its own with only a warning, even with
+   * `migrate: false`. Downgrading is not supported here (VX-ADR-25), so check before it starts.
+   */
+  private async refuseNewerSchema(): Promise<void> {
+    const client = new pg.Client({
+      connectionString: this.config.databaseUrl,
+    });
+    try {
+      await client.connect();
+      await pgBossStep().status(client);
+    } finally {
+      await client.end();
+    }
   }
 
   async onApplicationShutdown(): Promise<void> {
