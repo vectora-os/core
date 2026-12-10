@@ -120,7 +120,7 @@
     "@vectora-os/db": "workspace:*",
     "drizzle-orm": "0.45.4",
     "pg": "8.23.1",
-    "pg-boss": "12.40.0",
+    "pg-boss": "12.41.0",
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2",
     "tslib": "2.9.1"
