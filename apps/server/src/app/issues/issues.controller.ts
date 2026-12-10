@@ -35,6 +35,7 @@ import {
 } from '@vectora-os/contracts';
 import type { ServerResponse } from 'node:http';
 import { parseRequest } from '../http/parse-request.js';
+import { IdempotencyKeyGuard } from '../idempotency/idempotency-key.guard.js';
 import { IdempotencyService } from '../idempotency/idempotency.service.js';
 import { NoStoreInterceptor } from '../identity/no-store.interceptor.js';
 import {
@@ -42,7 +43,10 @@ import {
   SessionGuard,
   type SessionRequest,
 } from '../identity/session.guard.js';
-import { ProjectsService } from '../projects/projects.service.js';
+import {
+  ProjectsService,
+  type SignedInUser,
+} from '../projects/projects.service.js';
 import { IssuesService } from './issues.service.js';
 import { IssueRelationsService } from './relations.service.js';
 
@@ -51,7 +55,7 @@ import { IssueRelationsService } from './relations.service.js';
  * (`VX-12`), UUID or old key (VX-ADR-34); relations VX-125. Sessions only; mutations need `Idempotency-Key`, changes also `expectedVersion`.
  */
 @Controller()
-@UseGuards(SessionGuard)
+@UseGuards(SessionGuard, IdempotencyKeyGuard)
 @UseInterceptors(NoStoreInterceptor)
 export class IssuesController {
   constructor(
@@ -79,21 +83,24 @@ export class IssuesController {
   ): Promise<IssueResponse> {
     const input = parseRequest(CreateIssueRequest, body);
     const projectId = await this.projectId(projectRef);
-    const principal = await this.principal(req);
+    const user = this.user(req);
     const result = await this.idempotency.run(
       {
-        principal: `user:${principal.userId}`,
+        principal: `user:${user.id}`,
         // The resolved id: the same request through the key and through the UUID is one operation.
         operation: `issues.create:${projectId}`,
         key: header(req, IDEMPOTENCY_KEY_HEADER),
         request: input,
       },
-      async (tx) => ({
-        status: HttpStatus.CREATED,
-        body: {
-          issue: await this.issues.create(tx, principal, projectId, input),
-        },
-      }),
+      async (tx) => {
+        const principal = await this.projects.actingAs(tx, user);
+        return {
+          status: HttpStatus.CREATED,
+          body: {
+            issue: await this.issues.create(tx, principal, projectId, input),
+          },
+        };
+      },
     );
     res.statusCode = result.status;
     if (result.replayed) res.setHeader(IDEMPOTENT_REPLAYED_HEADER, 'true');
@@ -132,20 +139,23 @@ export class IssuesController {
     // The resolved id scopes the idempotency key, so the key and the UUID path are one operation.
     const issueId = await this.issues.idOf(issueRef);
     if (!issueId) throw apiError(HttpStatus.NOT_FOUND, 'ISSUE_NOT_FOUND');
-    const principal = await this.principal(req);
+    const user = this.user(req);
     const result = await this.idempotency.run(
       {
-        principal: `user:${principal.userId}`,
+        principal: `user:${user.id}`,
         operation: `issues.update:${issueId}`,
         key: header(req, IDEMPOTENCY_KEY_HEADER),
         request: input,
       },
-      async (tx) => ({
-        status: HttpStatus.OK,
-        body: {
-          issue: await this.issues.update(tx, principal, issueId, input),
-        },
-      }),
+      async (tx) => {
+        const principal = await this.projects.actingAs(tx, user);
+        return {
+          status: HttpStatus.OK,
+          body: {
+            issue: await this.issues.update(tx, principal, issueId, input),
+          },
+        };
+      },
     );
     res.statusCode = result.status;
     if (result.replayed) res.setHeader(IDEMPOTENT_REPLAYED_HEADER, 'true');
@@ -182,20 +192,23 @@ export class IssuesController {
     const input = parseRequest(CreateIssueRelationRequest, body);
     const issueId = await this.issues.idOf(issueRef);
     if (!issueId) throw apiError(HttpStatus.NOT_FOUND, 'ISSUE_NOT_FOUND');
-    const principal = await this.principal(req);
+    const user = this.user(req);
     const result = await this.idempotency.run(
       {
-        principal: `user:${principal.userId}`,
+        principal: `user:${user.id}`,
         operation: `issues.relations.add:${issueId}`,
         key: header(req, IDEMPOTENCY_KEY_HEADER),
         request: input,
       },
-      async (tx) => ({
-        status: HttpStatus.CREATED,
-        body: {
-          relation: await this.relations.add(tx, principal, issueId, input),
-        },
-      }),
+      async (tx) => {
+        const principal = await this.projects.actingAs(tx, user);
+        return {
+          status: HttpStatus.CREATED,
+          body: {
+            relation: await this.relations.add(tx, principal, issueId, input),
+          },
+        };
+      },
     );
     res.statusCode = result.status;
     if (result.replayed) res.setHeader(IDEMPOTENT_REPLAYED_HEADER, 'true');
@@ -214,19 +227,22 @@ export class IssuesController {
       ExpectedVersion,
       expected === undefined ? undefined : Number(expected),
     );
-    const issueId = await this.issues.idOf(issueRef);
-    if (!issueId || !isUuid(relationId)) {
+    // Before the issue is looked up, so the answer says nothing about whether it exists.
+    if (!isUuid(relationId)) {
       throw apiError(HttpStatus.NOT_FOUND, 'RELATION_NOT_FOUND');
     }
-    const principal = await this.principal(req);
+    const issueId = await this.issues.idOf(issueRef);
+    if (!issueId) throw apiError(HttpStatus.NOT_FOUND, 'ISSUE_NOT_FOUND');
+    const user = this.user(req);
     const result = await this.idempotency.run(
       {
-        principal: `user:${principal.userId}`,
+        principal: `user:${user.id}`,
         operation: `issues.relations.remove:${relationId}`,
         key: header(req, IDEMPOTENCY_KEY_HEADER),
         request: { expectedVersion },
       },
       async (tx) => {
+        const principal = await this.projects.actingAs(tx, user);
         await this.relations.remove(
           tx,
           principal,
@@ -247,9 +263,13 @@ export class IssuesController {
     return projectId;
   }
 
-  private async principal(req: SessionRequest): Promise<UserPrincipal> {
+  private user(req: SessionRequest): SignedInUser {
     const active = req.vectoraSession;
     if (!active) throw new Error('SessionGuard did not run');
-    return this.projects.principalFor(active.user);
+    return active.user;
+  }
+
+  private principal(req: SessionRequest): Promise<UserPrincipal> {
+    return this.projects.principalFor(this.user(req));
   }
 }

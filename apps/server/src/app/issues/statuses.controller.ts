@@ -29,6 +29,7 @@ import {
 } from '@vectora-os/contracts';
 import type { ServerResponse } from 'node:http';
 import { parseRequest } from '../http/parse-request.js';
+import { IdempotencyKeyGuard } from '../idempotency/idempotency-key.guard.js';
 import { IdempotencyService } from '../idempotency/idempotency.service.js';
 import { NoStoreInterceptor } from '../identity/no-store.interceptor.js';
 import {
@@ -36,7 +37,10 @@ import {
   SessionGuard,
   type SessionRequest,
 } from '../identity/session.guard.js';
-import { ProjectsService } from '../projects/projects.service.js';
+import {
+  ProjectsService,
+  type SignedInUser,
+} from '../projects/projects.service.js';
 import { IssueStatusesService } from './statuses.service.js';
 
 /**
@@ -45,7 +49,7 @@ import { IssueStatusesService } from './statuses.service.js';
  * `Idempotency-Key`, changes to a status also its `expectedVersion`.
  */
 @Controller('projects/:projectId/issue-statuses')
-@UseGuards(SessionGuard)
+@UseGuards(SessionGuard, IdempotencyKeyGuard)
 @UseInterceptors(NoStoreInterceptor)
 export class IssueStatusesController {
   constructor(
@@ -76,20 +80,23 @@ export class IssueStatusesController {
   ): Promise<IssueStatusResponse> {
     const input = parseRequest(CreateIssueStatusRequest, body);
     const projectId = await this.projectId(projectRef);
-    const principal = await this.principal(req);
+    const user = this.user(req);
     const result = await this.idempotency.run(
       {
-        principal: `user:${principal.userId}`,
+        principal: `user:${user.id}`,
         operation: `issue-statuses.create:${projectId}`,
         key: header(req, IDEMPOTENCY_KEY_HEADER),
         request: input,
       },
-      async (tx) => ({
-        status: HttpStatus.CREATED,
-        body: {
-          status: await this.statuses.create(tx, principal, projectId, input),
-        },
-      }),
+      async (tx) => {
+        const principal = await this.projects.actingAs(tx, user);
+        return {
+          status: HttpStatus.CREATED,
+          body: {
+            status: await this.statuses.create(tx, principal, projectId, input),
+          },
+        };
+      },
     );
     res.statusCode = result.status;
     if (result.replayed) res.setHeader(IDEMPOTENT_REPLAYED_HEADER, 'true');
@@ -105,28 +112,32 @@ export class IssueStatusesController {
     @Res({ passthrough: true }) res: ServerResponse,
   ): Promise<IssueStatusResponse> {
     const input = parseRequest(UpdateIssueStatusRequest, body);
-    const projectId = await this.projectId(projectRef);
+    // Before the project is looked up, so the answer says nothing about whether it exists.
     const id = this.statusId(statusId);
-    const principal = await this.principal(req);
+    const projectId = await this.projectId(projectRef);
+    const user = this.user(req);
     const result = await this.idempotency.run(
       {
-        principal: `user:${principal.userId}`,
+        principal: `user:${user.id}`,
         operation: `issue-statuses.update:${id}`,
         key: header(req, IDEMPOTENCY_KEY_HEADER),
         request: input,
       },
-      async (tx) => ({
-        status: HttpStatus.OK,
-        body: {
-          status: await this.statuses.update(
-            tx,
-            principal,
-            projectId,
-            id,
-            input,
-          ),
-        },
-      }),
+      async (tx) => {
+        const principal = await this.projects.actingAs(tx, user);
+        return {
+          status: HttpStatus.OK,
+          body: {
+            status: await this.statuses.update(
+              tx,
+              principal,
+              projectId,
+              id,
+              input,
+            ),
+          },
+        };
+      },
     );
     res.statusCode = result.status;
     if (result.replayed) res.setHeader(IDEMPOTENT_REPLAYED_HEADER, 'true');
@@ -142,17 +153,19 @@ export class IssueStatusesController {
     @Res({ passthrough: true }) res: ServerResponse,
   ): Promise<void> {
     const input = parseRequest(DeleteIssueStatusQuery, query);
-    const projectId = await this.projectId(projectRef);
+    // Before the project is looked up, so the answer says nothing about whether it exists.
     const id = this.statusId(statusId);
-    const principal = await this.principal(req);
+    const projectId = await this.projectId(projectRef);
+    const user = this.user(req);
     const result = await this.idempotency.run(
       {
-        principal: `user:${principal.userId}`,
+        principal: `user:${user.id}`,
         operation: `issue-statuses.remove:${id}`,
         key: header(req, IDEMPOTENCY_KEY_HEADER),
         request: input,
       },
       async (tx) => {
+        const principal = await this.projects.actingAs(tx, user);
         await this.statuses.remove(tx, principal, projectId, id, input);
         return { status: HttpStatus.NO_CONTENT, body: undefined };
       },
@@ -172,9 +185,13 @@ export class IssueStatusesController {
     return projectId;
   }
 
-  private async principal(req: SessionRequest): Promise<UserPrincipal> {
+  private user(req: SessionRequest): SignedInUser {
     const active = req.vectoraSession;
     if (!active) throw new Error('SessionGuard did not run');
-    return this.projects.principalFor(active.user);
+    return active.user;
+  }
+
+  private principal(req: SessionRequest): Promise<UserPrincipal> {
+    return this.projects.principalFor(this.user(req));
   }
 }

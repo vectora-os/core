@@ -68,8 +68,9 @@ export class DepartmentsService {
   /** The department part of a user's principal: their roles and the projects that inherit them. */
   async rolesOf(
     userId: string,
+    db: Executor = this.db,
   ): Promise<Pick<UserPrincipal, 'departmentRoles' | 'projectDepartments'>> {
-    const rows = await this.db
+    const rows = await db
       .select({
         departmentId: departmentMember.departmentId,
         role: departmentMember.role,
