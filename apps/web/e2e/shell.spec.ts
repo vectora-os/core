@@ -6,6 +6,7 @@ import { pickTheme } from './theme';
 const SECTIONS = [
   'Projects',
   'Issues',
+  'Departments',
   'Documents',
   'Decisions',
   'Knowledge',

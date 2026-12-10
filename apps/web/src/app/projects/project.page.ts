@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import type { PlainKey } from '@vectora-os/i18n';
 import { I18n } from '../i18n/i18n';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
@@ -37,26 +36,23 @@ import { TuiButtonLoading, TuiTextarea } from '@taiga-ui/kit';
 import {
   PROJECT_DESCRIPTION_MAX_LENGTH,
   PROJECT_NAME_MAX_LENGTH,
-  type ProjectMember,
-  type ProjectSummary,
+  type ProjectPerson,
+  type Project,
   type UpdateProjectRequest,
 } from '@vectora-os/contracts';
 import { AuthService } from '../auth/auth.service';
 import { errorCode, errorMessage } from '../auth/error-message';
 import { revealErrors } from '../auth/form-a11y';
 import { IssueStatusEditor } from '../issues/issue-status-editor';
+import { PageCommands } from '../command-palette/page-commands';
+import { Workspace } from '../departments/workspace';
 import { LastProject } from './last-project';
+import { MoveProjectDialog } from './move-project-dialog';
+import { ROLE_LABEL } from './role-label';
 import { IdempotentAttempt, ProjectsApi } from './projects.api';
 import { projectValidationErrors } from './validation-errors';
 
 type State = 'loading' | 'not-found' | 'error' | 'ready';
-
-const ROLE_LABEL: Record<ProjectMember['role'], PlainKey> = {
-  owner: 'role.owner',
-  maintainer: 'role.maintainer',
-  member: 'role.member',
-  viewer: 'role.viewer',
-};
 
 /**
  * `/projects/:projectId` (its key, such as `VX`, or its UUID): a project, its members (read-only),
@@ -67,6 +63,7 @@ const ROLE_LABEL: Record<ProjectMember['role'], PlainKey> = {
   selector: 'vec-project-page',
   imports: [
     IssueStatusEditor,
+    MoveProjectDialog,
     ReactiveFormsModule,
     RouterLink,
     TuiButton,
@@ -287,6 +284,32 @@ const ROLE_LABEL: Record<ProjectMember['role'], PlainKey> = {
                       </dd>
                     </div>
                     <div class="fact">
+                      <dt>{{ t('project.department') }}</dt>
+                      <dd class="fact-value">
+                        @if (p.department; as d) {
+                          <a tuiLink [routerLink]="['/departments', d.key]"
+                            >{{ d.key }} {{ d.name }}</a
+                          >
+                        } @else {
+                          {{ t('tree.none') }}
+                        }
+                        @if (canEdit()) {
+                          <button
+                            appearance="secondary"
+                            size="xs"
+                            tuiButton
+                            type="button"
+                            [attr.aria-label]="
+                              t('move.command', { key: p.key })
+                            "
+                            (click)="moving.set(true)"
+                          >
+                            {{ t('project.change') }}
+                          </button>
+                        }
+                      </dd>
+                    </div>
+                    <div class="fact">
                       <dt>{{ t('project.updatedAt') }}</dt>
                       <dd>
                         <time [attr.datetime]="p.updatedAt">{{
@@ -320,13 +343,26 @@ const ROLE_LABEL: Record<ProjectMember['role'], PlainKey> = {
                     <span class="avatar" aria-hidden="true">{{
                       m.email.charAt(0).toUpperCase()
                     }}</span>
-                    <span class="member-email">{{ m.email }}</span>
+                    <span class="member-email"
+                      >{{ m.email }}
+                      @if (m.inherited) {
+                        <span class="member-source">{{
+                          t('project.viaDepartment')
+                        }}</span>
+                      }
+                    </span>
                     <span class="role">{{ t(roleLabel[m.role]) }}</span>
                   </li>
                 }
               </ul>
             </section>
           </div>
+          <vec-move-project-dialog
+            [open]="moving()"
+            [project]="p"
+            (moved)="onMoved($event)"
+            (openChange)="moving.set($event)"
+          />
         }
       }
     }
@@ -348,6 +384,7 @@ export class ProjectPage {
 
   private readonly router = inject(Router);
   private readonly lastProject = inject(LastProject);
+  private readonly workspace = inject(Workspace);
 
   /** Bound from the route parameter (withComponentInputBinding): the key, or a UUID from old links. */
   readonly projectId = input.required<string>();
@@ -356,9 +393,11 @@ export class ProjectPage {
   protected readonly updated = (iso: string) => this.i18n.ago(iso);
   protected readonly state = signal<State>('loading');
   protected readonly loadError = signal('');
-  protected readonly project = signal<ProjectSummary | null>(null);
-  protected readonly members = signal<ProjectMember[]>([]);
+  protected readonly project = signal<Project | null>(null);
+  protected readonly members = signal<ProjectPerson[]>([]);
   protected readonly editing = signal(false);
+  /** The "move to a department" dialog (VX-133). */
+  protected readonly moving = signal(false);
   protected readonly saving = signal(false);
   protected readonly saved = signal(false);
   protected readonly conflict = signal(false);
@@ -393,6 +432,20 @@ export class ProjectPage {
   });
 
   constructor() {
+    inject(PageCommands).register(
+      computed(() => {
+        const p = this.project();
+        if (!p || !this.canEdit()) return [];
+        return [
+          {
+            id: 'project:move',
+            label: this.t('move.command', { key: p.key }),
+            icon: '@tui.building-2',
+            run: () => this.moving.set(true),
+          },
+        ];
+      }),
+    );
     effect(() => {
       this.projectId();
       untracked(() => this.load());
@@ -409,7 +462,7 @@ export class ProjectPage {
     try {
       const [project, members] = await Promise.all([
         this.api.get(id),
-        this.api.members(id),
+        this.api.people(id),
       ]);
       if (id !== this.projectId()) return;
       this.show(project);
@@ -436,6 +489,19 @@ export class ProjectPage {
       );
       this.state.set('error');
     }
+  }
+
+  /** Moved to another department: some people gained or lost access, this one included. */
+  protected onMoved(project: Project): void {
+    this.pending.run(async () => {
+      await this.workspace.refresh();
+      if (project.role === null) {
+        await this.router.navigate(['/projects']);
+        return;
+      }
+      this.show(project);
+      this.members.set(await this.api.people(project.id));
+    });
   }
 
   protected edit(): void {
@@ -509,6 +575,7 @@ export class ProjectPage {
       );
       this.attempt.done();
       this.show(updated);
+      void this.workspace.refresh();
       this.editing.set(false);
       this.saved.set(true);
     } catch (error) {
@@ -524,7 +591,7 @@ export class ProjectPage {
     }
   }
 
-  private show(project: ProjectSummary): void {
+  private show(project: Project): void {
     this.project.set(project);
     this.title.setTitle(
       this.t('page.title', { page: `${project.key} ${project.name}` }),

@@ -54,7 +54,7 @@ import {
   type IssueHistoryEntry,
   type IssuePriority,
   type IssueStatus,
-  type ProjectMember,
+  type ProjectPerson,
   type ProjectSummary,
   type UpdateIssueRequest,
 } from '@vectora-os/contracts';
@@ -155,7 +155,7 @@ export class IssuePage {
   protected readonly loadError = signal('');
   protected readonly issue = signal<Issue | null>(null);
   protected readonly project = signal<ProjectSummary | null>(null);
-  protected readonly members = signal<ProjectMember[]>([]);
+  protected readonly members = signal<ProjectPerson[]>([]);
   protected readonly history = signal<IssueHistoryEntry[]>([]);
   /** The project's statuses, in its order (VX-130): what the status picker offers. */
   protected readonly projectStatuses = signal<IssueStatus[]>([]);
@@ -327,7 +327,7 @@ export class IssuePage {
       const issue = await this.api.get(ref);
       const [project, members, history, statuses] = await Promise.all([
         this.projects.get(issue.projectId),
-        this.projects.members(issue.projectId),
+        this.projects.people(issue.projectId),
         this.api.history(issue.id),
         this.api.statuses(issue.projectId),
       ]);

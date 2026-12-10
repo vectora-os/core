@@ -1,0 +1,105 @@
+// In the sidebar, in its colours (app.less sets --sidebar-*).
+.tree {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: 1.75rem;
+  padding-inline: var(--space-3);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--sidebar-muted);
+  cursor: pointer;
+
+  &:hover {
+    background: var(--sidebar-hover);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-sidebar-foreground);
+    outline-offset: -2px;
+  }
+
+  // The arrow of a disclosure, drawn as text so it keeps the text colour.
+  &::before {
+    content: '▸';
+    flex: none;
+    inline-size: 0.75em;
+  }
+
+  &::marker {
+    content: '';
+  }
+}
+
+.group[open] > .summary::before {
+  content: '▾';
+}
+
+.group-key,
+.key {
+  flex: none;
+  font-family: var(--font-mono);
+}
+
+.group-name,
+.name {
+  overflow: hidden;
+  min-inline-size: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.projects {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.link {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3) var(--space-1) var(--space-6);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-sm);
+  color: var(--color-sidebar-foreground);
+  text-decoration: none;
+
+  &:hover {
+    background: var(--sidebar-hover);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-sidebar-foreground);
+    outline-offset: -2px;
+  }
+
+  .key {
+    font-size: var(--font-size-xs);
+    color: var(--sidebar-muted);
+  }
+
+  &_active {
+    background: var(--sidebar-active);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  &_department,
+  &_all {
+    color: var(--sidebar-muted);
+  }
+}
+
+// On a narrow screen the sidebar is a bar on top: the Projects and Departments pages list them all.
+@media (max-width: 47.9625em) {
+  :host {
+    display: none;
+  }
+}

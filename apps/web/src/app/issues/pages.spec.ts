@@ -13,8 +13,8 @@ import { provideTaiga } from '@taiga-ui/core';
 import type {
   CurrentUser,
   Issue,
-  ProjectMember,
-  ProjectSummary,
+  ProjectPerson,
+  Project,
 } from '@vectora-os/contracts';
 import { AuthService } from '../auth/auth.service';
 import { PageCommands } from '../command-palette/page-commands';
@@ -45,13 +45,15 @@ const OTHER = {
   email: 'ana@example.test',
 };
 
-const PROJECT: ProjectSummary = {
+const PROJECT: Project = {
   id: '0b6f3c1e-7a52-4d8e-9f1a-3c5e7b9d1f20',
   key: 'VX',
   name: 'Vectora',
   description: '',
   version: 1,
   updatedAt: '2026-12-04T09:00:00.000Z',
+  department: null,
+  role: 'owner',
 };
 
 const issue = (n: number, extra: Partial<Issue> = {}): Issue => ({
@@ -75,16 +77,16 @@ const issue = (n: number, extra: Partial<Issue> = {}): Issue => ({
 const member = (
   userId: string,
   email: string,
-  role: ProjectMember['role'],
-): ProjectMember => ({ userId, email, role, version: 1 });
+  role: ProjectPerson['role'],
+): ProjectPerson => ({ userId, email, role, inherited: false });
 
 const text = (root: Element) => root.textContent?.replace(/\s+/g, ' ').trim();
 
-function setup(role: ProjectMember['role'] = 'member') {
+function setup(role: ProjectPerson['role'] = 'member') {
   const projects = {
-    list: vi.fn(async (): Promise<ProjectSummary[]> => [PROJECT]),
-    get: vi.fn(async (): Promise<ProjectSummary> => PROJECT),
-    members: vi.fn(async (): Promise<ProjectMember[]> => [
+    list: vi.fn(async (): Promise<Project[]> => [PROJECT]),
+    get: vi.fn(async (): Promise<Project> => PROJECT),
+    people: vi.fn(async (): Promise<ProjectPerson[]> => [
       member(ME.id, ME.email, role),
       member(OTHER.id, OTHER.email, 'member'),
     ]),
