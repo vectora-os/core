@@ -50,6 +50,12 @@ function toSummary(row: typeof project.$inferSelect): ProjectSummary {
   };
 }
 
+/** Who a request acts for, as the session has it. */
+export interface SignedInUser {
+  id: string;
+  instanceAdmin: boolean;
+}
+
 /**
  * Called inside the transaction that creates a project, so another module sets up what it owns
  * for the project (the Issues module: the default statuses, VX-130) or the creation fails as a whole.
@@ -79,12 +85,15 @@ export class ProjectsService {
     this.createdHooks.push(hook);
   }
 
-  /** The signed-in user as a principal, with their roles in projects and departments. */
-  async principalFor(user: {
-    id: string;
-    instanceAdmin: boolean;
-  }): Promise<UserPrincipal> {
-    const rows = await this.db
+  /**
+   * The signed-in user as a principal, with their roles in projects and departments. For reads; a
+   * mutation authorizes with `actingAs()`.
+   */
+  async principalFor(
+    user: SignedInUser,
+    db: Executor = this.db,
+  ): Promise<UserPrincipal> {
+    const rows = await db
       .select({ projectId: projectMember.projectId, role: projectMember.role })
       .from(projectMember)
       .where(eq(projectMember.userId, user.id));
@@ -95,8 +104,28 @@ export class ProjectsService {
       projectRoles: Object.fromEntries(
         rows.map((r) => [r.projectId, r.role as ProjectRole]),
       ),
-      ...(await this.departments.rolesOf(user.id)),
+      ...(await this.departments.rolesOf(user.id, db)),
     };
+  }
+
+  /**
+   * The principal of a mutation, read inside its transaction. Roles cannot change until it commits:
+   * every mutation holds a shared lock, and one that changes who has which role (`'change'`:
+   * members, moving a project) holds it alone. So someone whose role was just taken away cannot act
+   * on it, above all not to give it back to themselves. Call it first in the transaction: taken
+   * before any row lock, it cannot deadlock with them.
+   */
+  async actingAs(
+    tx: Tx,
+    user: SignedInUser,
+    roles: 'keep' | 'change' = 'keep',
+  ): Promise<UserPrincipal> {
+    await tx.execute(
+      roles === 'change'
+        ? sql`select pg_advisory_xact_lock(hashtextextended('projects.roles', 0))`
+        : sql`select pg_advisory_xact_lock_shared(hashtextextended('projects.roles', 0))`,
+    );
+    return this.principalFor(user, tx);
   }
 
   async list(principal: UserPrincipal): Promise<Project[]> {

@@ -36,6 +36,7 @@ import {
   type IdempotentResult,
   type Tx,
 } from '../idempotency/idempotency.service.js';
+import { IdempotencyKeyGuard } from '../idempotency/idempotency-key.guard.js';
 import { parseRequest } from '../http/parse-request.js';
 import { NoStoreInterceptor } from '../identity/no-store.interceptor.js';
 import {
@@ -43,7 +44,7 @@ import {
   SessionGuard,
   type SessionRequest,
 } from '../identity/session.guard.js';
-import { ProjectsService } from './projects.service.js';
+import { ProjectsService, type SignedInUser } from './projects.service.js';
 
 /**
  * Projects and members over REST (VX-92). `:projectId` is the project's UUID or its key, such as
@@ -51,7 +52,7 @@ import { ProjectsService } from './projects.service.js';
  * and, when it changes an existing record, `expectedVersion` (VX-ADR-33).
  */
 @Controller('projects')
-@UseGuards(SessionGuard)
+@UseGuards(SessionGuard, IdempotencyKeyGuard)
 @UseInterceptors(NoStoreInterceptor)
 export class ProjectsController {
   constructor(
@@ -107,6 +108,7 @@ export class ProjectsController {
         status: HttpStatus.OK,
         body: { project: await this.projects.update(tx, p, projectId, input) },
       }),
+      'change',
     );
   }
 
@@ -144,6 +146,7 @@ export class ProjectsController {
           member: await this.projects.addMember(tx, p, projectId, input),
         },
       }),
+      'change',
     );
   }
 
@@ -174,6 +177,7 @@ export class ProjectsController {
           ),
         },
       }),
+      'change',
     );
   }
 
@@ -205,6 +209,7 @@ export class ProjectsController {
         );
         return { status: HttpStatus.NO_CONTENT, body: undefined };
       },
+      'change',
     );
   }
 
@@ -218,10 +223,14 @@ export class ProjectsController {
     return projectId;
   }
 
-  private async principal(req: SessionRequest): Promise<UserPrincipal> {
+  private user(req: SessionRequest): SignedInUser {
     const active = req.vectoraSession;
     if (!active) throw new Error('SessionGuard did not run');
-    return this.projects.principalFor(active.user);
+    return active.user;
+  }
+
+  private principal(req: SessionRequest): Promise<UserPrincipal> {
+    return this.projects.principalFor(this.user(req));
   }
 
   /**
@@ -234,16 +243,17 @@ export class ProjectsController {
     operation: string,
     request: unknown,
     work: (tx: Tx, principal: UserPrincipal) => Promise<IdempotentResult<T>>,
+    roles: 'keep' | 'change' = 'keep',
   ): Promise<T> {
-    const principal = await this.principal(req);
+    const user = this.user(req);
     const result = await this.idempotency.run(
       {
-        principal: `user:${principal.userId}`,
+        principal: `user:${user.id}`,
         operation,
         key: header(req, IDEMPOTENCY_KEY_HEADER),
         request,
       },
-      (tx) => work(tx, principal),
+      async (tx) => work(tx, await this.projects.actingAs(tx, user, roles)),
     );
     res.statusCode = result.status;
     if (result.replayed) res.setHeader(IDEMPOTENT_REPLAYED_HEADER, 'true');

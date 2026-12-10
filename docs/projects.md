@@ -60,6 +60,10 @@ Every mutation carries an `Idempotency-Key` header (1–255 printable ASCII char
 - Without the header: `400 IDEMPOTENCY_KEY_REQUIRED`.
 - Results are kept for 24 hours. A request that failed is not stored, so it can be retried with the same key.
 
+The header is checked before anything else, so the answer to a request without it says nothing about whether its target exists.
+
+Roles are read inside the transaction of the change, under a lock that a change of roles (members, moving a project) holds alone. A request that was on its way when someone lost their role is refused.
+
 Changing an existing record also needs its current `expectedVersion`. If someone changed it meanwhile, the answer is `409 VERSION_CONFLICT` with `currentVersion`: reload, then decide again.
 
 ## API

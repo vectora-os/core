@@ -35,6 +35,7 @@ import {
   type IdempotentResult,
   type Tx,
 } from '../idempotency/idempotency.service.js';
+import { IdempotencyKeyGuard } from '../idempotency/idempotency-key.guard.js';
 import { apiError } from '../http/api-error.js';
 import { parseRequest } from '../http/parse-request.js';
 import { NoStoreInterceptor } from '../identity/no-store.interceptor.js';
@@ -44,7 +45,7 @@ import {
   type SessionRequest,
 } from '../identity/session.guard.js';
 import { DepartmentsService } from './departments.service.js';
-import { ProjectsService } from './projects.service.js';
+import { ProjectsService, type SignedInUser } from './projects.service.js';
 
 /**
  * Departments and their members over REST (VX-132, VX-ADR-37). `:departmentId` is the department's
@@ -52,7 +53,7 @@ import { ProjectsService } from './projects.service.js';
  * changes an existing record, `expectedVersion` (VX-ADR-33).
  */
 @Controller('departments')
-@UseGuards(SessionGuard)
+@UseGuards(SessionGuard, IdempotencyKeyGuard)
 @UseInterceptors(NoStoreInterceptor)
 export class DepartmentsController {
   constructor(
@@ -160,6 +161,7 @@ export class DepartmentsController {
           member: await this.departments.addMember(tx, p, departmentId, input),
         },
       }),
+      'change',
     );
   }
 
@@ -190,6 +192,7 @@ export class DepartmentsController {
           ),
         },
       }),
+      'change',
     );
   }
 
@@ -221,6 +224,7 @@ export class DepartmentsController {
         );
         return { status: HttpStatus.NO_CONTENT, body: undefined };
       },
+      'change',
     );
   }
 
@@ -235,10 +239,14 @@ export class DepartmentsController {
     return departmentId;
   }
 
-  private async principal(req: SessionRequest): Promise<UserPrincipal> {
+  private user(req: SessionRequest): SignedInUser {
     const active = req.vectoraSession;
     if (!active) throw new Error('SessionGuard did not run');
-    return this.projects.principalFor(active.user);
+    return active.user;
+  }
+
+  private principal(req: SessionRequest): Promise<UserPrincipal> {
+    return this.projects.principalFor(this.user(req));
   }
 
   /**
@@ -251,16 +259,17 @@ export class DepartmentsController {
     operation: string,
     request: unknown,
     work: (tx: Tx, principal: UserPrincipal) => Promise<IdempotentResult<T>>,
+    roles: 'keep' | 'change' = 'keep',
   ): Promise<T> {
-    const principal = await this.principal(req);
+    const user = this.user(req);
     const result = await this.idempotency.run(
       {
-        principal: `user:${principal.userId}`,
+        principal: `user:${user.id}`,
         operation,
         key: header(req, IDEMPOTENCY_KEY_HEADER),
         request,
       },
-      (tx) => work(tx, principal),
+      async (tx) => work(tx, await this.projects.actingAs(tx, user, roles)),
     );
     res.statusCode = result.status;
     if (result.replayed) res.setHeader(IDEMPOTENT_REPLAYED_HEADER, 'true');

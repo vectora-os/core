@@ -43,6 +43,14 @@ export function canonicalJson(value: unknown): string {
   );
 }
 
+/** The client's key, or 400 when it is missing or not 1–255 printable ASCII characters. */
+export function assertIdempotencyKey(key: string | undefined): string {
+  if (key === undefined || !KEY.test(key)) {
+    throw apiError(HttpStatus.BAD_REQUEST, 'IDEMPOTENCY_KEY_REQUIRED');
+  }
+  return key;
+}
+
 /**
  * Runs a mutation at most once per idempotency key (VX-ADR-33). The record and the mutation
  * commit in one transaction under an advisory lock on the key, so even concurrent repeats create
@@ -58,13 +66,7 @@ export class IdempotencyService {
     scope: IdempotencyScope,
     work: (tx: Tx) => Promise<IdempotentResult<T>>,
   ): Promise<IdempotentResult<T> & { replayed: boolean }> {
-    const key = scope.key;
-    if (key === undefined || key === '') {
-      throw apiError(HttpStatus.BAD_REQUEST, 'IDEMPOTENCY_KEY_REQUIRED');
-    }
-    if (!KEY.test(key)) {
-      throw apiError(HttpStatus.BAD_REQUEST, 'IDEMPOTENCY_KEY_REQUIRED');
-    }
+    const key = assertIdempotencyKey(scope.key);
     const requestHash = createHash('sha256')
       .update(canonicalJson(scope.request ?? null))
       .digest('hex');
