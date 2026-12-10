@@ -49,7 +49,8 @@
     "new": "node vectora-kit/scripts/new.mjs",
     "licenses:check": "node tools/licenses/check-licenses.mjs",
     "licenses:test": "node --test tools/licenses/",
-    "spdx:test": "node --test tools/spdx/"
+    "spdx:test": "node --test tools/spdx/",
+    "i18n:test": "node --test tools/i18n/"
   },
   "dependencies": {
     "@angular/cdk": "22.3.2",

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { I18n } from '../i18n/i18n';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -15,21 +16,24 @@ import { gfm, gfmHtml } from 'micromark-extension-gfm';
 /** Images would make the browser fetch from any host and reveal who reads (VX-ADR-36). */
 const NO_IMAGES = { disable: { null: ['labelStartImage'] } };
 
-/** GFM task list boxes: the sanitizer drops `<input>`, so they become a mark with a name. */
+/** GFM task list boxes: the sanitizer drops `<input>`, so they become a mark with a name. The names are our own texts (packages/i18n), never user input. */
 const TASK_BOX = /<input type="checkbox" disabled=""( checked="")? \/>/g;
 
 /**
  * Markdown to HTML (VX-ADR-36): micromark with GFM, no raw HTML, no dangerous link protocols, no
  * images. The result still goes through Angular's sanitizer before it reaches the page.
  */
-export function renderMarkdown(source: string): string {
+export function renderMarkdown(
+  source: string,
+  labels: { done: string; notDone: string },
+): string {
   return micromark(source, {
     extensions: [gfm(), NO_IMAGES],
     htmlExtensions: [gfmHtml()],
   }).replace(TASK_BOX, (_, checked: string | undefined) =>
     checked
-      ? '<span class="task task_done" role="img" aria-label="Done">✓</span>'
-      : '<span class="task" role="img" aria-label="Not done">○</span>',
+      ? `<span class="task task_done" role="img" aria-label="${labels.done}">✓</span>`
+      : `<span class="task" role="img" aria-label="${labels.notDone}">○</span>`,
   );
 }
 
@@ -44,6 +48,7 @@ export function renderMarkdown(source: string): string {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class VecMarkdown {
+  private readonly t = inject(I18n).t;
   private readonly host =
     inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly sanitizer = inject(DomSanitizer);
@@ -55,7 +60,10 @@ export class VecMarkdown {
       const html =
         this.sanitizer.sanitize(
           SecurityContext.HTML,
-          renderMarkdown(this.source()),
+          renderMarkdown(this.source(), {
+            done: this.t('markdown.done'),
+            notDone: this.t('markdown.notDone'),
+          }),
         ) ?? '';
       this.host.innerHTML = html;
       for (const link of this.host.querySelectorAll('a')) {

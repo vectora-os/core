@@ -66,7 +66,7 @@ Every screen is checked with the keyboard alone and with axe before review.
 
 The interface is in English, Ukrainian and Russian (VX-151). The language is the one picked in the sidebar or on the sign-in screen (kept in the browser), else the browser's, else English; it changes without a reload.
 
-- Texts live in [`packages/i18n`](../packages/i18n/README.md), never in a template or a contract; screens call `t('key')`. Not moved there yet: the project screens, what Taiga UI says itself and the CLI (VX-152).
+- Texts live in [`packages/i18n`](../packages/i18n/README.md), never in a template or a contract; screens call `t('key')`. Lint fails on a text written in a template (`i18n/no-hardcoded-text`).
 - The server answers a refused request with a `code` and a `message` in the language of `Accept-Language`.
 - What people write stays as written, the names of a project's statuses included. Logs and everything agents get over MCP are English.
 

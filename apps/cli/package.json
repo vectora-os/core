@@ -101,5 +101,7 @@
       "platform:node"
     ]
   },
-  "dependencies": {}
+  "dependencies": {
+    "@vectora-os/i18n": "workspace:*"
+  }
 }

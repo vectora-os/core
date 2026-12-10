@@ -13,10 +13,15 @@
  */
 import { parseArgs } from 'node:util';
 import { ApiTokenScope } from '@vectora-os/contracts';
+import { terminalLocale, translator } from '@vectora-os/i18n';
+import { CATALOGS } from '@vectora-os/i18n/catalogs';
 import { mcpConfigFromEnv } from './app/mcp/mcp.config.js';
 import { API_TOKEN_DEFAULT_TTL_DAYS } from './app/mcp/tokens/api-token.js';
 import { FileApiTokenStore } from './app/mcp/tokens/api-token.store.js';
 import { ApiTokenService } from './app/mcp/tokens/api-token.service.js';
+
+const locale = terminalLocale(process.env);
+const t = translator(locale, CATALOGS[locale]);
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
@@ -44,8 +49,13 @@ switch (command) {
       ttlDays: ttl,
     });
     process.stderr.write(
-      `Created token ${record.id} (${record.scopes.join(',')}; projects ${record.projectIds.join(',')}; ` +
-        `expires ${record.expiresAt}) in ${file}. Shown once:\n`,
+      `${t('cli.tokenCreated', {
+        id: record.id,
+        scopes: record.scopes.join(','),
+        projects: record.projectIds.join(','),
+        expires: record.expiresAt,
+        file,
+      })}\n`,
     );
     process.stdout.write(`${token}\n`);
     break;
@@ -53,28 +63,28 @@ switch (command) {
   case 'list': {
     for (const r of await service.list()) {
       const state = r.revokedAt
-        ? `revoked ${r.revokedAt}`
-        : `expires ${r.expiresAt}`;
+        ? t('cli.tokenRevokedAt', { at: r.revokedAt })
+        : t('cli.tokenExpires', { at: r.expiresAt });
       process.stdout.write(
-        `${r.id}  ${r.name}  ${r.scopes.join(',')}  projects=${r.projectIds.join(',')}  ${state}\n`,
+        `${r.id}  ${r.name}  ${r.scopes.join(',')}  ${t('cli.tokenProjects', { projects: r.projectIds.join(',') })}  ${state}\n`,
       );
     }
     break;
   }
   case 'revoke': {
-    if (!arg) throw new Error('Usage: tokens revoke <token-id>');
+    if (!arg) throw new Error(t('cli.tokenRevokeUsage'));
     const record = await service.revoke(arg);
     if (!record) {
-      process.stderr.write(`No token ${arg}\n`);
+      process.stderr.write(`${t('cli.tokenNotFound', { id: arg })}\n`);
       process.exitCode = 1;
     } else {
-      process.stdout.write(`Revoked ${record.id} at ${record.revokedAt}\n`);
+      process.stdout.write(
+        `${t('cli.tokenRevoked', { id: record.id, at: record.revokedAt ?? '' })}\n`,
+      );
     }
     break;
   }
   default:
-    process.stderr.write(
-      'Usage: tokens create|list|revoke (see the header of tokens.ts)\n',
-    );
+    process.stderr.write(`${t('cli.tokensUsage')}\n`);
     process.exitCode = 1;
 }

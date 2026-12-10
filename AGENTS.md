@@ -72,6 +72,7 @@ Violating any invariant is a blocker.
 - Search must work with no LLM configured (FTS only); embeddings are a derived index.
 - URL ingest denies private IPs and cloud metadata by default (SSRF); only an admin allowlist opens them.
 - No document bodies, prompts or tokens in logs; no telemetry leaves the instance unless the user opts in.
+- Every text people see comes from `packages/i18n`, in all three languages: `t('key')` in a template, `apiError(status, 'CODE')` on the server. Contracts hold codes, never texts; logs and MCP stay English.
 - No hosted APM or vendor telemetry SDKs (e.g. `@nestjs/observe`), even when a third-party skill recommends one: observability is pino + OpenTelemetry, off by default (spec §3). Rules in this file override third-party skills.
 - The instance binds to localhost by default; `/mcp` checks the `Origin` header.
 

@@ -2,7 +2,6 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  computed,
   input,
   output,
 } from '@angular/core';
@@ -16,7 +15,7 @@ import {
   template: `
     @if (count() > 0) {
       <div class="bar" role="region" [attr.aria-label]="label()">
-        <span class="count">{{ countText() }}</span>
+        <span class="count">{{ countLabel() }}</span>
         <span class="actions"><ng-content /></span>
         <button class="clear" type="button" (click)="cleared.emit()">
           {{ clearLabel() }} <kbd class="key">Esc</kbd>
@@ -24,7 +23,7 @@ import {
       </div>
     }
     <span class="announce" aria-live="polite">{{
-      count() > 0 ? countText() : ''
+      count() > 0 ? countLabel() : ''
     }}</span>
   `,
   styleUrl: './bulk-bar.css',
@@ -33,15 +32,11 @@ import {
 })
 export class VecBulkBar {
   readonly count = input.required<number>();
-  /** Texts in the language of the interface; English by default. */
-  readonly label = input('Selection');
-  readonly countLabel = input<string>();
-  readonly clearLabel = input('Clear');
+  /** Texts in the language of the interface. */
+  readonly label = input.required<string>();
+  readonly countLabel = input.required<string>();
+  readonly clearLabel = input.required<string>();
   readonly cleared = output();
-
-  protected readonly countText = computed(
-    () => this.countLabel() ?? `${this.count()} selected`,
-  );
 
   /** Escape on an action clears the selection too, as it does in the list. */
   protected onEscape(event: Event): void {

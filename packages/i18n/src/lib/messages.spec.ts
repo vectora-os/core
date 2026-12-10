@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { CATALOGS } from '../catalogs.js';
 import { en } from '../catalogs/en.js';
-import { acceptedLocale, LOCALES, matchLocale } from './locales.js';
+import {
+  acceptedLocale,
+  LOCALES,
+  matchLocale,
+  terminalLocale,
+} from './locales.js';
 import {
   formatMessage,
   hasMessage,
@@ -95,6 +100,13 @@ describe('locales', () => {
     expect(matchLocale(['de-DE', 'uk-UA', 'ru'])).toBe('uk');
     expect(matchLocale(['RU'])).toBe('ru');
     expect(matchLocale(['de', ''])).toBe('en');
+  });
+  it('reads the language of a terminal', () => {
+    expect(terminalLocale({ LANG: 'uk_UA.UTF-8' })).toBe('uk');
+    expect(terminalLocale({ LC_ALL: 'ru_RU', LANG: 'uk_UA' })).toBe('ru');
+    expect(terminalLocale({ LC_ALL: '', LANG: 'ru' })).toBe('ru');
+    expect(terminalLocale({ LANG: 'C.UTF-8' })).toBe('en');
+    expect(terminalLocale({})).toBe('en');
   });
 
   it('reads Accept-Language with its weights', () => {

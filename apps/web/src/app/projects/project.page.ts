@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import type { PlainKey } from '@vectora-os/i18n';
 import { I18n } from '../i18n/i18n';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
@@ -50,11 +51,11 @@ import { projectValidationErrors } from './validation-errors';
 
 type State = 'loading' | 'not-found' | 'error' | 'ready';
 
-const ROLE_LABEL: Record<ProjectMember['role'], string> = {
-  owner: 'Owner',
-  maintainer: 'Maintainer',
-  member: 'Member',
-  viewer: 'Viewer',
+const ROLE_LABEL: Record<ProjectMember['role'], PlainKey> = {
+  owner: 'role.owner',
+  maintainer: 'role.maintainer',
+  member: 'role.member',
+  viewer: 'role.viewer',
 };
 
 /**
@@ -83,20 +84,20 @@ const ROLE_LABEL: Record<ProjectMember['role'], string> = {
     @switch (state()) {
       @case ('loading') {
         <div class="panel panel_padded" role="status">
-          <span class="visually-hidden">Loading the project</span>
+          <span class="visually-hidden">{{ t('project.loading') }}</span>
           <span class="skeleton skeleton_title" aria-hidden="true"></span>
           <span class="skeleton skeleton_text" aria-hidden="true"></span>
         </div>
       }
       @case ('not-found') {
-        <h1 class="title">Project not found</h1>
+        <h1 class="title">{{ t('issues.projectNotFound') }}</h1>
         <p class="text">
-          It does not exist or you have no role in it.
-          <a routerLink="/projects" tuiLink>Back to Projects</a>
+          {{ t('issues.projectNotFoundText') }}
+          <a routerLink="/projects" tuiLink>{{ t('issues.backToProjects') }}</a>
         </p>
       }
       @case ('error') {
-        <h1 class="title">Project</h1>
+        <h1 class="title">{{ t('project.page') }}</h1>
         <div
           appearance="negative"
           class="alert"
@@ -113,7 +114,7 @@ const ROLE_LABEL: Record<ProjectMember['role'], string> = {
           type="button"
           (click)="load()"
         >
-          Try again
+          {{ t('common.tryAgain') }}
         </button>
       }
       @default {
@@ -122,16 +123,16 @@ const ROLE_LABEL: Record<ProjectMember['role'], string> = {
             <div class="page-heading">
               <!-- The key over the name: issues are numbered with it (VX-12). -->
               <p class="eyebrow eyebrow_key">
-                <span class="visually-hidden">Project key</span>&ngsp;{{
-                  p.key
-                }}
+                <span class="visually-hidden">{{
+                  t('project.key')
+                }}</span>&ngsp;{{ p.key }}
               </p>
               <h1 class="title">{{ p.name }}</h1>
               @if (!editing()) {
                 @if (p.description) {
                   <p class="lead description">{{ p.description }}</p>
                 } @else {
-                  <p class="lead">No description.</p>
+                  <p class="lead">{{ t('issue.noDescription') }}</p>
                 }
               }
             </div>
@@ -142,9 +143,8 @@ const ROLE_LABEL: Record<ProjectMember['role'], string> = {
                 size="m"
                 tuiButton
                 [routerLink]="['/projects', p.key, 'issues']"
+                >{{ t('issues.title') }}</a
               >
-                Issues
-              </a>
               @if (canEdit() && !editing()) {
                 <button
                   appearance="secondary"
@@ -154,7 +154,7 @@ const ROLE_LABEL: Record<ProjectMember['role'], string> = {
                   type="button"
                   (click)="edit()"
                 >
-                  Edit
+                  {{ t('common.edit') }}
                 </button>
               }
             </div>
@@ -167,7 +167,7 @@ const ROLE_LABEL: Record<ProjectMember['role'], string> = {
               size="m"
               tuiNotification
             >
-              Changes saved.
+              {{ t('project.saved') }}
             </div>
           }
           <div class="project-layout">
@@ -177,7 +177,9 @@ const ROLE_LABEL: Record<ProjectMember['role'], string> = {
                   class="panel panel_padded"
                   aria-labelledby="edit-title"
                 >
-                  <h2 class="section-title" id="edit-title">Edit project</h2>
+                  <h2 class="section-title" id="edit-title">
+                    {{ t('project.edit') }}
+                  </h2>
                   @if (conflict()) {
                     <div
                       appearance="warning"
@@ -186,9 +188,7 @@ const ROLE_LABEL: Record<ProjectMember['role'], string> = {
                       size="m"
                       tuiNotification
                     >
-                      Someone changed this project while you were editing.
-                      Reload it to see the latest version, then make your change
-                      again.
+                      {{ t('project.conflict') }}
                       <button
                         appearance="secondary"
                         size="s"
@@ -196,7 +196,7 @@ const ROLE_LABEL: Record<ProjectMember['role'], string> = {
                         type="button"
                         (click)="reload()"
                       >
-                        Reload
+                        {{ t('project.reload') }}
                       </button>
                     </div>
                   }
@@ -218,7 +218,7 @@ const ROLE_LABEL: Record<ProjectMember['role'], string> = {
                     (ngSubmit)="save()"
                   >
                     <label class="field" tuiLabel>
-                      Name
+                      {{ t('projects.name') }}
                       <tui-textfield>
                         <input
                           aria-describedby="project-name-error"
@@ -230,7 +230,7 @@ const ROLE_LABEL: Record<ProjectMember['role'], string> = {
                     </label>
                     <tui-error formControlName="name" id="project-name-error" />
                     <label class="field" tuiLabel>
-                      Description
+                      {{ t('projects.description') }}
                       <tui-textfield>
                         <textarea
                           aria-describedby="project-description-error"
@@ -251,7 +251,7 @@ const ROLE_LABEL: Record<ProjectMember['role'], string> = {
                         [disabled]="conflict()"
                         [loading]="saving()"
                       >
-                        Save
+                        {{ t('common.save') }}
                       </button>
                       <button
                         appearance="secondary"
@@ -260,7 +260,7 @@ const ROLE_LABEL: Record<ProjectMember['role'], string> = {
                         type="button"
                         (click)="cancel()"
                       >
-                        Cancel
+                        {{ t('common.cancel') }}
                       </button>
                     </div>
                   </form>
@@ -270,22 +270,24 @@ const ROLE_LABEL: Record<ProjectMember['role'], string> = {
                   class="panel panel_padded"
                   aria-labelledby="overview-title"
                 >
-                  <h2 class="section-title" id="overview-title">Overview</h2>
+                  <h2 class="section-title" id="overview-title">
+                    {{ t('project.overview') }}
+                  </h2>
                   <dl class="facts">
                     <div class="fact">
-                      <dt>Key</dt>
+                      <dt>{{ t('projects.key') }}</dt>
                       <dd>
                         <span class="key">{{ p.key }}</span>
                       </dd>
                     </div>
                     <div class="fact">
-                      <dt>Issue keys</dt>
+                      <dt>{{ t('project.issueKeys') }}</dt>
                       <dd>
                         <span class="key">{{ p.key }}-1, {{ p.key }}-2, …</span>
                       </dd>
                     </div>
                     <div class="fact">
-                      <dt>Updated</dt>
+                      <dt>{{ t('project.updatedAt') }}</dt>
                       <dd>
                         <time [attr.datetime]="p.updatedAt">{{
                           updated(p.updatedAt)
@@ -305,7 +307,9 @@ const ROLE_LABEL: Record<ProjectMember['role'], string> = {
               aria-labelledby="members-title"
             >
               <div class="panel-header">
-                <h2 class="section-title" id="members-title">Members</h2>
+                <h2 class="section-title" id="members-title">
+                  {{ t('project.members') }}
+                </h2>
                 <span class="count" aria-hidden="true">{{
                   members().length
                 }}</span>
@@ -317,7 +321,7 @@ const ROLE_LABEL: Record<ProjectMember['role'], string> = {
                       m.email.charAt(0).toUpperCase()
                     }}</span>
                     <span class="member-email">{{ m.email }}</span>
-                    <span class="role">{{ roleLabel[m.role] }}</span>
+                    <span class="role">{{ t(roleLabel[m.role]) }}</span>
                   </li>
                 }
               </ul>
@@ -332,6 +336,7 @@ const ROLE_LABEL: Record<ProjectMember['role'], string> = {
 })
 export class ProjectPage {
   private readonly i18n = inject(I18n);
+  protected readonly t = this.i18n.t;
   private readonly api = inject(ProjectsApi);
   /** Loads count as pending work, so the app (and its tests) are stable only once data is in. */
   private readonly pending = inject(PendingTasks);
@@ -420,12 +425,14 @@ export class ProjectPage {
     } catch (error) {
       if (id !== this.projectId()) return;
       if (error instanceof HttpErrorResponse && error.status === 404) {
-        this.title.setTitle('Project not found · Vectora OS');
+        this.title.setTitle(
+          this.t('page.title', { page: this.t('issues.projectNotFound') }),
+        );
         this.state.set('not-found');
         return;
       }
       this.loadError.set(
-        errorMessage(this.i18n.t, error, 'Could not load the project.'),
+        errorMessage(this.t, error, this.t('project.loadFailed')),
       );
       this.state.set('error');
     }
@@ -464,7 +471,7 @@ export class ProjectPage {
       this.edit();
     } catch (error) {
       this.saveError.set(
-        errorMessage(this.i18n.t, error, 'Could not reload the project.'),
+        errorMessage(this.t, error, this.t('project.reloadFailed')),
       );
     }
   }
@@ -509,7 +516,7 @@ export class ProjectPage {
         this.conflict.set(true);
       } else {
         this.saveError.set(
-          errorMessage(this.i18n.t, error, 'Could not save the changes.'),
+          errorMessage(this.t, error, this.t('project.saveFailed')),
         );
       }
     } finally {
@@ -519,6 +526,8 @@ export class ProjectPage {
 
   private show(project: ProjectSummary): void {
     this.project.set(project);
-    this.title.setTitle(`${project.key} ${project.name} · Vectora OS`);
+    this.title.setTitle(
+      this.t('page.title', { page: `${project.key} ${project.name}` }),
+    );
   }
 }

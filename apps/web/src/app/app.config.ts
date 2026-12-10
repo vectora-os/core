@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { taigaTexts } from './i18n/taiga-texts';
 import { I18n } from './i18n/i18n';
 import { languageInterceptor } from './i18n/language.interceptor';
 import {
@@ -37,6 +38,7 @@ export const appConfig: ApplicationConfig = {
     ), // The language is known before the first render (VX-151).
     provideAppInitializer(() => inject(I18n).init()),
     provideTaiga(),
+    taigaTexts,
     appValidationErrors,
   ],
 };

@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { VecMarkdown, renderMarkdown } from './markdown';
+import { VecMarkdown, renderMarkdown as renderWith } from './markdown';
+
+const renderMarkdown = (source: string) =>
+  renderWith(source, { done: 'Done', notDone: 'Not done' });
 
 @Component({
   imports: [VecMarkdown],

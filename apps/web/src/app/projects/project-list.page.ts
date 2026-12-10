@@ -49,9 +49,9 @@ function createdElsewhere(state: unknown): CreatedElsewhere | null {
   template: `
     <header class="page-header">
       <div class="page-heading">
-        <p class="eyebrow">Workspace</p>
+        <p class="eyebrow">{{ t('projects.workspace') }}</p>
         <div class="title-row">
-          <h1 class="title">Projects</h1>
+          <h1 class="title">{{ t('nav.projects') }}</h1>
           @if (state() === 'ready' && projects().length > 0) {
             <span class="count" aria-hidden="true">{{
               projects().length
@@ -59,8 +59,7 @@ function createdElsewhere(state: unknown): CreatedElsewhere | null {
           }
         </div>
         <p class="lead">
-          Each project keeps its issues, documents, decisions and agent work
-          together.
+          {{ t('projects.lead') }}
         </p>
       </div>
       @if (canCreate()) {
@@ -70,9 +69,8 @@ function createdElsewhere(state: unknown): CreatedElsewhere | null {
           routerLink="new"
           size="m"
           tuiButton
+          >{{ t('projects.new') }}</a
         >
-          New project
-        </a>
       }
     </header>
     @if (created(); as c) {
@@ -83,14 +81,18 @@ function createdElsewhere(state: unknown): CreatedElsewhere | null {
         size="m"
         tuiNotification
       >
-        Project {{ c.createdKey }} created; its owner is {{ c.ownerEmail }}. You
-        see a project only with a role in it.
+        {{
+          t('projects.createdElsewhere', {
+            key: c.createdKey,
+            owner: c.ownerEmail,
+          })
+        }}
       </div>
     }
     @switch (state()) {
       @case ('loading') {
         <div class="panel" role="status">
-          <span class="visually-hidden">Loading projects</span>
+          <span class="visually-hidden">{{ t('issues.loadingProjects') }}</span>
           @for (row of skeletonRows; track row) {
             <div class="row row_skeleton" aria-hidden="true">
               <span class="skeleton skeleton_key"></span>
@@ -116,21 +118,19 @@ function createdElsewhere(state: unknown): CreatedElsewhere | null {
           type="button"
           (click)="load()"
         >
-          Try again
+          {{ t('common.tryAgain') }}
         </button>
       }
       @default {
         @if (projects().length === 0) {
           <div class="empty">
             <tui-icon class="empty-icon" icon="@tui.folder-plus" />
-            <h2 class="empty-title">No projects yet</h2>
+            <h2 class="empty-title">{{ t('issues.noProjects') }}</h2>
             <p class="text">
               @if (canCreate()) {
-                Create the first one: its issues, documents and decisions will
-                live there, for people and agents alike.
+                {{ t('projects.emptyCreate') }}
               } @else {
-                You are not in any project yet. Ask an instance admin to add
-                you.
+                {{ t('projects.emptyAsk') }}
               }
             </p>
           </div>
@@ -149,7 +149,9 @@ function createdElsewhere(state: unknown): CreatedElsewhere | null {
                     class="select"
                     tabindex="-1"
                     type="checkbox"
-                    [attr.aria-label]="'Select ' + project.key"
+                    [attr.aria-label]="
+                      t('projects.select', { key: project.key })
+                    "
                     [checked]="list.isSelected(project.id)"
                     (click)="list.toggle(project.id, $event.shiftKey)"
                   />
@@ -169,18 +171,23 @@ function createdElsewhere(state: unknown): CreatedElsewhere | null {
                   }
                 </div>
                 <time class="updated" [attr.datetime]="project.updatedAt">
-                  Updated {{ updated(project.updatedAt) }}
+                  {{
+                    t('projects.updated', { when: updated(project.updatedAt) })
+                  }}
                 </time>
               </li>
             }
           </ul>
           <p class="list-hint">
-            <span><kbd>J</kbd><kbd>K</kbd>move</span>
-            <span><kbd>X</kbd>select</span>
-            <span><kbd>Enter</kbd>open</span>
+            <span><kbd>J</kbd><kbd>K</kbd>{{ t('hint.move') }}</span>
+            <span><kbd>X</kbd>{{ t('hint.select') }}</span>
+            <span><kbd>Enter</kbd>{{ t('hint.open') }}</span>
           </p>
           <vec-bulk-bar
+            [clearLabel]="t('bulk.clear')"
             [count]="list.selected().length"
+            [countLabel]="t('bulk.count', { count: list.selected().length })"
+            [label]="t('bulk.label')"
             (cleared)="list.clear(); list.focusActive()"
           >
             <button
@@ -192,7 +199,7 @@ function createdElsewhere(state: unknown): CreatedElsewhere | null {
               type="button"
               (click)="copyKeys(list.selected())"
             >
-              Copy keys
+              {{ t('issues.copyKeys') }}
             </button>
           </vec-bulk-bar>
           <span class="visually-hidden" aria-live="polite">{{ copied() }}</span>
@@ -205,6 +212,7 @@ function createdElsewhere(state: unknown): CreatedElsewhere | null {
 })
 export class ProjectListPage {
   private readonly i18n = inject(I18n);
+  protected readonly t = this.i18n.t;
   private readonly api = inject(ProjectsApi);
   /** Loads count as pending work, so the app (and its tests) are stable only once data is in. */
   private readonly pending = inject(PendingTasks);
@@ -229,11 +237,9 @@ export class ProjectListPage {
     const keys = ids.map((id) => byId.get(id)).filter(Boolean);
     try {
       await navigator.clipboard.writeText(keys.join(', '));
-      this.copied.set(
-        `Copied ${keys.length} ${keys.length === 1 ? 'key' : 'keys'}`,
-      );
+      this.copied.set(this.t('issues.copied', { count: keys.length }));
     } catch {
-      this.copied.set('Could not copy: the browser did not allow it.');
+      this.copied.set(this.t('issues.copyFailed'));
     }
   }
 
@@ -252,7 +258,7 @@ export class ProjectListPage {
       this.state.set('ready');
     } catch (error) {
       this.error.set(
-        errorMessage(this.i18n.t, error, 'Could not load projects.'),
+        errorMessage(this.t, error, this.t('issues.loadProjectsFailed')),
       );
       this.state.set('error');
     }

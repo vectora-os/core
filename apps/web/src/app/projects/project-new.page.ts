@@ -55,11 +55,10 @@ import { projectValidationErrors } from './validation-errors';
   template: `
     <header class="page-header">
       <div class="page-heading">
-        <p class="eyebrow">Projects</p>
-        <h1 class="title">New project</h1>
+        <p class="eyebrow">{{ t('nav.projects') }}</p>
+        <h1 class="title">{{ t('projects.new') }}</h1>
         <p class="lead">
-          A project holds issues, documents, decisions and the work of agents.
-          Its key starts every issue key.
+          {{ t('projects.newLead') }}
         </p>
       </div>
     </header>
@@ -81,7 +80,7 @@ import { projectValidationErrors } from './validation-errors';
       (ngSubmit)="submit()"
     >
       <label class="field" tuiLabel>
-        Key
+        {{ t('projects.key') }}
         <tui-textfield>
           <input
             aria-describedby="project-key-hint project-key-error"
@@ -96,18 +95,18 @@ import { projectValidationErrors } from './validation-errors';
         </tui-textfield>
       </label>
       <p class="hint" id="project-key-hint">
-        Prefix of issue keys, such as VX in VX-12. Cannot be changed later.
+        {{ t('projects.keyHint') }}
       </p>
       @if (keyPreview(); as key) {
         <p class="key-preview">
-          Issues will be
+          {{ t('projects.keyPreview') }}
           <span class="key key_chip">{{ key }}-1</span>,
           <span class="key key_chip">{{ key }}-2</span>, …
         </p>
       }
       <tui-error formControlName="key" id="project-key-error" />
       <label class="field" tuiLabel>
-        Name
+        {{ t('projects.name') }}
         <tui-textfield>
           <input
             aria-describedby="project-name-error"
@@ -119,7 +118,7 @@ import { projectValidationErrors } from './validation-errors';
       </label>
       <tui-error formControlName="name" id="project-name-error" />
       <label class="field" tuiLabel>
-        Description (optional)
+        {{ t('projects.descriptionOptional') }}
         <tui-textfield>
           <textarea
             aria-describedby="project-description-error"
@@ -130,7 +129,7 @@ import { projectValidationErrors } from './validation-errors';
       </label>
       <tui-error formControlName="description" id="project-description-error" />
       <label class="field" tuiLabel>
-        Owner email (optional)
+        {{ t('projects.ownerEmail') }}
         <tui-textfield>
           <input
             aria-describedby="project-owner-hint project-owner-error"
@@ -142,14 +141,16 @@ import { projectValidationErrors } from './validation-errors';
         </tui-textfield>
       </label>
       <p class="hint" id="project-owner-hint">
-        An existing account. Leave empty to own the project yourself.
+        {{ t('projects.ownerHint') }}
       </p>
       <tui-error formControlName="ownerEmail" id="project-owner-error" />
       <div class="actions">
         <button size="m" tuiButton type="submit" [loading]="submitting()">
-          Create project
+          {{ t('projects.create') }}
         </button>
-        <a appearance="secondary" routerLink=".." size="m" tuiButton>Cancel</a>
+        <a appearance="secondary" routerLink=".." size="m" tuiButton>{{
+          t('common.cancel')
+        }}</a>
       </div>
     </form>
   `,
@@ -157,7 +158,7 @@ import { projectValidationErrors } from './validation-errors';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ProjectNewPage {
-  private readonly i18n = inject(I18n);
+  protected readonly t = inject(I18n).t;
   private readonly api = inject(ProjectsApi);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
@@ -235,7 +236,7 @@ export class ProjectNewPage {
       }
     } catch (error) {
       this.error.set(
-        errorMessage(this.i18n.t, error, 'Could not create the project.'),
+        errorMessage(this.t, error, this.t('projects.createFailed')),
       );
     } finally {
       this.submitting.set(false);
