@@ -23,7 +23,7 @@ import {
   ISSUE_PAGE_SIZE_MAX,
   type Issue,
   type IssueStatus,
-  type ProjectMember,
+  type ProjectPerson,
   type ProjectSummary,
 } from '@vectora-os/contracts';
 import {
@@ -136,7 +136,7 @@ export class ProjectIssuesPage {
   protected readonly state = signal<State>('loading');
   protected readonly loadError = signal('');
   protected readonly project = signal<ProjectSummary | null>(null);
-  protected readonly members = signal<ProjectMember[]>([]);
+  protected readonly members = signal<ProjectPerson[]>([]);
   protected readonly issues = signal<Issue[]>([]);
   protected readonly nextBefore = signal<number | null>(null);
   /** The list is being refetched for a new filter: rows stay, the list is marked busy. */
@@ -291,7 +291,7 @@ export class ProjectIssuesPage {
     try {
       const [project, members, statuses] = await Promise.all([
         this.projects.get(id),
-        this.projects.members(id),
+        this.projects.people(id),
         this.issuesApi.statuses(id),
       ]);
       // The filter names statuses by id: it is known once the project's statuses are.

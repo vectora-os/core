@@ -24,6 +24,11 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     items: [
       { path: 'projects', labelKey: 'nav.projects', icon: '@tui.folder' },
       { path: 'issues', labelKey: 'nav.issues', icon: '@tui.list-todo' },
+      {
+        path: 'departments',
+        labelKey: 'nav.departments',
+        icon: '@tui.building-2',
+      },
     ],
   },
   {

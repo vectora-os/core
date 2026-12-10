@@ -4,7 +4,9 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
+  computed,
   inject,
+  input,
   signal,
 } from '@angular/core';
 import {
@@ -31,6 +33,7 @@ import {
 } from '@vectora-os/contracts';
 import { AuthService } from '../auth/auth.service';
 import { errorMessage } from '../auth/error-message';
+import { Workspace } from '../departments/workspace';
 import { revealErrors } from '../auth/form-a11y';
 import type { CreatedElsewhere } from './project-list.page';
 import { IdempotentAttempt, ProjectsApi } from './projects.api';
@@ -55,8 +58,18 @@ import { projectValidationErrors } from './validation-errors';
   template: `
     <header class="page-header">
       <div class="page-heading">
-        <p class="eyebrow">{{ t('nav.projects') }}</p>
-        <h1 class="title">{{ t('projects.new') }}</h1>
+        <p class="eyebrow">
+          {{ departmentRef()?.toUpperCase() ?? t('nav.projects') }}
+        </p>
+        <h1 class="title">
+          {{
+            departmentRef()
+              ? t('department.newProjectIn', {
+                  key: departmentRef()?.toUpperCase() ?? '',
+                })
+              : t('projects.new')
+          }}
+        </h1>
         <p class="lead">
           {{ t('projects.newLead') }}
         </p>
@@ -148,7 +161,7 @@ import { projectValidationErrors } from './validation-errors';
         <button size="m" tuiButton type="submit" [loading]="submitting()">
           {{ t('projects.create') }}
         </button>
-        <a appearance="secondary" routerLink=".." size="m" tuiButton>{{
+        <a appearance="secondary" [routerLink]="back()" size="m" tuiButton>{{
           t('common.cancel')
         }}</a>
       </div>
@@ -163,7 +176,15 @@ export class ProjectNewPage {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly workspace = inject(Workspace);
   private readonly attempt = new IdempotentAttempt();
+
+  /** On `/departments/:departmentRef/projects/new`: the department the project goes into. */
+  readonly departmentRef = input<string>();
+  protected readonly back = computed(() => {
+    const ref = this.departmentRef();
+    return ref ? ['/departments', ref] : ['/projects'];
+  });
 
   protected readonly submitting = signal(false);
   /** The key as typed, once it matches the contract rule: shows what issue keys will look like. */
@@ -213,11 +234,13 @@ export class ProjectNewPage {
       return;
     }
     const { key, name, description, ownerEmail } = this.form.getRawValue();
+    const department = this.departmentRef();
     const request: CreateProjectRequest = {
       key,
       name,
       description,
       ...(ownerEmail && { ownerEmail }),
+      ...(department && { departmentKey: department.toUpperCase() }),
     };
     this.submitting.set(true);
     this.error.set(null);
@@ -228,7 +251,9 @@ export class ProjectNewPage {
       );
       this.attempt.done();
       const me = this.auth.user()?.email.toLowerCase();
-      if (!ownerEmail || ownerEmail.toLowerCase() === me) {
+      await this.workspace.refresh();
+      // A department's owner sees every project in it, whoever owns the project.
+      if (department || !ownerEmail || ownerEmail.toLowerCase() === me) {
         await this.router.navigate(['/projects', project.key]);
       } else {
         const state: CreatedElsewhere = { createdKey: project.key, ownerEmail };

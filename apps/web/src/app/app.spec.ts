@@ -13,6 +13,7 @@ import { App } from './app';
 import { appRoutes } from './app.routes';
 import { AuthService } from './auth/auth.service';
 import { HARD_NAVIGATE } from './auth/hard-navigate';
+import { DepartmentsApi } from './departments/departments.api';
 import { PageCommands } from './command-palette/page-commands';
 import { IssuesApi } from './issues/issues.api';
 import { NAV_ITEMS } from './navigation';
@@ -53,6 +54,7 @@ describe('App shell', () => {
         { provide: AuthService, useValue: auth },
         // The shell's tests land on /projects; the page's own tests cover the API.
         { provide: ProjectsApi, useValue: { list: async () => [] } },
+        { provide: DepartmentsApi, useValue: { list: async () => [] } },
         { provide: HARD_NAVIGATE, useValue: hardNavigate },
       ],
     }).compileComponents();
@@ -127,7 +129,8 @@ describe('App shell', () => {
           version: 1,
           updatedAt: '2026-12-04T09:00:00.000Z',
         }),
-        members: async () => [],
+        people: async () => [],
+        list: async () => [],
       },
     });
     TestBed.overrideProvider(IssuesApi, {

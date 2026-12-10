@@ -26,7 +26,7 @@ export interface CreatedElsewhere {
   readonly ownerEmail: string;
 }
 
-function createdElsewhere(state: unknown): CreatedElsewhere | null {
+export function createdElsewhere(state: unknown): CreatedElsewhere | null {
   const s = state as Partial<CreatedElsewhere> | null | undefined;
   return typeof s?.createdKey === 'string' && typeof s.ownerEmail === 'string'
     ? { createdKey: s.createdKey, ownerEmail: s.ownerEmail }

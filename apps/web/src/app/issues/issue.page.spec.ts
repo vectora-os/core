@@ -17,8 +17,8 @@ import {
   type CurrentUser,
   type Issue,
   type IssueHistoryEntry,
-  type ProjectMember,
-  type ProjectSummary,
+  type ProjectPerson,
+  type Project,
   type UpdateIssueRequest,
 } from '@vectora-os/contracts';
 import { AuthService } from '../auth/auth.service';
@@ -49,13 +49,15 @@ const ANA = {
   email: 'ana@example.test',
 };
 
-const PROJECT: ProjectSummary = {
+const PROJECT: Project = {
   id: '0b6f3c1e-7a52-4d8e-9f1a-3c5e7b9d1f20',
   key: 'VX',
   name: 'Vectora',
   description: '',
   version: 1,
   updatedAt: '2026-12-04T09:00:00.000Z',
+  department: null,
+  role: 'owner',
 };
 
 const ISSUE: Issue = {
@@ -99,7 +101,7 @@ const conflict = () =>
 const text = (root: Element | null) =>
   root?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
 
-function setup(role: ProjectMember['role'] = 'member') {
+function setup(role: ProjectPerson['role'] = 'member') {
   const issues = {
     get: vi.fn<(ref: string) => Promise<Issue>>(async () => ISSUE),
     history: vi.fn(async (): Promise<IssueHistoryEntry[]> => HISTORY),
@@ -118,10 +120,10 @@ function setup(role: ProjectMember['role'] = 'member') {
     }),
   };
   const projects = {
-    get: vi.fn(async (): Promise<ProjectSummary> => PROJECT),
-    members: vi.fn(async (): Promise<ProjectMember[]> => [
-      { userId: ME.id, email: ME.email, role, version: 1 },
-      { userId: ANA.id, email: ANA.email, role: 'owner', version: 1 },
+    get: vi.fn(async (): Promise<Project> => PROJECT),
+    people: vi.fn(async (): Promise<ProjectPerson[]> => [
+      { userId: ME.id, email: ME.email, role, inherited: false },
+      { userId: ANA.id, email: ANA.email, role: 'owner', inherited: false },
     ]),
   };
   const lastProject = { get: vi.fn(() => null), set: vi.fn() };

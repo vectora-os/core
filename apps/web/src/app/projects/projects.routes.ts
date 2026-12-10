@@ -5,12 +5,16 @@ import { type CanActivateFn, Route, Router } from '@angular/router';
 import { AuthService } from '../auth/auth.service';
 
 /** Creating projects is for instance admins (VX-ADR-31); others go back to the list. */
-export const instanceAdmin: CanActivateFn = async () => {
-  const auth = inject(AuthService);
-  const router = inject(Router);
-  const user = await auth.session().catch(() => null);
-  return user?.instanceAdmin === true || router.parseUrl('/projects');
-};
+export const instanceAdminOr =
+  (elsewhere: string): CanActivateFn =>
+  async () => {
+    const auth = inject(AuthService);
+    const router = inject(Router);
+    const user = await auth.session().catch(() => null);
+    return user?.instanceAdmin === true || router.parseUrl(elsewhere);
+  };
+
+export const instanceAdmin = instanceAdminOr('/projects');
 
 /** The Projects module's screens (VX-93), loaded with the section. */
 export const projectsRoutes: Route[] = [

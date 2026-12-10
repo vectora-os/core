@@ -7,8 +7,8 @@ import { Router, provideRouter } from '@angular/router';
 import { provideTaiga } from '@taiga-ui/core';
 import type {
   CurrentUser,
-  ProjectMember,
-  ProjectSummary,
+  ProjectPerson,
+  Project,
 } from '@vectora-os/contracts';
 import { AuthService } from '../auth/auth.service';
 import { IssuesApi } from '../issues/issues.api';
@@ -16,6 +16,7 @@ import { STATUSES } from '../issues/statuses.testing';
 import { ProjectListPage } from './project-list.page';
 import { ProjectNewPage } from './project-new.page';
 import { ProjectPage } from './project.page';
+import { DepartmentsApi } from '../departments/departments.api';
 import { ProjectsApi } from './projects.api';
 
 const ADMIN: CurrentUser = {
@@ -29,32 +30,39 @@ const PLAIN: CurrentUser = {
   instanceAdmin: false,
 };
 
-const PROJECT: ProjectSummary = {
+const PROJECT: Project = {
   id: '0b6f3c1e-7a52-4d8e-9f1a-3c5e7b9d1f20',
   key: 'VX',
   name: 'Vectora',
   description: 'The workspace itself',
   version: 3,
   updatedAt: '2026-12-04T09:00:00.000Z',
+  department: null,
+  role: 'owner',
 };
 
 const member = (
   user: CurrentUser,
-  role: ProjectMember['role'],
-): ProjectMember => ({ userId: user.id, email: user.email, role, version: 1 });
+  role: ProjectPerson['role'],
+): ProjectPerson => ({
+  userId: user.id,
+  email: user.email,
+  role,
+  inherited: false,
+});
 
 const httpError = (status: number, body: object = {}) =>
   new HttpErrorResponse({ status, error: { statusCode: status, ...body } });
 
 function setup(user: CurrentUser = ADMIN) {
   const api = {
-    list: vi.fn(async (): Promise<ProjectSummary[]> => [PROJECT]),
-    get: vi.fn(async (): Promise<ProjectSummary> => PROJECT),
-    members: vi.fn(async (): Promise<ProjectMember[]> => [
+    list: vi.fn(async (): Promise<Project[]> => [PROJECT]),
+    get: vi.fn(async (): Promise<Project> => PROJECT),
+    people: vi.fn(async (): Promise<ProjectPerson[]> => [
       member(user, 'owner'),
     ]),
-    create: vi.fn(async (): Promise<ProjectSummary> => PROJECT),
-    update: vi.fn(async (): Promise<ProjectSummary> => ({
+    create: vi.fn(async (): Promise<Project> => PROJECT),
+    update: vi.fn(async (): Promise<Project> => ({
       ...PROJECT,
       name: 'Renamed',
       version: 4,
@@ -68,6 +76,10 @@ function setup(user: CurrentUser = ADMIN) {
       {
         provide: IssuesApi,
         useValue: { statuses: vi.fn(async () => STATUSES) },
+      },
+      {
+        provide: DepartmentsApi,
+        useValue: { list: vi.fn(async () => []) },
       },
       { provide: AuthService, useValue: { user: signal(user) } },
     ],
@@ -390,7 +402,7 @@ describe('ProjectPage', () => {
 
   it('lets only an owner edit', async () => {
     const { api } = setup(PLAIN);
-    api.members.mockResolvedValue([
+    api.people.mockResolvedValue([
       member(ADMIN, 'owner'),
       member(PLAIN, 'maintainer'),
     ]);
@@ -410,7 +422,7 @@ describe('ProjectPage', () => {
     ] as const) {
       TestBed.resetTestingModule();
       const { api } = setup(PLAIN);
-      api.members.mockResolvedValue([
+      api.people.mockResolvedValue([
         member(ADMIN, 'owner'),
         member(PLAIN, role),
       ]);
@@ -429,7 +441,7 @@ describe('ProjectPage', () => {
   it('says "not found" for a project the user cannot see', async () => {
     const { api } = setup();
     api.get.mockRejectedValue(httpError(404));
-    api.members.mockRejectedValue(httpError(404));
+    api.people.mockRejectedValue(httpError(404));
     const fixture = TestBed.createComponent(ProjectPage);
     fixture.componentRef.setInput('projectId', 'nope');
     await fixture.whenStable();

@@ -1,6 +1,6 @@
 # Projects and members
 
-> Status: VX-92. REST API; screens for projects come with their own task.
+> Status: projects VX-92, departments VX-132 (API) and VX-133 (screens).
 
 A project holds its members and their roles; everything else in Vectora OS (issues, documents, decisions, knowledge) will belong to a project. Decisions: VX-ADR-11 and VX-ADR-31 (roles and what each may do), VX-ADR-33 (identity, versions, idempotency).
 
@@ -45,10 +45,11 @@ A department groups projects and gives its members access to all of them (VX-ADR
 
 - Its `key` (such as `ENG`) has the format of a project key and shares one namespace with project keys: `ENG` is a department or a project, never both. It never changes.
 - A project belongs to at most one department. Moving it changes no keys.
-- A role in a department (`viewer`, `member`, `maintainer`, `owner`) counts in every project of it. A person's **effective role** in a project is the higher of their own role in it and their role in its department, so an own role never lowers an inherited one. `GET /api/projects/:id/members` lists own roles only.
+- A role in a department (`viewer`, `member`, `maintainer`, `owner`) counts in every project of it. A person's **effective role** in a project is the higher of their own role in it and their role in its department, so an own role never lowers an inherited one. `GET /api/projects/:id/members` lists own roles only; `GET /api/projects/:id/people` lists everyone with access and the role that counts.
 - Anyone with an effective role in a project can be the assignee of its issues.
 - An instance admin creates departments. Its owners rename it, manage its members and create projects in it. A department always keeps at least one owner (`409 LAST_OWNER`).
 - Moving a project into a department takes the owner role in both: it gives all members of the department access to the project. Taking a project out takes the owner role in the project.
+- On screen: the sidebar groups projects by department; `/departments` and `/departments/ENG` show a department's projects with their progress (done out of all that are not canceled) and its members. A project's page has its department and, for its owners, moves it.
 - A department you have no role in answers `404`. A project shows its `department` only to those with a role in that department, and `null` to the rest.
 
 ## Changing data safely
@@ -73,6 +74,7 @@ Schemas: `packages/contracts` (`projects.ts`, `departments.ts`). All endpoints n
 | `GET /api/projects/:id` | `{ project }` |
 | `PATCH /api/projects/:id` | `{ name?, description?, departmentKey?, expectedVersion }` → `{ project }` (owner); `departmentKey` moves the project, `null` takes it out of its department |
 | `GET /api/projects/:id/members` | `{ members: [{ userId, email, role, version }] }` |
+| `GET /api/projects/:id/people` | `{ people: [{ userId, email, role, inherited }] }`: everyone with access, effective roles |
 | `POST /api/projects/:id/members` | `{ email, role }` → `201 { member }` (owner; admin: role `owner` only) |
 | `PATCH /api/projects/:id/members/:userId` | `{ role, expectedVersion }` → `{ member }` (owner; admin: role `owner` only) |
 | `DELETE /api/projects/:id/members/:userId?expectedVersion=n` | `204` (owner) |
@@ -81,11 +83,14 @@ Schemas: `packages/contracts` (`projects.ts`, `departments.ts`). All endpoints n
 | `GET /api/departments/:id` | `{ department }`; `:id` is the UUID or the key |
 | `PATCH /api/departments/:id` | `{ name?, description?, expectedVersion }` → `{ department }` (department owner) |
 | `GET`, `POST`, `PATCH`, `DELETE /api/departments/:id/members…` | as for a project's members (changes: department owner) |
+| `GET /api/issue-progress` | `{ projects: [{ projectId, counts }] }`: issues by status type in every project you can read; a project without issues is not listed |
+
+A project and a department also carry `role`: your own effective role there.
 
 Error codes in the body (`code`): `IDEMPOTENCY_KEY_REQUIRED`, `IDEMPOTENCY_CONFLICT`, `VERSION_CONFLICT`, `PROJECT_KEY_TAKEN`, `DEPARTMENT_KEY_TAKEN`, `USER_NOT_FOUND` (422), `ALREADY_MEMBER`, `LAST_OWNER`.
 
 ## Not yet
 
 - Archiving and deleting projects (`project.delete`), deleting departments, repositories of a project.
-- Roles of groups of people (VX-134); screens for departments (VX-133).
+- Roles of groups of people (VX-134). Adding and removing members, and renaming a department, have an API but no screen yet (VX-135).
 - Audit records for creating projects and changing members come with the audit log (VX-30); until then the server logs them with ids only.

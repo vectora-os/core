@@ -5,8 +5,10 @@ import {
   IDEMPOTENCY_KEY_HEADER,
   PROJECT_ROLES,
   type CreateProjectRequest,
+  type Project,
+  type ProjectDepartment,
   type ProjectMember,
-  type ProjectSummary,
+  type ProjectPerson,
   type UpdateProjectRequest,
 } from '@vectora-os/contracts';
 import { firstValueFrom } from 'rxjs';
@@ -14,6 +16,12 @@ import { firstValueFrom } from 'rxjs';
 const API = '/api/projects';
 
 const isString = (v: unknown): v is string => typeof v === 'string';
+const isRole = (v: unknown): v is ProjectMember['role'] =>
+  PROJECT_ROLES.includes(v as ProjectMember['role']);
+const isDepartment = (v: unknown): v is ProjectDepartment => {
+  const d = v as Partial<ProjectDepartment> | null | undefined;
+  return isString(d?.id) && isString(d.key) && isString(d.name);
+};
 const isVersion = (v: unknown): v is number =>
   typeof v === 'number' && Number.isInteger(v) && v >= 0;
 
@@ -21,15 +29,17 @@ const isVersion = (v: unknown): v is number =>
  * A project from a response, with only the contract's fields. Types come from `packages/contracts`;
  * the zod schemas stay out of the browser bundle, so the shape is checked by hand.
  */
-export function projectSummary(value: unknown): ProjectSummary {
-  const p = value as Partial<ProjectSummary> | null;
+export function project(value: unknown): Project {
+  const p = value as Partial<Project> | null;
   if (
     !isString(p?.id) ||
     !isString(p.key) ||
     !isString(p.name) ||
     !isString(p.description) ||
     !isVersion(p.version) ||
-    !isString(p.updatedAt)
+    !isString(p.updatedAt) ||
+    !(p.role === null || isRole(p.role)) ||
+    !(p.department === null || isDepartment(p.department))
   ) {
     throw new Error('Unexpected project in the response');
   }
@@ -40,6 +50,12 @@ export function projectSummary(value: unknown): ProjectSummary {
     description: p.description,
     version: p.version,
     updatedAt: p.updatedAt,
+    department: p.department && {
+      id: p.department.id,
+      key: p.department.key,
+      name: p.department.name,
+    },
+    role: p.role,
   };
 }
 
@@ -48,7 +64,7 @@ export function projectMember(value: unknown): ProjectMember {
   if (
     !isString(m?.userId) ||
     !isString(m.email) ||
-    !PROJECT_ROLES.includes(m.role as ProjectMember['role']) ||
+    !isRole(m.role) ||
     !isVersion(m.version)
   ) {
     throw new Error('Unexpected member in the response');
@@ -56,19 +72,41 @@ export function projectMember(value: unknown): ProjectMember {
   return {
     userId: m.userId,
     email: m.email,
-    role: m.role as ProjectMember['role'],
+    role: m.role,
     version: m.version,
   };
 }
 
-function list<T>(body: unknown, field: string, item: (v: unknown) => T): T[] {
+export function projectPerson(value: unknown): ProjectPerson {
+  const p = value as Partial<ProjectPerson> | null;
+  if (
+    !isString(p?.userId) ||
+    !isString(p.email) ||
+    !isRole(p.role) ||
+    typeof p.inherited !== 'boolean'
+  ) {
+    throw new Error('Unexpected person in the response');
+  }
+  return {
+    userId: p.userId,
+    email: p.email,
+    role: p.role,
+    inherited: p.inherited,
+  };
+}
+
+export function list<T>(
+  body: unknown,
+  field: string,
+  item: (v: unknown) => T,
+): T[] {
   const items = (body as Record<string, unknown> | null)?.[field];
   if (!Array.isArray(items)) throw new Error(`Unexpected ${field} response`);
   return items.map(item);
 }
 
 const one = (body: unknown) =>
-  projectSummary((body as { project?: unknown } | null)?.project);
+  project((body as { project?: unknown } | null)?.project);
 
 /** An idempotency key: 122 random bits as a UUID v4, also over plain HTTP (no `randomUUID`). */
 export function newIdempotencyKey(): string {
@@ -108,13 +146,21 @@ export class IdempotentAttempt {
 export class ProjectsApi {
   private readonly http = inject(HttpClient);
 
-  async list(): Promise<ProjectSummary[]> {
+  async list(): Promise<Project[]> {
     const body = await firstValueFrom(this.http.get(API));
-    return list(body, 'projects', projectSummary);
+    return list(body, 'projects', project);
   }
 
-  async get(projectId: string): Promise<ProjectSummary> {
+  async get(projectId: string): Promise<Project> {
     return one(await firstValueFrom(this.http.get(this.url(projectId))));
+  }
+
+  /** Everyone with access to the project, with the role that counts (VX-133). */
+  async people(projectId: string): Promise<ProjectPerson[]> {
+    const body = await firstValueFrom(
+      this.http.get(`${this.url(projectId)}/people`),
+    );
+    return list(body, 'people', projectPerson);
   }
 
   async members(projectId: string): Promise<ProjectMember[]> {
@@ -127,7 +173,7 @@ export class ProjectsApi {
   async create(
     request: CreateProjectRequest,
     idempotencyKey: string,
-  ): Promise<ProjectSummary> {
+  ): Promise<Project> {
     return one(
       await firstValueFrom(
         this.http.post(API, request, { headers: this.headers(idempotencyKey) }),
@@ -139,7 +185,7 @@ export class ProjectsApi {
     projectId: string,
     request: UpdateProjectRequest,
     idempotencyKey: string,
-  ): Promise<ProjectSummary> {
+  ): Promise<Project> {
     return one(
       await firstValueFrom(
         this.http.patch(this.url(projectId), request, {

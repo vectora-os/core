@@ -22,6 +22,7 @@ import {
 import { filter, map } from 'rxjs';
 import { AuthService } from './auth/auth.service';
 import { HARD_NAVIGATE } from './auth/hard-navigate';
+import { ProjectTree } from './departments/project-tree';
 import { TuiButton, TuiIcon, TuiRoot } from '@taiga-ui/core';
 import { CommandPalette } from './command-palette/command-palette';
 import { isPaletteShortcut } from './command-palette/shortcut';
@@ -43,6 +44,7 @@ const CLOSE_TIMEOUT_MS = 2000;
   imports: [
     CommandPalette,
     LanguageMenu,
+    ProjectTree,
     RouterLink,
     RouterOutlet,
     ThemeMenu,

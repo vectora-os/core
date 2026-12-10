@@ -8,23 +8,29 @@ import { TestBed } from '@angular/core/testing';
 import {
   IDEMPOTENCY_KEY_HEADER,
   type ProjectMember,
-  type ProjectSummary,
+  type Project,
 } from '@vectora-os/contracts';
 import {
   IdempotentAttempt,
   ProjectsApi,
   newIdempotencyKey,
   projectMember,
-  projectSummary,
+  project,
 } from './projects.api';
 
-const PROJECT: ProjectSummary = {
+const PROJECT: Project = {
   id: '0b6f3c1e-7a52-4d8e-9f1a-3c5e7b9d1f20',
   key: 'VX',
   name: 'Vectora',
   description: 'The workspace itself',
   version: 1,
   updatedAt: '2026-12-04T09:00:00.000Z',
+  department: {
+    id: '1b6f3c1e-7a52-4d8e-9f1a-3c5e7b9d1f20',
+    key: 'ENG',
+    name: 'Engineering',
+  },
+  role: 'owner',
 };
 
 const MEMBER: ProjectMember = {
@@ -37,13 +43,15 @@ const MEMBER: ProjectMember = {
 describe('response shapes', () => {
   it('copies every field of the contract types and nothing else', () => {
     // A field added to the contract fails these lines until it is copied here too.
-    const projectFields: Record<keyof ProjectSummary, true> = {
+    const projectFields: Record<keyof Project, true> = {
       id: true,
       key: true,
       name: true,
       description: true,
       version: true,
       updatedAt: true,
+      department: true,
+      role: true,
     };
     const memberFields: Record<keyof ProjectMember, true> = {
       userId: true,
@@ -51,17 +59,17 @@ describe('response shapes', () => {
       role: true,
       version: true,
     };
-    expect(
-      Object.keys(projectSummary({ ...PROJECT, extra: 1 })).sort(),
-    ).toEqual(Object.keys(projectFields).sort());
+    expect(Object.keys(project({ ...PROJECT, extra: 1 })).sort()).toEqual(
+      Object.keys(projectFields).sort(),
+    );
     expect(Object.keys(projectMember({ ...MEMBER, extra: 1 })).sort()).toEqual(
       Object.keys(memberFields).sort(),
     );
   });
 
   it('refuses a project or member of another shape', () => {
-    expect(() => projectSummary(null)).toThrow();
-    expect(() => projectSummary({ ...PROJECT, version: '1' })).toThrow();
+    expect(() => project(null)).toThrow();
+    expect(() => project({ ...PROJECT, version: '1' })).toThrow();
     expect(() => projectMember({ ...MEMBER, role: 'admin' })).toThrow();
   });
 });
