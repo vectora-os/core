@@ -293,7 +293,7 @@ describe('/api/departments', () => {
         [
           'POST',
           '/departments/ENG/members',
-          { email: mail('outsider'), role: 'owner' },
+          { email: mail('outsider'), role: 'viewer' },
         ],
       ] as const) {
         expect((await call(who, method, path, body)).status).toBe(404);
@@ -609,15 +609,14 @@ describe('projects of a department', () => {
 
 describe('department members', () => {
   it('are managed by its owners, with versions', async () => {
-    for (const body of [
-      { email: mail('outsider'), role: 'owner' },
-      { email: mail('outsider'), role: 'viewer' },
-    ]) {
+    for (const role of ['owner', 'viewer']) {
+      const body = { email: mail('outsider'), role };
       expect(
         (await call(viewer, 'POST', '/departments/ENG/members', body)).status,
       ).toBe(403);
       expect(
-        (await call(admin, 'POST', '/departments/ENG/members', body)).status,
+        (await call(otherOwner, 'POST', '/departments/ENG/members', body))
+          .status,
       ).toBe(404);
     }
     const add = (email: string) =>
@@ -686,6 +685,72 @@ describe('department members', () => {
        where d.key = 'ENG' and m.role = 'owner'`,
     );
     expect(rows[0].n).toBe(1);
+  });
+
+  it('get an owner from an instance admin, who has no other say', async () => {
+    const path = '/departments/OPS/members';
+    const theirs = `${path}/${ids['other']}`;
+    for (const reply of [
+      await call(admin, 'GET', path),
+      await call(admin, 'POST', path, {
+        email: mail('outsider'),
+        role: 'maintainer',
+      }),
+      await call(admin, 'PATCH', theirs, {
+        role: 'viewer',
+        expectedVersion: 1,
+      }),
+      await call(admin, 'DELETE', `${theirs}?expectedVersion=1`),
+      await call(admin, 'PATCH', '/departments/OPS', {
+        name: 'Mine',
+        expectedVersion: 1,
+      }),
+      await call(admin, 'POST', '/departments/NOPE/members', {
+        email: mail('outsider'),
+        role: 'owner',
+      }),
+    ]) {
+      expect(reply.status).toBe(404);
+    }
+
+    // The only owner's account is gone: nobody in the department can manage it.
+    const orphan = await ok(
+      call(admin, 'POST', '/departments', {
+        key: 'ORPHAN',
+        name: 'x',
+        ownerEmail: mail('outsider'),
+      }),
+      201,
+    );
+    await pool.query('delete from department_member where department_id = $1', [
+      orphan.department.id,
+    ]);
+    const { member } = await ok(
+      call(admin, 'POST', '/departments/ORPHAN/members', {
+        email: mail('lead'),
+        role: 'owner',
+      }),
+      201,
+    );
+    expect(member).toMatchObject({ email: mail('lead'), role: 'owner' });
+    expect((await call(admin, 'GET', '/departments/ORPHAN')).status).toBe(404);
+    await ok(call(lead, 'GET', '/departments/ORPHAN'));
+
+    // Also by raising someone who is already in it.
+    await ok(
+      call(lead, 'POST', '/departments/ORPHAN/members', {
+        email: mail('viewer'),
+        role: 'member',
+      }),
+      201,
+    );
+    const raised = await ok(
+      call(admin, 'PATCH', `/departments/ORPHAN/members/${ids['viewer']}`, {
+        role: 'owner',
+        expectedVersion: 1,
+      }),
+    );
+    expect(raised.member.role).toBe('owner');
   });
 
   it('lose the projects with the membership', async () => {

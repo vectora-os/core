@@ -32,7 +32,7 @@ Issues, decisions, documents, agent runs and approval requests get keys of their
 
 | Who | May |
 | --- | --- |
-| Instance admin | create departments and projects (owner: themselves or `ownerEmail`), make someone an owner of any project. Nothing else: an admin sees a project or a department only with a role in it |
+| Instance admin | create departments and projects (owner: themselves or `ownerEmail`), make someone an owner of any project or department. Nothing else: an admin sees a project or a department only with a role in it |
 | Department owner | create projects in the department; has the owner role in all of them |
 | `viewer` | read the project and its member list |
 | `owner` | change name and description, add members, change roles, remove members |
@@ -47,7 +47,7 @@ A department groups projects and gives its members access to all of them (VX-ADR
 - A project belongs to at most one department. Moving it changes no keys.
 - A role in a department (`viewer`, `member`, `maintainer`, `owner`) counts in every project of it. A person's **effective role** in a project is the higher of their own role in it and their role in its department, so an own role never lowers an inherited one. `GET /api/projects/:id/members` lists own roles only; `GET /api/projects/:id/people` lists everyone with access and the role that counts.
 - Anyone with an effective role in a project can be the assignee of its issues.
-- An instance admin creates departments. Its owners rename it, manage its members and create projects in it. A department always keeps at least one owner (`409 LAST_OWNER`).
+- An instance admin creates departments. Its owners rename it, manage its members and create projects in it. A department always keeps at least one owner (`409 LAST_OWNER`). An instance admin can also make someone an owner of any department, so it is never stuck without one, and has no other say in it.
 - Moving a project into a department takes the owner role in both: it gives all members of the department access to the project. Taking a project out takes the owner role in the project.
 - On screen: the sidebar groups projects by department; `/departments` and `/departments/ENG` show a department's projects with their progress (done out of all that are not canceled) and its members. A project's page has its department and, for its owners, moves it.
 - A department you have no role in answers `404`. A project shows its `department` only to those with a role in that department, and `null` to the rest.

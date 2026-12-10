@@ -76,6 +76,7 @@ export const INSTANCE_ACTIONS = [
   'project.create',
   'project.assign_owner',
   'department.create',
+  'department.assign_owner',
 ] as const;
 
 export type InstanceAction = (typeof INSTANCE_ACTIONS)[number];
