@@ -51,6 +51,7 @@ export type ProjectDepartment = z.infer<typeof ProjectDepartment>;
 /**
  * A project over REST. `department` is `null` when the project has none, and also when the caller
  * has no role in it: a project does not reveal a department its reader cannot see.
+ * `GET /api/projects/:id/people` still lists the people who have access through it.
  */
 export const Project = ProjectSummary.extend({
   department: ProjectDepartment.nullable(),
