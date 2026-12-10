@@ -144,3 +144,22 @@ export const IssueHistoryResponse = z.object({
   history: z.array(IssueHistoryEntry),
 });
 export type IssueHistoryResponse = z.infer<typeof IssueHistoryResponse>;
+
+/** How many issues of a project have a status of each type. */
+export const IssueCounts = z.object({
+  backlog: z.number().int().nonnegative(),
+  unstarted: z.number().int().nonnegative(),
+  started: z.number().int().nonnegative(),
+  done: z.number().int().nonnegative(),
+  canceled: z.number().int().nonnegative(),
+} satisfies Record<IssueStatusType, z.ZodType>);
+export type IssueCounts = z.infer<typeof IssueCounts>;
+
+/**
+ * `GET /api/issue-progress`: the issues of every project the caller can read, counted by status
+ * type (VX-133). A project without issues is not listed.
+ */
+export const IssueProgressResponse = z.object({
+  projects: z.array(z.object({ projectId: z.uuid(), counts: IssueCounts })),
+});
+export type IssueProgressResponse = z.infer<typeof IssueProgressResponse>;

@@ -3,8 +3,10 @@ import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import {
   type AuthorizeRequest,
   authorize,
+  effectiveProjectRole,
   type ProjectRole,
   projectScope,
+  roleAtLeast,
   type UserPrincipal,
 } from '@vectora-os/authz';
 import {
@@ -14,6 +16,7 @@ import {
   type CreateProjectRequest,
   type Project,
   type ProjectMember,
+  type ProjectPerson,
   type ProjectSummary,
   type UpdateMemberRequest,
   type UpdateProjectRequest,
@@ -158,6 +161,29 @@ export class ProjectsService {
     return row ? toSummary(row) : undefined;
   }
 
+  /** Everyone with access to the project and the role that counts, own or from its department. */
+  async people(
+    principal: UserPrincipal,
+    projectId: string,
+  ): Promise<ProjectPerson[]> {
+    this.check(principal, { action: 'project.read', projectId });
+    const own = await this.memberRows(this.db, projectId);
+    const inherited = await this.departments.membersOfProject(projectId);
+    const people = new Map<string, ProjectPerson>(
+      own.map(({ userId, email, role }) => [
+        userId,
+        { userId, email, role, inherited: false },
+      ]),
+    );
+    for (const { userId, email, role } of inherited) {
+      const current = people.get(userId);
+      if (!current || !roleAtLeast(current.role, role)) {
+        people.set(userId, { userId, email, role, inherited: true });
+      }
+    }
+    return [...people.values()].sort((a, b) => (a.email < b.email ? -1 : 1));
+  }
+
   /**
    * For other modules: whether a user has any role in the project, their own or through its
    * department (the same people `authorize()` lets in). No authorization here; the caller
@@ -261,7 +287,16 @@ export class ProjectsService {
     this.logger.log(
       `project ${row.id} created by user ${principal.userId}, owner user ${ownerId}, department ${departmentId ?? 'none'}`,
     );
-    return this.presentOne(tx, principal, row);
+    return this.presentOne(
+      tx,
+      ownerId === principal.userId
+        ? {
+            ...principal,
+            projectRoles: { ...principal.projectRoles, [row.id]: 'owner' },
+          }
+        : principal,
+      row,
+    );
   }
 
   async update(
@@ -502,6 +537,17 @@ export class ProjectsService {
     return rows.map((row) => ({
       ...toSummary(row),
       department: departments.get(row.departmentId ?? '') ?? null,
+      // By the department in this row, not the one the principal was loaded with: the project may
+      // have just been created or moved.
+      role: effectiveProjectRole(
+        {
+          ...principal,
+          projectDepartments: row.departmentId
+            ? { [row.id]: row.departmentId }
+            : {},
+        },
+        row.id,
+      ),
     }));
   }
 

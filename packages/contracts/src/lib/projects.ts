@@ -54,6 +54,11 @@ export type ProjectDepartment = z.infer<typeof ProjectDepartment>;
  */
 export const Project = ProjectSummary.extend({
   department: ProjectDepartment.nullable(),
+  /**
+   * The caller's role here: the higher of their own and the one their department gives. `null` only
+   * right after a change that left them without one (created for someone else, moved away).
+   */
+  role: ProjectRole.nullable(),
 });
 export type Project = z.infer<typeof Project>;
 
@@ -115,6 +120,26 @@ export type ProjectMemberListResponse = z.infer<
 
 export const ProjectMemberResponse = z.object({ member: ProjectMember });
 export type ProjectMemberResponse = z.infer<typeof ProjectMemberResponse>;
+
+/**
+ * A person with access to a project and the role that counts: `inherited` when it comes from the
+ * project's department. Assignees are chosen from these (VX-133).
+ */
+export const ProjectPerson = z.object({
+  userId: z.uuid(),
+  email: z.string(),
+  role: ProjectRole,
+  inherited: z.boolean(),
+});
+export type ProjectPerson = z.infer<typeof ProjectPerson>;
+
+/** `GET /api/projects/:projectId/people`. */
+export const ProjectPersonListResponse = z.object({
+  people: z.array(ProjectPerson),
+});
+export type ProjectPersonListResponse = z.infer<
+  typeof ProjectPersonListResponse
+>;
 
 /** `POST /api/projects/:projectId/members` (owner; an instance admin may add an owner). */
 export const AddMemberRequest = z.object({
