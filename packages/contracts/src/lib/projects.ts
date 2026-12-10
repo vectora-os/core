@@ -38,32 +38,61 @@ export const ExpectedVersion = z.number().int().positive();
 
 export { ProjectSummary } from './mcp/project-get.js';
 
-/** `POST /api/projects` (instance admin). The owner defaults to the caller. */
+/** The department a project belongs to, as the project shows it (VX-ADR-37). */
+export const ProjectDepartment = z.object({
+  id: z.uuid(),
+  key: ProjectKey,
+  name: z.string().min(1),
+});
+export type ProjectDepartment = z.infer<typeof ProjectDepartment>;
+
+/**
+ * A project over REST. `department` is `null` when the project has none, and also when the caller
+ * has no role in it: a project does not reveal a department its reader cannot see.
+ */
+export const Project = ProjectSummary.extend({
+  department: ProjectDepartment.nullable(),
+});
+export type Project = z.infer<typeof Project>;
+
+/**
+ * `POST /api/projects` (instance admin; in a department also its owner). The owner of the project
+ * defaults to the caller. `departmentKey` needs the owner role in that department, admin or not.
+ */
 export const CreateProjectRequest = z.object({
   key: ProjectKey,
   name: ProjectName,
   description: ProjectDescription.default(''),
   ownerEmail: Email.optional(),
+  departmentKey: ProjectKey.optional(),
 });
 export type CreateProjectRequest = z.infer<typeof CreateProjectRequest>;
 
-/** `PATCH /api/projects/:projectId` (owner). */
+/**
+ * `PATCH /api/projects/:projectId` (owner). `departmentKey` moves the project to a department the
+ * caller owns; `null` takes it out of its department. Keys of the project and issues stay.
+ */
 export const UpdateProjectRequest = z
   .object({
     name: ProjectName.optional(),
     description: ProjectDescription.optional(),
+    departmentKey: ProjectKey.nullable().optional(),
     expectedVersion: ExpectedVersion,
   })
-  .refine((r) => r.name !== undefined || r.description !== undefined, {
-    message: 'Nothing to change',
-  });
+  .refine(
+    (r) =>
+      r.name !== undefined ||
+      r.description !== undefined ||
+      r.departmentKey !== undefined,
+    { message: 'Nothing to change' },
+  );
 export type UpdateProjectRequest = z.infer<typeof UpdateProjectRequest>;
 
-export const ProjectResponse = z.object({ project: ProjectSummary });
+export const ProjectResponse = z.object({ project: Project });
 export type ProjectResponse = z.infer<typeof ProjectResponse>;
 
 export const ProjectListResponse = z.object({
-  projects: z.array(ProjectSummary),
+  projects: z.array(Project),
 });
 export type ProjectListResponse = z.infer<typeof ProjectListResponse>;
 
@@ -105,6 +134,7 @@ export const MUTATION_ERROR_CODES = [
   'IDEMPOTENCY_CONFLICT',
   'VERSION_CONFLICT',
   'PROJECT_KEY_TAKEN',
+  'DEPARTMENT_KEY_TAKEN',
   'USER_NOT_FOUND',
   'ALREADY_MEMBER',
   'LAST_OWNER',

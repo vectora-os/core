@@ -143,5 +143,7 @@ export function userPrincipal(active: ActiveSession): UserPrincipal {
     userId: active.user.id,
     instanceAdmin: active.user.instanceAdmin,
     projectRoles: {},
+    departmentRoles: {},
+    projectDepartments: {},
   };
 }

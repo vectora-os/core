@@ -7,7 +7,8 @@ Decisions: VX-ADR-11 (one organization per instance, project-level roles, app-le
 ## Model
 
 - **Project roles**, lowest first: `viewer` < `member` < `maintainer` < `owner`. Each role includes everything the roles before it may do.
-- **Instance admin** (`user.is_instance_admin`): manages users, instance settings, creates projects and assigns their owners. It gives **no** access to project content; an admin reads a project only through a project role.
+- **Department roles** (VX-ADR-37): the same four, held in a department. Each project of the department inherits them; `effectiveProjectRole()` takes the highest of the own and the inherited role, so no own role lowers an inherited one. On the department itself `viewer` may `department.read`; only `owner` may `department.settings`, `department.member.manage` and `department.project.add`.
+- **Instance admin** (`user.is_instance_admin`): manages users, instance settings, creates departments and projects and assigns their owners. It gives **no** access to project content; an admin reads a project only through a project role.
 - **Agent** (API token): only the actions its scopes allow, only in the projects of its token. Never an action that needs `maintainer` or above.
 - **Separation of duties:** nobody decides an approval they requested.
 

@@ -48,6 +48,25 @@ export const PROJECT_ACTIONS = Object.keys(
 ) as ProjectAction[];
 
 /**
+ * Lowest department role allowed to perform each action on a department itself (VX-ADR-37).
+ * Department roles are the project roles; every project of the department inherits them, see
+ * `effectiveProjectRole` in `authorize.ts`.
+ */
+export const DEPARTMENT_ACTION_MIN_ROLE = {
+  'department.read': 'viewer',
+  'department.settings': 'owner',
+  'department.member.manage': 'owner',
+  /** Create a project in the department or move one into it. */
+  'department.project.add': 'owner',
+} as const satisfies Record<string, ProjectRole>;
+
+export type DepartmentAction = keyof typeof DEPARTMENT_ACTION_MIN_ROLE;
+
+export const DEPARTMENT_ACTIONS = Object.keys(
+  DEPARTMENT_ACTION_MIN_ROLE,
+) as DepartmentAction[];
+
+/**
  * Instance-wide actions. Only an instance admin may perform them; being an instance admin gives no
  * access to project content (issues, documents, search) without a project role.
  */
@@ -56,11 +75,12 @@ export const INSTANCE_ACTIONS = [
   'instance.settings',
   'project.create',
   'project.assign_owner',
+  'department.create',
 ] as const;
 
 export type InstanceAction = (typeof INSTANCE_ACTIONS)[number];
 
-export type Action = ProjectAction | InstanceAction;
+export type Action = ProjectAction | DepartmentAction | InstanceAction;
 
 /**
  * Project actions each API token scope allows. An agent never gets an action that needs the
@@ -82,6 +102,10 @@ export const SCOPE_ACTIONS: Readonly<
 
 export function isProjectAction(action: string): action is ProjectAction {
   return Object.hasOwn(PROJECT_ACTION_MIN_ROLE, action);
+}
+
+export function isDepartmentAction(action: string): action is DepartmentAction {
+  return Object.hasOwn(DEPARTMENT_ACTION_MIN_ROLE, action);
 }
 
 export function isInstanceAction(action: string): action is InstanceAction {

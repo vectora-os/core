@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 export * from './lib/auth.js';
+export * from './lib/departments.js';
 export * from './lib/health.js';
 export * from './lib/issue-constants.js';
 export * from './lib/issues.js';

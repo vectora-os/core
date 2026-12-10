@@ -32,11 +32,24 @@ Issues, decisions, documents, agent runs and approval requests get keys of their
 
 | Who | May |
 | --- | --- |
-| Instance admin | create projects (owner: themselves or `ownerEmail`), make someone an owner of any project. Nothing else: an admin sees a project's content only with a role in it |
+| Instance admin | create departments and projects (owner: themselves or `ownerEmail`), make someone an owner of any project. Nothing else: an admin sees a project or a department only with a role in it |
+| Department owner | create projects in the department; has the owner role in all of them |
 | `viewer` | read the project and its member list |
 | `owner` | change name and description, add members, change roles, remove members |
 
 A project always keeps at least one owner: demoting or removing the last one answers `409 LAST_OWNER`. A project you have no role in answers `404`, as if it did not exist.
+
+## Departments
+
+A department groups projects and gives its members access to all of them (VX-ADR-37).
+
+- Its `key` (such as `ENG`) has the format of a project key and shares one namespace with project keys: `ENG` is a department or a project, never both. It never changes.
+- A project belongs to at most one department. Moving it changes no keys.
+- A role in a department (`viewer`, `member`, `maintainer`, `owner`) counts in every project of it. A person's **effective role** in a project is the higher of their own role in it and their role in its department, so an own role never lowers an inherited one. `GET /api/projects/:id/members` lists own roles only.
+- Anyone with an effective role in a project can be the assignee of its issues.
+- An instance admin creates departments. Its owners rename it, manage its members and create projects in it. A department always keeps at least one owner (`409 LAST_OWNER`).
+- Moving a project into a department takes the owner role in both: it gives all members of the department access to the project. Taking a project out takes the owner role in the project.
+- A department you have no role in answers `404`. A project shows its `department` only to those with a role in that department, and `null` to the rest.
 
 ## Changing data safely
 
@@ -51,22 +64,28 @@ Changing an existing record also needs its current `expectedVersion`. If someone
 
 ## API
 
-Schemas: `packages/contracts` (`projects.ts`). All endpoints need a session (see [Accounts and sign-in](authentication.md)); mutations also need the CSRF header.
+Schemas: `packages/contracts` (`projects.ts`, `departments.ts`). All endpoints need a session (see [Accounts and sign-in](authentication.md)); mutations also need the CSRF header.
 
 | Endpoint | What |
 | --- | --- |
 | `GET /api/projects` | projects you have a role in |
-| `POST /api/projects` | `{ key, name, description?, ownerEmail? }` → `201 { project }` (instance admin) |
+| `POST /api/projects` | `{ key, name, description?, ownerEmail?, departmentKey? }` → `201 { project }` (instance admin; with `departmentKey`, an owner of that department) |
 | `GET /api/projects/:id` | `{ project }` |
-| `PATCH /api/projects/:id` | `{ name?, description?, expectedVersion }` → `{ project }` (owner) |
+| `PATCH /api/projects/:id` | `{ name?, description?, departmentKey?, expectedVersion }` → `{ project }` (owner); `departmentKey` moves the project, `null` takes it out of its department |
 | `GET /api/projects/:id/members` | `{ members: [{ userId, email, role, version }] }` |
 | `POST /api/projects/:id/members` | `{ email, role }` → `201 { member }` (owner; admin: role `owner` only) |
 | `PATCH /api/projects/:id/members/:userId` | `{ role, expectedVersion }` → `{ member }` (owner; admin: role `owner` only) |
 | `DELETE /api/projects/:id/members/:userId?expectedVersion=n` | `204` (owner) |
+| `GET /api/departments` | departments you have a role in |
+| `POST /api/departments` | `{ key, name, description?, ownerEmail? }` → `201 { department }` (instance admin) |
+| `GET /api/departments/:id` | `{ department }`; `:id` is the UUID or the key |
+| `PATCH /api/departments/:id` | `{ name?, description?, expectedVersion }` → `{ department }` (department owner) |
+| `GET`, `POST`, `PATCH`, `DELETE /api/departments/:id/members…` | as for a project's members (changes: department owner) |
 
-Error codes in the body (`code`): `IDEMPOTENCY_KEY_REQUIRED`, `IDEMPOTENCY_CONFLICT`, `VERSION_CONFLICT`, `PROJECT_KEY_TAKEN`, `USER_NOT_FOUND` (422), `ALREADY_MEMBER`, `LAST_OWNER`.
+Error codes in the body (`code`): `IDEMPOTENCY_KEY_REQUIRED`, `IDEMPOTENCY_CONFLICT`, `VERSION_CONFLICT`, `PROJECT_KEY_TAKEN`, `DEPARTMENT_KEY_TAKEN`, `USER_NOT_FOUND` (422), `ALREADY_MEMBER`, `LAST_OWNER`.
 
 ## Not yet
 
-- Archiving and deleting projects (`project.delete`), repositories of a project.
+- Archiving and deleting projects (`project.delete`), deleting departments, repositories of a project.
+- Roles of groups of people (VX-134); screens for departments (VX-133).
 - Audit records for creating projects and changing members come with the audit log (VX-30); until then the server logs them with ids only.
