@@ -10,7 +10,7 @@ import { LOCALES, LOCALE_NAMES, type Locale } from '@vectora-os/i18n';
 import { I18n } from '../i18n/i18n';
 
 /**
- * The language picker, in the sidebar and on the sign-in screens: a native popover with a radio per
+ * The language picker in the sidebar: a native popover with a radio per
  * language, each named in itself, so anyone finds theirs whatever the current one is.
  */
 @Component({

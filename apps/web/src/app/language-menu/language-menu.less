@@ -3,11 +3,6 @@
 
 .trigger {
   anchor-name: --language-trigger;
-
-  // Also on the sign-in card, outside the sidebar's colours.
-  &:focus-visible {
-    outline-color: currentColor;
-  }
 }
 
 .menu {
@@ -15,10 +10,5 @@
 
   @supports (anchor-name: --a) {
     position-anchor: --language-trigger;
-    // At the right edge (the sign-in card) it opens towards the middle.
-    position-try-fallbacks:
-      flip-block,
-      flip-inline,
-      flip-block flip-inline;
   }
 }
