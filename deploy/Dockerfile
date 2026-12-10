@@ -9,6 +9,9 @@ ARG PG_MAJOR=19
 
 FROM ${NODE_IMAGE} AS build
 ARG PNPM_VERSION
+# The image is built from these sources only: never from a remote cache someone else can write, and
+# building it sends nothing anywhere (VX-ADR-44).
+ENV NX_NO_CLOUD=true
 RUN npm install -g pnpm@${PNPM_VERSION}
 WORKDIR /repo
 COPY . .
