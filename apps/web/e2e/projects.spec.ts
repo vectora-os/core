@@ -158,8 +158,11 @@ test('the project list works from the keyboard: move, select, copy, clear', asyn
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   const first = freshKey();
   const second = freshKey();
-  await createProject(page, first, 'Keyboard one');
-  await createProject(page, second, 'Keyboard two');
+  for (const key of [first, second]) {
+    await createProject(page, key, `Keyboard ${key}`);
+    // Created, so leaving the page cannot cut the request off.
+    await expect(page).toHaveURL(new RegExp(`/projects/${key}$`));
+  }
   await page.goto('/projects');
   const list = page.getByRole('main').getByRole('list').first();
   const links = list.getByRole('link');

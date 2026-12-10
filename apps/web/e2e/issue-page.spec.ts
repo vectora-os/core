@@ -3,12 +3,10 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { measureContrast, settle } from './a11y';
 import { ADMIN } from './global-setup';
 
-/** Opens a Taiga select, unless it is open, and clicks the option with this label. */
+/** Opens a Taiga select and clicks the option with this label. */
 async function choose(field: Locator, label: string): Promise<void> {
-  const option = field.page().getByRole('option', { name: label, exact: true });
-  // A shortcut (S, P, A) may have opened the list already; a click would close it.
-  if (!(await option.isVisible())) await field.click();
-  await option.click();
+  await field.click();
+  await field.page().getByRole('option', { name: label, exact: true }).click();
 }
 
 /** A key no earlier run has taken: the stack keeps its data between runs. */
@@ -138,8 +136,11 @@ test('status, priority and assignee change from the keyboard and stay after a re
     await page.locator('main h1').click();
     await page.keyboard.press(shortcut);
     await expect(picker(name)).toBeFocused();
+    // The shortcut opens the list, a moment after it moves focus: a click on the field would close it.
+    const option = page.getByRole('option', { name: label, exact: true });
+    await expect(option).toBeVisible();
     const reply = saved();
-    await choose(picker(name), label);
+    await option.click();
     expect((await reply).status(), name).toBe(200);
   }
   await expect(
@@ -204,8 +205,13 @@ test('a change made meanwhile by someone else is not overwritten silently', asyn
   await choose(priority, 'High');
   const dialog = page.getByRole('dialog', { name: `Someone changed ${key}` });
   await expect(dialog).toBeVisible();
+  const applied = page.waitForResponse(
+    (r) => r.request().method() === 'PATCH' && r.url().includes('/api/issues/'),
+  );
   await dialog.getByRole('button', { name: 'Apply my change' }).click();
   await expect(dialog).toBeHidden();
+  // Saved, so the reload below cannot cut the request off.
+  expect((await applied).status()).toBe(200);
   // Both changes are kept: their title, my priority.
   await expect(
     page.getByRole('heading', { level: 1, name: `${key} Renamed elsewhere` }),
