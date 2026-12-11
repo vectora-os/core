@@ -32,13 +32,12 @@ import {
 } from '@vectora-os/contracts';
 import { revealErrors } from '../auth/form-a11y';
 import { I18n } from '../i18n/i18n';
-import { VecMarkdown } from '../markdown/markdown';
 import type { DocumentText } from './documents.api';
 import { MarkdownEditor } from './markdown-editor';
 
 /**
- * The title and text of a document, being written (VX-16): an editor and a preview of what it will
- * look like. Ctrl/Cmd+Enter saves.
+ * The title and text of a document, being written (VX-16): the text is formatted as it is written
+ * (VX-ADR-45). Ctrl/Cmd+Enter saves.
  */
 @Component({
   selector: 'vec-document-form',
@@ -51,7 +50,6 @@ import { MarkdownEditor } from './markdown-editor';
     TuiInput,
     TuiLabel,
     TuiTextfield,
-    VecMarkdown,
   ],
   host: { '(window:beforeunload)': 'onUnload($event)' },
   template: `
@@ -77,51 +75,14 @@ import { MarkdownEditor } from './markdown-editor';
       </label>
       <tui-error formControlName="title" id="document-title-error" />
 
-      <div class="text-header">
-        <span class="text-label">{{ t('document.text') }}</span>
-        <div
-          class="view-switch"
-          role="group"
-          [attr.aria-label]="t('issues.view')"
-        >
-          <button
-            class="chip"
-            type="button"
-            [attr.aria-pressed]="!preview()"
-            (click)="preview.set(false)"
-          >
-            {{ t('document.write') }}
-          </button>
-          <button
-            class="chip"
-            type="button"
-            [attr.aria-pressed]="preview()"
-            (click)="preview.set(true)"
-          >
-            {{ t('document.preview') }}
-          </button>
-        </div>
-      </div>
-      <!-- Hidden, not removed: what can be undone in the editor stays so. -->
+      <span class="text-label" id="document-text-label">{{
+        t('document.text')
+      }}</span>
       <vec-markdown-editor
         [(value)]="body"
-        [class.away]="preview()"
         [label]="t('document.text')"
+        [placeholder]="t('editor.placeholder')"
       />
-      @if (preview()) {
-        <div
-          class="preview"
-          role="region"
-          tabindex="0"
-          [attr.aria-label]="t('document.preview')"
-        >
-          @if (body()) {
-            <vec-markdown [source]="body()" />
-          } @else {
-            <p class="nothing">{{ t('document.noText') }}</p>
-          }
-        </div>
-      }
       @if (tooLong()) {
         <p class="too-long" role="alert">
           {{ t('validation.TOO_LONG', { count: max }) }}
@@ -164,7 +125,6 @@ export class DocumentForm implements OnInit {
   readonly cancelled = output();
 
   protected readonly max = DOCUMENT_BODY_MAX_LENGTH;
-  protected readonly preview = signal(false);
   protected readonly body = signal('');
   protected readonly tooLong = computed(
     () => this.body().length > DOCUMENT_BODY_MAX_LENGTH,

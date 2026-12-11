@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { measureContrast, settle } from './a11y';
+import { replaceWith } from './editor';
 import { ADMIN } from './global-setup';
 
 /** Opens a Taiga select and clicks the option with this label. */
@@ -165,9 +166,10 @@ test('E edits title and description; Escape cancels and focus returns', async ({
   const title = page.getByRole('textbox', { name: 'Title' });
   await expect(title).toBeFocused();
   await title.fill('After');
-  await page
-    .getByRole('textbox', { name: /^Description/ })
-    .fill('Now with *Markdown*');
+  await replaceWith(
+    page.getByRole('textbox', { name: /^Description/ }),
+    'Now with *Markdown*',
+  );
   await page.keyboard.press('Control+Enter');
   await expect(
     page.getByRole('heading', { level: 1, name: `${key} After` }),

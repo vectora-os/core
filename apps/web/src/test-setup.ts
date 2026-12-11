@@ -14,3 +14,17 @@ if (!window.matchMedia) {
     }),
   });
 }
+
+// jsdom lays nothing out, so ranges and text have no boxes; the editor (ProseMirror) measures them to
+// scroll the selection into view. An empty box is what an unlaid page has.
+const noBox = () => new DOMRect(0, 0, 0, 0);
+const noRects = () =>
+  Object.assign([], { item: () => null }) as unknown as DOMRectList;
+for (const proto of [Range.prototype, Text.prototype] as object[]) {
+  const target = proto as {
+    getBoundingClientRect?: () => DOMRect;
+    getClientRects?: () => DOMRectList;
+  };
+  target.getBoundingClientRect ??= noBox;
+  target.getClientRects ??= noRects;
+}

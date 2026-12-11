@@ -37,6 +37,15 @@ Order of precedence when rules disagree: [accessibility](#accessibility) → thi
 - Filters and sorting are part of the URL too.
 - A list to choose from that is longer than ten has a search field, which takes focus when it opens; `↓` goes to the options. Whatever links to an issue or a document finds it by words of its title or by its key.
 
+## The editor
+
+Descriptions and documents are written in one editor (VX-ADR-45). It shows the text formatted and keeps it as Markdown, which agents, search and versions read.
+
+- Markdown typed turns into formatting as you type: `#`…`####` and a space for headings, `-` or `*` for a list, `1.` for numbers, `[]` for a checklist, `>` for a quote, `**bold**`, `*italic*`, `~strike~`, `` `code` ``. Markdown pasted as text is formatted too; raw HTML stays text.
+- Keys as in Linear: `Ctrl` / `⌘` + `B`, `I`, `E` (code), `Shift` + `X` (strike), `Shift` + `8` (list), `Shift` + `9` (numbers), `Shift` + `7` (checklist), `Shift` + `\` (code block). `Ctrl` / `⌘` + `K` with text selected links it, otherwise it opens the palette. `Ctrl` / `⌘` + `Enter` ticks a checklist item or leaves a code block, otherwise it saves.
+- A bar over the selection formats it; `Alt` + `F10` goes there, arrows move along it, `Esc` goes back. `Tab` leaves the editor outside a list and indents inside one.
+- Links lead only to the web, mail or pages of this instance; images are shown as links and never loaded.
+
 ## 5. Empty, loading and error states
 
 - An empty state says what belongs here and offers the next step (a button and its shortcut), not just "No data".

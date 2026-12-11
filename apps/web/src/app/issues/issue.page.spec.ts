@@ -320,9 +320,12 @@ describe('IssuePage', () => {
       await harness.fixture.whenStable();
     };
     await click('vec-markdown a');
-    expect(root.querySelector('textarea')).toBeNull();
+    expect(root.querySelector('vec-markdown-editor')).toBeNull();
     await click('vec-markdown p');
-    expect(document.activeElement).toBe(root.querySelector('textarea'));
+    // The editor loads with the first edit, then takes focus.
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(root.querySelector('.ProseMirror')),
+    );
     root
       .querySelector<HTMLElement>('form.form .actions button[type="button"]')
       ?.click();
