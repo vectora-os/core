@@ -8,6 +8,7 @@ import {
 } from './document-constants.js';
 import type { ValidationCode } from './error-codes.js';
 import { ExpectedVersion } from './projects.js';
+import { commaList, KeyOrId } from './query.js';
 
 /**
  * Documents (VX-16, VX-ADR-10): Markdown with immutable versions. A document has a UUID inside and a
@@ -49,6 +50,8 @@ export const DocumentSummary = z.object({
   /** Who made the current version, and when. */
   updatedBy: z.uuid().nullable(),
   updatedAt: z.iso.datetime(),
+  /** When it was deleted; only a list of deleted documents has such. */
+  deletedAt: z.iso.datetime().nullable(),
 });
 export type DocumentSummary = z.infer<typeof DocumentSummary>;
 
@@ -110,6 +113,42 @@ export const DocumentListResponse = z.object({
   nextBefore: NextBefore,
 });
 export type DocumentListResponse = z.infer<typeof DocumentListResponse>;
+
+/**
+ * `GET /api/documents`: the documents of every project the caller has a role in, newest first.
+ * `project` is one project or several separated by commas, by key or UUID; one the caller cannot see
+ * matches nothing. `deleted=true` lists the deleted ones instead, of the projects where the caller
+ * may bring them back (member and above). `before` is `nextBefore` of the previous page.
+ */
+export const AllDocumentsQuery = z.object({
+  project: commaList(KeyOrId),
+  deleted: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+  limit: DocumentListQuery.shape.limit,
+  before: z.uuid().optional(),
+});
+export type AllDocumentsQuery = z.infer<typeof AllDocumentsQuery>;
+
+export const AllDocumentsResponse = z.object({
+  documents: z.array(DocumentSummary),
+  /** Pass as `before` for the next page; `null` on the last one. */
+  nextBefore: z.uuid().nullable(),
+  /** Everyone with a role in any of the caller's projects: names for the authors. */
+  people: z.array(z.object({ userId: z.uuid(), email: z.string() })),
+});
+export type AllDocumentsResponse = z.infer<typeof AllDocumentsResponse>;
+
+/**
+ * `POST /api/documents/:documentRef/undelete` (member and above): brings a deleted document back.
+ * `DELETE /api/documents/:documentRef?expectedVersion=1` deletes it. A deleted document answers like
+ * one that does not exist, and keeps its key and versions.
+ */
+export const UndeleteDocumentRequest = z.object({
+  expectedVersion: ExpectedVersion,
+});
+export type UndeleteDocumentRequest = z.infer<typeof UndeleteDocumentRequest>;
 
 /** A version in the history: without its text. */
 export const DocumentVersionSummary = z.object({

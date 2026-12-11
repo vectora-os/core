@@ -2,6 +2,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpStatus,
   Inject,
@@ -16,15 +17,19 @@ import {
 } from '@nestjs/common';
 import type { UserPrincipal } from '@vectora-os/authz';
 import {
+  AllDocumentsQuery,
+  type AllDocumentsResponse,
   CreateDocumentRequest,
   DocumentListQuery,
   type DocumentListResponse,
   type DocumentResponse,
   type DocumentVersionListResponse,
   type DocumentVersionResponse,
+  ExpectedVersion,
   IDEMPOTENCY_KEY_HEADER,
   IDEMPOTENT_REPLAYED_HEADER,
   RestoreDocumentRequest,
+  UndeleteDocumentRequest,
   UpdateDocumentRequest,
 } from '@vectora-os/contracts';
 import type { ServerResponse } from 'node:http';
@@ -47,7 +52,7 @@ import {
   ProjectsService,
   type SignedInUser,
 } from '../projects/projects.service.js';
-import { DocumentsService } from './documents.service.js';
+import { DELETED, DocumentsService } from './documents.service.js';
 
 /** The numbers of versions: 1 and up, as far as the database counts. */
 const VERSION = /^[1-9][0-9]{0,8}$/;
@@ -103,6 +108,15 @@ export class DocumentsController {
     );
   }
 
+  @Get('documents')
+  async listAll(
+    @Req() req: SessionRequest,
+    @Query() query: unknown,
+  ): Promise<AllDocumentsResponse> {
+    const parsed = parseRequest(AllDocumentsQuery, query);
+    return this.documents.listAll(await this.principal(req), parsed);
+  }
+
   @Get('documents/:documentRef')
   async get(
     @Req() req: SessionRequest,
@@ -131,6 +145,55 @@ export class DocumentsController {
       async (tx, p) => ({
         status: HttpStatus.OK,
         body: { document: await this.documents.update(tx, p, id, input) },
+      }),
+    );
+  }
+
+  @Delete('documents/:documentRef')
+  async delete(
+    @Req() req: SessionRequest,
+    @Param('documentRef') ref: string,
+    @Query('expectedVersion') expected: string | undefined,
+    @Res({ passthrough: true }) res: ServerResponse,
+  ): Promise<void> {
+    const expectedVersion = parseRequest(
+      ExpectedVersion,
+      expected === undefined ? undefined : Number(expected),
+    );
+    const id = await this.documentId(ref);
+    await this.mutate(
+      req,
+      res,
+      `documents.delete:${id}`,
+      { expectedVersion },
+      this.canWrite(id),
+      async (tx, p) => {
+        await this.documents.delete(tx, p, id, expectedVersion);
+        return { status: HttpStatus.NO_CONTENT, body: undefined };
+      },
+    );
+  }
+
+  @Post('documents/:documentRef/undelete')
+  async undelete(
+    @Req() req: SessionRequest,
+    @Param('documentRef') ref: string,
+    @Body() body: unknown,
+    @Res({ passthrough: true }) res: ServerResponse,
+  ): Promise<DocumentResponse> {
+    const input = parseRequest(UndeleteDocumentRequest, body);
+    const id = await this.documentId(ref);
+    return this.mutate(
+      req,
+      res,
+      `documents.undelete:${id}`,
+      input,
+      async (p, tx) => {
+        await this.documents.writable(p, id, tx, DELETED);
+      },
+      async (tx, p) => ({
+        status: HttpStatus.OK,
+        body: { document: await this.documents.undelete(tx, p, id, input) },
       }),
     );
   }
