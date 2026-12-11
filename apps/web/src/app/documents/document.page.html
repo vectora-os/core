@@ -1,0 +1,190 @@
+@switch (state()) { @case ('loading') {
+<div class="panel panel_padded" role="status">
+  <span class="visually-hidden">{{ t('document.loading') }}</span>
+  <span class="skeleton skeleton_title" aria-hidden="true"></span>
+  <span class="skeleton skeleton_text" aria-hidden="true"></span>
+</div>
+} @case ('not-found') {
+<h1 class="title">{{ t('document.notFound') }}</h1>
+<p class="text">
+  {{ t('document.notFoundText') }}
+  <a routerLink="/documents" tuiLink>{{ t('document.back') }}</a>
+</p>
+} @case ('error') {
+<h1 class="title">{{ t('document.page') }}</h1>
+<div appearance="negative" class="alert" role="alert" size="m" tuiNotification>
+  {{ loadError() }}
+</div>
+<button
+  appearance="secondary"
+  size="m"
+  tuiButton
+  type="button"
+  (click)="load()"
+>
+  {{ t('common.tryAgain') }}
+</button>
+} @default { @if (document(); as d) {
+<header class="page-header">
+  <div class="page-heading">
+    <p class="eyebrow">
+      <a
+        class="eyebrow-link"
+        routerLink="/documents"
+        [queryParams]="{ project: d.projectKey }"
+        ><span class="key key_inline">{{ d.projectKey }}</span>&ngsp;{{
+        t('nav.documents') }}</a
+      >
+    </p>
+    <h1 class="title">
+      <span class="key key_chip">{{ d.key }}</span>&ngsp;{{ shown()?.title ??
+      d.title }}
+    </h1>
+  </div>
+  @if (canEdit() && !editing() && !old()) {
+  <div class="header-actions">
+    <button
+      appearance="secondary"
+      aria-keyshortcuts="e"
+      class="edit-button"
+      iconStart="@tui.pencil"
+      size="m"
+      [attr.title]="t('issue.editShortcut')"
+      tuiButton
+      type="button"
+      (click)="edit()"
+    >
+      {{ t('common.edit') }} <kbd class="button-kbd" aria-hidden="true">E</kbd>
+    </button>
+    <button
+      appearance="secondary-destructive"
+      class="delete-button"
+      iconStart="@tui.trash-2"
+      size="m"
+      tuiButton
+      type="button"
+      (click)="deleting.set(true)"
+    >
+      {{ t('document.delete') }}
+    </button>
+  </div>
+  }
+</header>
+
+@if (actionError(); as message) {
+<div appearance="negative" class="alert" role="alert" size="m" tuiNotification>
+  {{ message }}
+</div>
+} @if (old(); as v) {
+<div appearance="info" class="alert" role="status" size="m" tuiNotification>
+  {{ t('document.viewing', { version: v.version, current: d.version }) }}
+  <span class="alert-actions">
+    @if (canEdit()) {
+    <button
+      size="s"
+      tuiButton
+      type="button"
+      [loading]="saving()"
+      (click)="restore(v.version)"
+    >
+      {{ t('document.restore') }}
+    </button>
+    }
+    <a
+      appearance="secondary"
+      size="s"
+      tuiButton
+      [queryParams]="{ version: null }"
+      queryParamsHandling="merge"
+      [routerLink]="[]"
+      >{{ t('document.showCurrent') }}</a
+    >
+  </span>
+</div>
+} @if (editing()) {
+<section class="panel panel_padded">
+  <!-- The editor is heavy and reading needs none of it: it loads with the first edit. -->
+  @defer (on immediate) {
+  <vec-document-form
+    #form
+    [saving]="saving()"
+    [start]="{ title: d.title, body: d.body }"
+    [submitLabel]="t('common.save')"
+    (cancelled)="stopEditing()"
+    (submitted)="save($event)"
+  />
+  } @placeholder {
+  <span class="skeleton skeleton_title" aria-hidden="true"></span>
+  } @error {
+  <p class="text" role="alert">{{ t('document.loadFailed') }}</p>
+  }
+</section>
+} @else {
+<div class="project-layout">
+  <article class="panel panel_padded project-main">
+    @if (shown()?.body; as body) {
+    <vec-markdown [source]="body" />
+    } @else {
+    <p class="text">{{ t('document.noText') }}</p>
+    }
+  </article>
+
+  <section class="panel panel_padded versions" aria-labelledby="versions-title">
+    <h2 class="section-title" id="versions-title">
+      {{ t('document.history') }}
+    </h2>
+    <ol class="version-list">
+      @for (v of versions(); track v.version) {
+      <li>
+        <a
+          class="version"
+          queryParamsHandling="merge"
+          [attr.aria-current]="v.version === (old()?.version ?? d.version) ? 'true' : null"
+          [class.version_shown]="v.version === (old()?.version ?? d.version)"
+          [queryParams]="{ version: v.version === d.version ? null : v.version }"
+          [routerLink]="[]"
+        >
+          <span class="version-name"
+            >{{ t('document.version', { version: v.version }) }} @if (v.version
+            === d.version) { · {{ t('document.current') }} } @if
+            (v.restoredFrom; as from) { · {{ t('document.restoredFrom', {
+            version: from }) }} }</span
+          >
+          <span class="version-meta"
+            >{{ person(v.createdBy) }} ·
+            <time [attr.datetime]="v.createdAt">{{ ago(v.createdAt) }}</time>
+          </span>
+        </a>
+      </li>
+      }
+    </ol>
+    @if (nextVersion() !== null) {
+    <button
+      appearance="secondary"
+      size="s"
+      tuiButton
+      type="button"
+      (click)="moreVersions()"
+    >
+      {{ t('common.showMore') }}
+    </button>
+    }
+  </section>
+</div>
+}
+
+<span class="visually-hidden" aria-live="polite">{{ announcement() }}</span>
+
+<vec-document-delete-dialog
+  [busy]="saving()"
+  [documentKey]="d.key"
+  [(open)]="deleting"
+  (confirmed)="remove()"
+/>
+<vec-document-conflict-dialog
+  [documentKey]="d.key"
+  [(open)]="conflict"
+  (mine)="saveOnTop()"
+  (theirs)="showTheirs()"
+/>
+} } }

@@ -1,0 +1,61 @@
+// A document (VX-16), on top of projects.less and issues.less. Tokens only (docs/ux.md).
+
+.header-actions,
+.alert-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.alert-actions {
+  margin-block-start: var(--space-2);
+}
+
+.project-main {
+  overflow-wrap: anywhere;
+}
+
+.version-list {
+  display: grid;
+  gap: 1px;
+  margin: 0 calc(-1 * var(--space-2)) var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+
+.version {
+  display: grid;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+  text-decoration: none;
+
+  &:hover {
+    background: var(--color-surface-muted);
+  }
+
+  &:focus-visible {
+    outline: var(--focus-outline);
+    outline-offset: -2px;
+  }
+}
+
+.version_shown .version-name {
+  font-weight: var(--font-weight-semibold);
+}
+
+.version_shown {
+  background: var(--color-surface-muted);
+}
+
+.version-name {
+  font-size: var(--font-size-md);
+}
+
+.version-meta {
+  overflow: hidden;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
