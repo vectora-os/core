@@ -17,6 +17,7 @@
 ## Operations
 
 - [Database migrations and upgrades](database.md) — automatic migrations on start, pre-upgrade backups, downgrade errors, restore.
+- [Documents](documents.md) — Markdown with versions, roles, API.
 - [Issues](issues.md) — fields, statuses and priorities, roles, REST endpoints, keys such as `VX-12`.
 - [Projects and members](projects.md) — keys, roles, idempotency keys and versions for every change.
 - [Accounts and sign-in](authentication.md) — the first admin and its one-time setup code, passwords, sessions, CSRF.

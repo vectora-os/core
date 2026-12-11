@@ -510,6 +510,8 @@ export const uk: Catalog = {
   'error.JSON_EXPECTED': 'Очікується application/json',
   'error.CSRF_INVALID': 'CSRF-токен відсутній або неправильний',
   'error.PROJECT_NOT_FOUND': 'Проєкт не знайдено',
+  'error.DOCUMENT_NOT_FOUND': 'Документ не знайдено',
+  'error.DOCUMENT_VERSION_NOT_FOUND': 'Такої версії немає',
   'error.ISSUE_NOT_FOUND': 'Задачу не знайдено',
   'error.STATUS_NOT_FOUND': 'Статус не знайдено',
   'error.RELATION_NOT_FOUND': 'Зв’язок не знайдено',

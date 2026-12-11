@@ -487,6 +487,8 @@ export const en = {
   'error.JSON_EXPECTED': 'Expected application/json',
   'error.CSRF_INVALID': 'CSRF token missing or invalid',
   'error.PROJECT_NOT_FOUND': 'Project not found',
+  'error.DOCUMENT_NOT_FOUND': 'Document not found',
+  'error.DOCUMENT_VERSION_NOT_FOUND': 'There is no such version',
   'error.ISSUE_NOT_FOUND': 'Issue not found',
   'error.STATUS_NOT_FOUND': 'Status not found',
   'error.RELATION_NOT_FOUND': 'Relation not found',

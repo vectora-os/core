@@ -509,6 +509,8 @@ export const ru: Catalog = {
   'error.JSON_EXPECTED': 'Ожидается application/json',
   'error.CSRF_INVALID': 'CSRF-токен отсутствует или неверен',
   'error.PROJECT_NOT_FOUND': 'Проект не найден',
+  'error.DOCUMENT_NOT_FOUND': 'Документ не найден',
+  'error.DOCUMENT_VERSION_NOT_FOUND': 'Такой версии нет',
   'error.ISSUE_NOT_FOUND': 'Задача не найдена',
   'error.STATUS_NOT_FOUND': 'Статус не найден',
   'error.RELATION_NOT_FOUND': 'Связь не найдена',

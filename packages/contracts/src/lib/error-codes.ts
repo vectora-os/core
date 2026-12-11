@@ -48,6 +48,9 @@ export const ERROR_CODES = [
   'MOVE_TO_INVALID',
   'LAST_DONE_STATUS',
   'STATUS_NAME_TAKEN',
+  // Documents.
+  'DOCUMENT_NOT_FOUND',
+  'DOCUMENT_VERSION_NOT_FOUND',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
