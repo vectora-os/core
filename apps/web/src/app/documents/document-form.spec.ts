@@ -2,7 +2,7 @@
 import { Component, signal, viewChild } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideTaiga } from '@taiga-ui/core';
-import { EditorView } from '@codemirror/view';
+import type { Editor } from '@tiptap/core';
 import { DOCUMENT_BODY_MAX_LENGTH } from '@vectora-os/contracts';
 import { DocumentForm } from './document-form';
 import type { DocumentText } from './documents.api';
@@ -32,9 +32,10 @@ async function setup(start?: DocumentText) {
   document.body.append(fixture.nativeElement);
   await fixture.whenStable();
   const root = fixture.nativeElement as HTMLElement;
-  const editor = EditorView.findFromDOM(
-    root.querySelector('.cm-editor') as HTMLElement,
-  ) as EditorView;
+  // Tiptap puts the editor on its element.
+  const editor = (
+    root.querySelector('.ProseMirror') as HTMLElement & { editor: Editor }
+  ).editor;
   const button = (label: string) =>
     [...root.querySelectorAll('button')].find((b) =>
       b.textContent?.includes(label),
@@ -46,9 +47,7 @@ async function setup(start?: DocumentText) {
     editor,
     button,
     async write(text: string) {
-      editor.dispatch({
-        changes: { from: 0, to: editor.state.doc.length, insert: text },
-      });
+      editor.commands.setContent(text, { contentType: 'markdown' });
       await fixture.whenStable();
     },
     async title(text: string) {
@@ -68,10 +67,10 @@ describe('DocumentForm', () => {
 
   it('starts with what is there, in a named editor, and submits what is written', async () => {
     const { host, root, editor, write, title, button } = await setup();
-    expect(editor.state.doc.toString()).toBe('one\ntwo');
+    expect(editor.getText()).toBe('one\ntwo');
     expect(
       root.querySelector('[role="textbox"]')?.getAttribute('aria-label'),
-    ).toBe('Text (Markdown)');
+    ).toBe('Text');
     await write('# New');
     await title('  Better  ');
     button('Save').click();
@@ -87,7 +86,7 @@ describe('DocumentForm', () => {
   it('submits once with Ctrl+Enter from the editor, adding no line', async () => {
     const { host, root, write } = await setup();
     await write('text');
-    root.querySelector('.cm-content')?.dispatchEvent(
+    root.querySelector('.ProseMirror')?.dispatchEvent(
       new KeyboardEvent('keydown', {
         key: 'Enter',
         code: 'Enter',
@@ -115,18 +114,33 @@ describe('DocumentForm', () => {
     );
   });
 
-  it('previews the Markdown as data, and goes back to the same editor', async () => {
-    const { fixture, root, editor, write, button } = await setup();
-    await write('# Head\n\n<script>alert(1)</script>');
-    button('Preview').click();
-    await fixture.whenStable();
-    const preview = root.querySelector('[role="region"]');
-    expect(preview?.querySelector('h1')?.textContent).toBe('Head');
-    expect(preview?.querySelector('script')).toBeNull();
-    button('Write').click();
-    await fixture.whenStable();
-    expect(root.querySelector('[role="region"]')).toBeNull();
-    expect(editor.dom.isConnected).toBe(true);
+  it('shows the text formatted while it is written, and raw HTML as text', async () => {
+    const { root, write } = await setup();
+    await write('# Head\n\n**bold** <script>alert(1)</script>');
+    const surface = root.querySelector('.ProseMirror');
+    expect(surface?.querySelector('h1')?.textContent).toBe('Head');
+    expect(surface?.querySelector('strong')?.textContent).toBe('bold');
+    expect(surface?.querySelector('script')).toBeNull();
+    expect(surface?.textContent).toContain('<script>');
+  });
+
+  it('keeps Ctrl+Enter in a checklist for the checklist, and saves nothing then', async () => {
+    const { host, root, editor, write } = await setup();
+    await write('- [ ] open');
+    // Inside "open".
+    editor.chain().focus().setTextSelection(4).run();
+    root.querySelector('.ProseMirror')?.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Enter',
+        code: 'Enter',
+        keyCode: 13,
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    expect(host.submitted).toEqual([]);
+    expect(editor.getMarkdown()).toContain('- [x] open');
   });
 
   it('asks before what is written is lost, and only then', async () => {

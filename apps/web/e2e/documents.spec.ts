@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { expect, type Page, test } from '@playwright/test';
 import { measureContrast, settle } from './a11y';
+import { pasteText, replaceWith } from './editor';
 import { pickTheme } from './theme';
 
 /** A key no earlier run has taken: the stack keeps its data between runs. */
@@ -51,11 +52,11 @@ async function createDocument(
 }
 
 const editor = (page: Page) =>
-  page.getByRole('textbox', { name: 'Text (Markdown)' });
+  page.getByRole('textbox', { name: 'Text', exact: true });
 const row = (page: Page, key: string) =>
   page.locator(`[data-document="${key}"]`);
 
-test('a document is written, previewed, saved and changed; its versions stay', async ({
+test('a document is written, saved and changed; its versions stay', async ({
   page,
 }) => {
   // With one project there would be nothing to choose.
@@ -68,20 +69,17 @@ test('a document is written, previewed, saved and changed; its versions stay', a
 
   // Which project comes first; nothing is created without one.
   await page.getByRole('textbox', { name: 'Title' }).fill('Launch plan');
-  await editor(page).fill('# Steps\n\n- one\n- two');
+  // Markdown pasted turns into formatting at once.
+  await replaceWith(editor(page), '# Steps\n\n- one\n- two');
+  await expect(
+    editor(page).getByRole('heading', { name: 'Steps' }),
+  ).toBeVisible();
   await page.getByRole('button', { name: 'Create document' }).click();
   const field = page.getByRole('combobox', { name: 'Project' });
   await expect(field).toBeFocused();
   await field.click();
   await page.getByRole('option', { name: `${project} · Writing` }).click();
 
-  await page.getByRole('button', { name: 'Preview' }).click();
-  await expect(
-    page
-      .getByRole('region', { name: 'Preview' })
-      .getByRole('heading', { name: 'Steps' }),
-  ).toBeVisible();
-  await page.getByRole('button', { name: 'Write', exact: true }).click();
   await page.getByRole('button', { name: 'Create document' }).click();
   const key = `${project}-DOC-1`;
   await expect(page).toHaveURL(new RegExp(`/documents/${key}$`));
@@ -90,7 +88,7 @@ test('a document is written, previewed, saved and changed; its versions stay', a
   // E edits; Ctrl+Enter in the editor saves, and adds no line.
   await page.keyboard.press('e');
   await expect(editor(page)).toBeVisible();
-  await editor(page).fill('# Steps\n\n- three');
+  await replaceWith(editor(page), '# Steps\n\n- three');
   await page.keyboard.press('Control+Enter');
   await expect(editor(page)).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Edit/ })).toBeFocused();
@@ -253,6 +251,65 @@ test('a document and an issue are linked from either side', async ({
   await expect(issues.getByRole('link')).toHaveCount(1);
 });
 
+test('the editor formats from the keyboard, as in Linear', async ({ page }) => {
+  await page.goto('/documents/new');
+  const text = editor(page);
+  await text.click();
+  // Markdown shortcuts while typing.
+  await page.keyboard.type('# Plan');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('[ ] ship it');
+  await expect(text.getByRole('heading', { name: 'Plan' })).toBeVisible();
+  await expect(text.getByRole('checkbox')).toHaveCount(1);
+  // Ctrl+Enter ticks the item instead of saving.
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await expect(text.getByRole('checkbox')).toBeChecked();
+  await expect(page).toHaveURL(/\/documents\/new$/);
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+
+  // Ctrl+B on a selection; the bar over it is reached with Alt+F10.
+  await page.keyboard.type('bold me');
+  await page.keyboard.press('Shift+Home');
+  await page.keyboard.press('ControlOrMeta+b');
+  await expect(text.locator('strong')).toHaveText('bold me');
+  await page.keyboard.press('Alt+F10');
+  const bar = page.getByRole('toolbar', { name: 'Formatting' });
+  await expect(bar.getByRole('button', { name: 'Bold' })).toBeFocused();
+  await expect(bar.getByRole('button', { name: 'Bold' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await page.keyboard.press('Escape');
+  await expect(text).toBeFocused();
+
+  // Ctrl+K links the selection; a script address is refused.
+  await page.keyboard.press('ControlOrMeta+k');
+  const address = bar.getByRole('textbox', { name: 'Link address' });
+  await expect(address).toBeFocused();
+  await address.fill('javascript:alert(1)');
+  await address.press('Enter');
+  await expect(bar.getByRole('alert')).toBeVisible();
+  await address.fill('https://example.com');
+  await address.press('Enter');
+  await expect(text.getByRole('link', { name: 'bold me' })).toHaveAttribute(
+    'href',
+    'https://example.com',
+  );
+  // The command palette did not open over it.
+  await expect(
+    page.getByRole('dialog', { name: 'Command palette' }),
+  ).toHaveCount(0);
+
+  // Raw HTML pasted as text stays text.
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  await pasteText(text, '<img src=x onerror="window.pwned = 1"> **after**');
+  await expect(text.locator('img')).toHaveCount(0);
+  await expect(text).toContainText('<img src=x');
+  expect(await page.evaluate(() => 'pwned' in window)).toBe(false);
+});
+
 test('Tab leaves the editor', async ({ page }) => {
   await page.goto('/documents/new');
   await editor(page).focus();
@@ -324,6 +381,9 @@ for (const mode of ['Light', 'Dark'] as const) {
     await page.getByRole('button', { name: /^Edit/ }).click();
     await expect(editor(page)).toBeVisible();
     await settle(page);
-    await measure('editor', '.cm-line, .cm-line span');
+    await measure(
+      'editor',
+      '.ProseMirror h1, .ProseMirror p, .ProseMirror a, .ProseMirror code, .ProseMirror strong',
+    );
   });
 }

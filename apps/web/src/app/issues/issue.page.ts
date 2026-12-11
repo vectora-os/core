@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { DocumentLinks } from '../documents/document-links';
+import { MarkdownEditor } from '../documents/markdown-editor';
 import { I18n } from '../i18n/i18n';
 import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -45,7 +46,6 @@ import {
   TuiChevron,
   TuiDataListWrapper,
   TuiSelect,
-  TuiTextarea,
 } from '@taiga-ui/kit';
 import {
   ISSUE_DESCRIPTION_MAX_LENGTH,
@@ -95,6 +95,7 @@ export const PICK_DELAY_MS = 300;
 @Component({
   selector: 'vec-issue-page',
   imports: [
+    MarkdownEditor,
     OptionList,
     DocumentLinks,
     IssueConflictDialog,
@@ -114,7 +115,6 @@ export const PICK_DELAY_MS = 300;
     TuiLink,
     TuiNotification,
     TuiSelect,
-    TuiTextarea,
     TuiTextfield,
     VecMarkdown,
   ],
@@ -147,6 +147,9 @@ export class IssuePage {
   private readonly attempt = new IdempotentAttempt();
   private readonly relationsBlock = viewChild(IssueRelations);
   private readonly documentLinks = viewChild(DocumentLinks);
+  private readonly descriptionEditor = viewChild(MarkdownEditor);
+  /** The description is to take focus once its editor has loaded. */
+  private readonly focusDescription = signal(false);
 
   /** Bound from the route parameter (withComponentInputBinding). */
   readonly issueRef = input.required<string>();
@@ -325,6 +328,13 @@ export class IssuePage {
       }),
     );
     inject(DestroyRef).onDestroy(() => this.conflictOpen.set(false));
+    effect(() => {
+      const editor = this.descriptionEditor();
+      if (editor && this.focusDescription()) {
+        untracked(() => this.focusDescription.set(false));
+        editor.focus();
+      }
+    });
   }
 
   protected person(userId: string | null): string {
@@ -382,10 +392,14 @@ export class IssuePage {
     this.form.reset({ title: issue.title, description: issue.description });
     this.saveError.set(null);
     this.editing.set(true);
+    if (field === 'description') {
+      this.focusDescription.set(true);
+      return;
+    }
     afterNextRender(
       () =>
         this.host.nativeElement
-          .querySelector<HTMLElement>(`[formcontrolname="${field}"]`)
+          .querySelector<HTMLElement>('[formcontrolname="title"]')
           ?.focus(),
       { injector: this.injector },
     );

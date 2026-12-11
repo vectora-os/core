@@ -2,7 +2,7 @@
 
 > Status: VX-16: documents, their versions, links to issues, the REST API and the screens.
 
-A document is Markdown that belongs to a project. Each change makes a new version, and no version is ever changed or lost. Decisions: VX-ADR-10 (Markdown as the format), VX-ADR-34 (keys).
+A document is Markdown that belongs to a project. Each change makes a new version, and no version is ever changed or lost. Decisions: VX-ADR-10 (Markdown as the format), VX-ADR-45 (the editor), VX-ADR-34 (keys).
 
 ## Keys
 
@@ -27,7 +27,7 @@ A document can be linked to the issues it is about, in the same project (`422 LI
 
 - `/documents` — the documents of every project you have a role in, newest first; the filter by project is in the address (`?project=VX,CORE`). `C` writes a new one. **Deleted** (`?deleted=true`) brings documents back.
 - `/documents/VX-DOC-7` — the document and its versions. `?version=2` shows an earlier one, which can be brought back but not edited. `E` edits the current one.
-- **Writing:** a Markdown editor (CodeMirror 6, VX-ADR-10) and a preview. `Ctrl` / `⌘` + `Enter` saves; `Tab` leaves the editor. Leaving with something unsaved asks first. If someone saved another version meanwhile, nothing written is lost: you save yours as the next one, drop it, or go on writing.
+- **Writing:** the text is formatted as it is written and kept as Markdown (Tiptap 3, VX-ADR-45); see [the editor](ux.md#the-editor). `Ctrl` / `⌘` + `Enter` saves; `Tab` leaves the editor outside a list. Leaving with something unsaved asks first. If someone saved another version meanwhile, nothing written is lost: you save yours as the next one, drop it, or go on writing.
 
 ## Who may do what
 

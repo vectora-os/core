@@ -98,18 +98,18 @@
           </tui-textfield>
         </label>
         <tui-error formControlName="title" id="issue-title-error" />
-        <label class="field" tuiLabel>
-          {{ t('issue.descriptionMarkdown') }}
-          <tui-textfield>
-            <textarea
-              aria-describedby="issue-description-error"
-              class="description-input"
-              formControlName="description"
-              tuiTextarea
-              [max]="16"
-            ></textarea>
-          </tui-textfield>
-        </label>
+        <span class="field-label">{{ t('issue.descriptionMarkdown') }}</span>
+        <!-- The editor is heavy and reading needs none of it: it loads with the first edit. -->
+        @defer (on immediate) {
+        <vec-markdown-editor
+          [label]="t('issue.descriptionMarkdown')"
+          [placeholder]="t('editor.placeholder')"
+          [value]="form.controls.description.value"
+          (valueChange)="form.controls.description.setValue($event)"
+        />
+        } @placeholder {
+        <span class="skeleton skeleton_text" aria-hidden="true"></span>
+        }
         <tui-error formControlName="description" id="issue-description-error" />
         <div class="actions">
           <button
