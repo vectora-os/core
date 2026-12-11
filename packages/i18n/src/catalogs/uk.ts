@@ -445,6 +445,7 @@ export const uk: Catalog = {
   'error.IDEMPOTENCY_KEY_REQUIRED': 'Потрібен заголовок Idempotency-Key',
   'error.IDEMPOTENCY_CONFLICT':
     'Цей Idempotency-Key уже використано для іншого запиту',
+  'error.SERVER_BUSY': 'Сервер зайнятий. Спробуйте ще раз за кілька секунд.',
   'error.VERSION_CONFLICT':
     'Хтось тим часом це змінив. Оновіть і спробуйте ще раз.',
   'error.PROJECT_KEY_TAKEN': 'Ключ {key} уже зайнято',

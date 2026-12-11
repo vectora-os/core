@@ -45,7 +45,11 @@ import {
   type SessionRequest,
 } from '../identity/session.guard.js';
 import { DepartmentsService } from './departments.service.js';
-import { ProjectsService, type SignedInUser } from './projects.service.js';
+import {
+  type AllowedCheck,
+  ProjectsService,
+  type SignedInUser,
+} from './projects.service.js';
 
 /**
  * Departments and their members over REST (VX-132, VX-ADR-37). `:departmentId` is the department's
@@ -83,6 +87,7 @@ export class DepartmentsController {
       res,
       'departments.create',
       input,
+      (p) => this.departments.check(p, { action: 'department.create' }),
       async (tx, p) => ({
         status: HttpStatus.CREATED,
         body: { department: await this.departments.create(tx, p, input) },
@@ -118,6 +123,11 @@ export class DepartmentsController {
       res,
       `departments.update:${departmentId}`,
       input,
+      (p) =>
+        this.departments.check(p, {
+          action: 'department.settings',
+          departmentId,
+        }),
       async (tx, p) => ({
         status: HttpStatus.OK,
         body: {
@@ -155,6 +165,7 @@ export class DepartmentsController {
       res,
       `departments.members.add:${departmentId}`,
       input,
+      (p) => this.departments.checkCanGrant(p, departmentId, input.role),
       async (tx, p) => ({
         status: HttpStatus.CREATED,
         body: {
@@ -180,6 +191,7 @@ export class DepartmentsController {
       res,
       `departments.members.update:${departmentId}:${userId}`,
       input,
+      (p) => this.departments.checkCanGrant(p, departmentId, input.role),
       async (tx, p) => ({
         status: HttpStatus.OK,
         body: {
@@ -214,6 +226,11 @@ export class DepartmentsController {
       res,
       `departments.members.remove:${departmentId}:${userId}`,
       { expectedVersion },
+      (p) =>
+        this.departments.check(p, {
+          action: 'department.member.manage',
+          departmentId,
+        }),
       async (tx, p) => {
         await this.departments.removeMember(
           tx,
@@ -258,6 +275,7 @@ export class DepartmentsController {
     res: ServerResponse,
     operation: string,
     request: unknown,
+    allowed: AllowedCheck,
     work: (tx: Tx, principal: UserPrincipal) => Promise<IdempotentResult<T>>,
     roles: 'keep' | 'change' = 'keep',
   ): Promise<T> {
@@ -269,7 +287,8 @@ export class DepartmentsController {
         key: header(req, IDEMPOTENCY_KEY_HEADER),
         request,
       },
-      async (tx) => work(tx, await this.projects.actingAs(tx, user, roles)),
+      async (tx) =>
+        work(tx, await this.projects.actingAs(tx, user, allowed, roles)),
     );
     res.statusCode = result.status;
     if (result.replayed) res.setHeader(IDEMPOTENT_REPLAYED_HEADER, 'true');

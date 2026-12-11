@@ -45,7 +45,11 @@ import {
   SessionGuard,
   type SessionRequest,
 } from '../identity/session.guard.js';
-import { ProjectsService, type SignedInUser } from './projects.service.js';
+import {
+  type AllowedCheck,
+  ProjectsService,
+  type SignedInUser,
+} from './projects.service.js';
 
 /**
  * Projects and members over REST (VX-92). `:projectId` is the project's UUID or its key, such as
@@ -74,10 +78,19 @@ export class ProjectsController {
     @Res({ passthrough: true }) res: ServerResponse,
   ): Promise<ProjectResponse> {
     const input = parseRequest(CreateProjectRequest, body);
-    return this.mutate(req, res, 'projects.create', input, async (tx, p) => ({
-      status: HttpStatus.CREATED,
-      body: { project: await this.projects.create(tx, p, input) },
-    }));
+    return this.mutate(
+      req,
+      res,
+      'projects.create',
+      input,
+      async (p, tx) => {
+        await this.projects.checkCanCreate(tx, p, input);
+      },
+      async (tx, p) => ({
+        status: HttpStatus.CREATED,
+        body: { project: await this.projects.create(tx, p, input) },
+      }),
+    );
   }
 
   @Get(':projectId')
@@ -105,6 +118,7 @@ export class ProjectsController {
       res,
       `projects.update:${projectId}`,
       input,
+      (p) => this.projects.check(p, { action: 'project.settings', projectId }),
       async (tx, p) => ({
         status: HttpStatus.OK,
         body: { project: await this.projects.update(tx, p, projectId, input) },
@@ -152,6 +166,7 @@ export class ProjectsController {
       res,
       `projects.members.add:${projectId}`,
       input,
+      (p) => this.projects.checkCanGrant(p, projectId, input.role),
       async (tx, p) => ({
         status: HttpStatus.CREATED,
         body: {
@@ -177,6 +192,7 @@ export class ProjectsController {
       res,
       `projects.members.update:${projectId}:${userId}`,
       input,
+      (p) => this.projects.checkCanGrant(p, projectId, input.role),
       async (tx, p) => ({
         status: HttpStatus.OK,
         body: {
@@ -211,6 +227,7 @@ export class ProjectsController {
       res,
       `projects.members.remove:${projectId}:${userId}`,
       { expectedVersion },
+      (p) => this.projects.check(p, { action: 'member.manage', projectId }),
       async (tx, p) => {
         await this.projects.removeMember(
           tx,
@@ -254,6 +271,7 @@ export class ProjectsController {
     res: ServerResponse,
     operation: string,
     request: unknown,
+    allowed: AllowedCheck,
     work: (tx: Tx, principal: UserPrincipal) => Promise<IdempotentResult<T>>,
     roles: 'keep' | 'change' = 'keep',
   ): Promise<T> {
@@ -265,7 +283,8 @@ export class ProjectsController {
         key: header(req, IDEMPOTENCY_KEY_HEADER),
         request,
       },
-      async (tx) => work(tx, await this.projects.actingAs(tx, user, roles)),
+      async (tx) =>
+        work(tx, await this.projects.actingAs(tx, user, allowed, roles)),
     );
     res.statusCode = result.status;
     if (result.replayed) res.setHeader(IDEMPOTENT_REPLAYED_HEADER, 'true');

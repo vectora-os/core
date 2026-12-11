@@ -53,6 +53,12 @@ function toSummary(row: typeof project.$inferSelect): ProjectSummary {
   };
 }
 
+/** Throws the refusal if the principal may not do what is asked. */
+export type AllowedCheck = (
+  principal: UserPrincipal,
+  tx: Tx,
+) => void | Promise<void>;
+
 /** Who a request acts for, as the session has it. */
 export interface SignedInUser {
   id: string;
@@ -117,12 +123,18 @@ export class ProjectsService {
    * members, moving a project) holds it alone. So someone whose role was just taken away cannot act
    * on it, above all not to give it back to themselves. Call it first in the transaction: taken
    * before any row lock, it cannot deadlock with them.
+   *
+   * `allowed` throws if the user may not do this. It runs before the lock, so people without a role
+   * cannot hold others up with requests that will be refused. The mutation still authorizes with
+   * the principal returned here: the role may go while this waits.
    */
   async actingAs(
     tx: Tx,
     user: SignedInUser,
+    allowed: AllowedCheck,
     roles: 'keep' | 'change' = 'keep',
   ): Promise<UserPrincipal> {
+    await allowed(await this.principalFor(user, tx), tx);
     await tx.execute(
       roles === 'change'
         ? sql`select pg_advisory_xact_lock(hashtextextended('projects.roles', 0))`
@@ -265,21 +277,7 @@ export class ProjectsService {
     principal: UserPrincipal,
     input: CreateProjectRequest,
   ): Promise<Project> {
-    // In a department its owners create projects; outside one, instance admins (VX-ADR-37). An
-    // admin gets no say in a department they have no role in.
-    let departmentId: string | null = null;
-    if (input.departmentKey === undefined) {
-      ensureAllowed(
-        authorize(principal, { action: 'project.create' }),
-        'Project',
-      );
-    } else {
-      departmentId = await this.departmentFor(
-        tx,
-        principal,
-        input.departmentKey,
-      );
-    }
+    const departmentId = await this.checkCanCreate(tx, principal, input);
     const ownerId = input.ownerEmail
       ? (await this.userByEmail(tx, input.ownerEmail)).id
       : principal.userId;
@@ -472,7 +470,23 @@ export class ProjectsService {
     this.logMemberChange(principal, projectId, userId, 'removed');
   }
 
-  private check(principal: UserPrincipal, request: AuthorizeRequest): void {
+  /**
+   * In a department its owners create projects; outside one, instance admins (VX-ADR-37). An admin
+   * gets no say in a department they have no role in. Returns the department's id.
+   */
+  async checkCanCreate(
+    tx: Tx,
+    principal: UserPrincipal,
+    input: CreateProjectRequest,
+  ): Promise<string | null> {
+    if (input.departmentKey !== undefined) {
+      return this.departmentFor(tx, principal, input.departmentKey);
+    }
+    this.check(principal, { action: 'project.create' });
+    return null;
+  }
+
+  check(principal: UserPrincipal, request: AuthorizeRequest): void {
     if ('projectId' in request && !UUID.test(request.projectId)) {
       throw apiError(HttpStatus.NOT_FOUND, 'PROJECT_NOT_FOUND');
     }
@@ -483,7 +497,7 @@ export class ProjectsService {
    * Owners manage members. An instance admin may also make someone an owner (assign_owner), so a
    * project never stays without one — but gets no other say in it (VX-ADR-31).
    */
-  private checkCanGrant(
+  checkCanGrant(
     principal: UserPrincipal,
     projectId: string,
     role: ProjectRole,

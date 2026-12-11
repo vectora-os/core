@@ -21,6 +21,7 @@ export const ERROR_CODES = [
   'IDEMPOTENCY_KEY_REQUIRED',
   'IDEMPOTENCY_CONFLICT',
   'VERSION_CONFLICT',
+  'SERVER_BUSY',
   // Projects, departments and members.
   'PROJECT_NOT_FOUND',
   'DEPARTMENT_NOT_FOUND',

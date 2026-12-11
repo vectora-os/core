@@ -331,7 +331,7 @@ export class DepartmentsService {
     return authorize(principal, { action, departmentId }).allowed;
   }
 
-  private check(principal: UserPrincipal, request: AuthorizeRequest): void {
+  check(principal: UserPrincipal, request: AuthorizeRequest): void {
     ensureAllowed(authorize(principal, request), 'Department');
   }
 
@@ -339,7 +339,7 @@ export class DepartmentsService {
    * Owners manage members. An instance admin may also make someone an owner, so a department never
    * stays without one, but gets no other say in it (VX-ADR-37), as with projects.
    */
-  private checkCanGrant(
+  checkCanGrant(
     principal: UserPrincipal,
     departmentId: string,
     role: ProjectRole,

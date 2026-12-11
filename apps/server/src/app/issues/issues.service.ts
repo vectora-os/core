@@ -84,10 +84,7 @@ export class IssuesService {
     projectId: string,
     input: CreateIssueRequest,
   ): Promise<Issue> {
-    ensureAllowed(
-      authorize(principal, { action: 'issue.write', projectId }),
-      'Project',
-    );
+    this.checkCanCreate(principal, projectId);
     const owner = await this.projects.find(projectId, tx);
     if (!owner) throw apiError(HttpStatus.NOT_FOUND, 'PROJECT_NOT_FOUND');
     const status = await this.statuses.resolve(tx, projectId, input.statusId);
@@ -221,12 +218,8 @@ export class IssuesService {
       row: before,
       projectKey,
       status: beforeStatus,
-    } = await this.readable(principal, ref, tx);
+    } = await this.writable(principal, ref, tx);
     const projectId = before.projectId;
-    ensureAllowed(
-      authorize(principal, { action: 'issue.write', projectId }),
-      'Issue',
-    );
     if (
       input.assigneeId &&
       !(await this.projects.isMember(projectId, input.assigneeId, tx))
@@ -331,6 +324,26 @@ export class IssuesService {
       throw apiError(HttpStatus.NOT_FOUND, 'ISSUE_NOT_FOUND');
     }
     return found;
+  }
+
+  /** The issue if the principal may change it; 404 and 403 otherwise. Also for relations. */
+  async writable(principal: UserPrincipal, ref: string, db: Executor) {
+    const found = await this.readable(principal, ref, db);
+    ensureAllowed(
+      authorize(principal, {
+        action: 'issue.write',
+        projectId: found.row.projectId,
+      }),
+      'Issue',
+    );
+    return found;
+  }
+
+  checkCanCreate(principal: UserPrincipal, projectId: string): void {
+    ensureAllowed(
+      authorize(principal, { action: 'issue.write', projectId }),
+      'Project',
+    );
   }
 
   /**

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { HttpStatus, Inject, Injectable } from '@nestjs/common';
+import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import { apiError } from '../http/api-error.js';
 import { type Database, idempotencyRecord } from '@vectora-os/db';
 import { and, eq, gt, lt, sql } from 'drizzle-orm';
@@ -28,6 +28,12 @@ export interface IdempotencyScope {
 /** Records live this long (VX-ADR-33); a repeat after that runs again. */
 export const IDEMPOTENCY_TTL_HOURS = 24;
 
+/**
+ * The longest a mutation waits for any one lock. Locks are held for milliseconds, so a longer wait
+ * means something is stuck; without a limit the requests behind it would take every connection.
+ */
+export const LOCK_TIMEOUT_MS = 3_000;
+
 const KEY = /^[\x21-\x7E]{1,255}$/;
 
 /** JSON with sorted keys, so `{a, b}` and `{b, a}` hash the same. */
@@ -51,13 +57,23 @@ export function assertIdempotencyKey(key: string | undefined): string {
   return key;
 }
 
+/** Postgres gave up waiting for a lock (`lock_not_available`); Drizzle wraps the driver's error. */
+function isLockTimeout(error: unknown): boolean {
+  const cause = (error as { cause?: { code?: string } } | null)?.cause;
+  return [cause, error as { code?: string } | null].some(
+    (e) => e?.code === '55P03',
+  );
+}
+
 /**
  * Runs a mutation at most once per idempotency key (VX-ADR-33). The record and the mutation
  * commit in one transaction under an advisory lock on the key, so even concurrent repeats create
  * nothing twice. Only successful results are stored: after an error the same key may try again.
+ * A mutation that waits too long for a lock is undone and answers 503.
  */
 @Injectable()
 export class IdempotencyService {
+  private readonly logger = new Logger('Idempotency');
   private lastPurge = 0;
 
   constructor(@Inject(DATABASE) private readonly db: Database) {}
@@ -72,7 +88,7 @@ export class IdempotencyService {
       .digest('hex');
     await this.purgeExpired();
 
-    return this.db.transaction(async (tx) => {
+    return this.transaction(async (tx) => {
       const lockKey = `${scope.principal}\n${scope.operation}\n${key}`;
       await tx.execute(
         sql`select pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`,
@@ -112,6 +128,23 @@ export class IdempotencyService {
       });
       return { ...result, replayed: false };
     });
+  }
+
+  private async transaction<T>(work: (tx: Tx) => Promise<T>): Promise<T> {
+    try {
+      return await this.db.transaction(async (tx) => {
+        await tx.execute(
+          sql`select set_config('lock_timeout', ${`${LOCK_TIMEOUT_MS}ms`}, true)`,
+        );
+        return work(tx);
+      });
+    } catch (error) {
+      if (!isLockTimeout(error)) throw error;
+      this.logger.warn(
+        `a mutation waited over ${LOCK_TIMEOUT_MS} ms for a lock`,
+      );
+      throw apiError(HttpStatus.SERVICE_UNAVAILABLE, 'SERVER_BUSY');
+    }
   }
 
   /** At most once a minute per process: expired records go, using the expires_at index. */

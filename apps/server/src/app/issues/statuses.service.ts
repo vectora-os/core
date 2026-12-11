@@ -344,6 +344,13 @@ export class IssueStatusesService implements OnModuleInit {
     );
   }
 
+  checkCanManage(principal: UserPrincipal, projectId: string): void {
+    ensureAllowed(
+      authorize(principal, { action: 'issue_status.manage', projectId }),
+      'Project',
+    );
+  }
+
   /**
    * Authorizes a change of the set and locks it until the transaction ends. `NO KEY UPDATE` lets
    * issues keep pointing to statuses meanwhile; deleting a status still waits for them.
@@ -353,10 +360,7 @@ export class IssueStatusesService implements OnModuleInit {
     principal: UserPrincipal,
     projectId: string,
   ): Promise<StatusRow[]> {
-    ensureAllowed(
-      authorize(principal, { action: 'issue_status.manage', projectId }),
-      'Project',
-    );
+    this.checkCanManage(principal, projectId);
     const rows = await tx
       .select()
       .from(issueStatus)
