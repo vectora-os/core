@@ -46,7 +46,6 @@ import { revealErrors } from '../auth/form-a11y';
 import { IssueStatusEditor } from '../issues/issue-status-editor';
 import { PageCommands } from '../command-palette/page-commands';
 import { Workspace } from '../departments/workspace';
-import { LastProject } from './last-project';
 import { MoveProjectDialog } from './move-project-dialog';
 import { ROLE_LABEL } from './role-label';
 import { IdempotentAttempt, ProjectsApi } from './projects.api';
@@ -383,7 +382,6 @@ export class ProjectPage {
   private readonly attempt = new IdempotentAttempt();
 
   private readonly router = inject(Router);
-  private readonly lastProject = inject(LastProject);
   private readonly workspace = inject(Workspace);
 
   /** Bound from the route parameter (withComponentInputBinding): the key, or a UUID from old links. */
@@ -468,7 +466,6 @@ export class ProjectPage {
       this.show(project);
       this.members.set(members);
       this.state.set('ready');
-      this.lastProject.set(project.key);
       // Old links name the project by UUID: show its key in the address instead (VX-ADR-34).
       if (id !== project.key) {
         void this.router

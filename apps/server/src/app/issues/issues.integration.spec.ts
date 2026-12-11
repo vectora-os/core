@@ -52,7 +52,8 @@ interface Body {
   history?: IssueHistoryEntry[];
   issue?: Issue;
   issues?: Issue[];
-  nextBefore?: number | null;
+  nextBefore?: number | string | null;
+  people?: { userId: string; email: string }[];
   project?: { id: string; key: string };
   relation?: IssueRelation;
   relations?: IssueRelation[];
@@ -866,6 +867,133 @@ describe('relations (VX-125)', () => {
     expect(
       (await relationsOf(issues['b'].key)).some((r) => r.issue.id === d.id),
     ).toBe(false);
+  });
+});
+
+describe('issues of all projects (VX-129)', () => {
+  /** Two projects of Ana's, one of them through a department, and one that is not hers. */
+  let ana: Browser;
+  let anaId: string;
+  let strangerId: string;
+  const keys = (r: Reply) => r.body.issues?.map((i) => i.key);
+  const all = (query = '', who = ana) => call(who, 'GET', `/issues${query}`);
+
+  beforeAll(async () => {
+    anaId = await addUser('ana@example.test');
+    strangerId = await addUser('stranger@example.test');
+    ana = await signIn('ana@example.test');
+    const stranger = await signIn('stranger@example.test');
+    for (const body of [
+      { key: 'ALLD', name: 'x', ownerEmail: 'ana@example.test' },
+      { key: 'FOREIGN', name: 'x', ownerEmail: 'stranger@example.test' },
+    ]) {
+      await call(admin, 'POST', '/departments', body);
+    }
+    for (const [who, body] of [
+      [admin, { key: 'ALLA', name: 'x', ownerEmail: 'ana@example.test' }],
+      [ana, { key: 'ALLB', name: 'x', departmentKey: 'ALLD' }],
+      [admin, { key: 'ALLX', name: 'x', ownerEmail: 'stranger@example.test' }],
+      // Ana's own project in a department she has no role in.
+      [stranger, { key: 'ALLF', name: 'x', departmentKey: 'FOREIGN' }],
+    ] as const) {
+      expect((await call(who, 'POST', '/projects', body)).status).toBe(201);
+    }
+    await call(stranger, 'POST', '/projects/ALLF/members', {
+      email: 'ana@example.test',
+      role: 'viewer',
+    });
+    // ALLB through the department only.
+    await pool.query(
+      `delete from project_member where user_id = $1
+         and project_id = (select id from project where key = 'ALLB')`,
+      [anaId],
+    );
+    for (const [who, key, priority] of [
+      [ana, 'ALLA', 'high'],
+      [ana, 'ALLB', 'low'],
+      [stranger, 'ALLX', 'high'],
+      [ana, 'ALLA', 'none'],
+      [stranger, 'ALLF', 'urgent'],
+    ] as const) {
+      const made = await call(who, 'POST', `/projects/${key}/issues`, {
+        title: 'x',
+        priority,
+      });
+      expect(made.status).toBe(201);
+    }
+    const statuses = await call(ana, 'GET', '/projects/ALLA/issue-statuses');
+    const changed = await call(ana, 'PATCH', '/issues/ALLA-1', {
+      assigneeId: anaId,
+      statusId: statuses.body.statuses?.find((s) => s.type === 'started')?.id,
+      expectedVersion: 1,
+    });
+    expect(changed.status).toBe(200);
+  });
+
+  it('lists the issues of every project with a role, own or inherited, newest first', async () => {
+    const reply = await all();
+    expect(reply.status).toBe(200);
+    expect(keys(reply)).toEqual(['ALLF-1', 'ALLA-2', 'ALLB-1', 'ALLA-1']);
+    expect(reply.body.nextBefore).toBeNull();
+    // People of those projects only, so nobody of VX.
+    expect(reply.body.people).toEqual([
+      { userId: anaId, email: 'ana@example.test' },
+      { userId: strangerId, email: 'stranger@example.test' },
+    ]);
+  });
+
+  it('shows nothing of other projects, whatever the filters name', async () => {
+    const nothing = { issues: [], nextBefore: null };
+    expect((await all('', admin)).body).toEqual({ ...nothing, people: [] });
+    const { rows } = await pool.query(
+      "select id from project where key = 'ALLX'",
+    );
+    for (const query of [
+      'project=ALLX',
+      `project=${rows[0].id}`,
+      'project=NOSUCH',
+      'department=NOSUCH',
+      // A department she has no role in, though a project of hers is in it.
+      'department=FOREIGN',
+      'project=ALLX&creator=' + strangerId,
+    ]) {
+      expect((await all(`?${query}`)).body, query).toMatchObject(nothing);
+    }
+    expect((await fetch(`${base}/issues`)).status).toBe(401);
+  });
+
+  it('filters by project, department, status type, priority, assignee and creator', async () => {
+    for (const [query, expected] of [
+      ['project=alla', ['ALLA-2', 'ALLA-1']],
+      ['project=ALLA,ALLF', ['ALLF-1', 'ALLA-2', 'ALLA-1']],
+      ['department=ALLD', ['ALLB-1']],
+      ['department=ALLD&project=ALLA', []],
+      ['statusType=started', ['ALLA-1']],
+      ['statusType=started,backlog&project=ALLA', ['ALLA-2', 'ALLA-1']],
+      ['priority=high,low', ['ALLB-1', 'ALLA-1']],
+      ['assignee=me', ['ALLA-1']],
+      [`assignee=${anaId}`, ['ALLA-1']],
+      ['assignee=none&project=ALLA', ['ALLA-2']],
+      ['assignee=me,none&project=ALLA', ['ALLA-2', 'ALLA-1']],
+      ['creator=me', ['ALLA-2', 'ALLB-1', 'ALLA-1']],
+      [`creator=${strangerId}`, ['ALLF-1']],
+      ['creator=me&priority=none', ['ALLA-2']],
+    ] as const) {
+      const reply = await all(`?${query}`);
+      expect(reply.status, query).toBe(200);
+      expect(keys(reply), query).toEqual(expected);
+    }
+    for (const query of ['statusType=todo', 'priority=p0', 'assignee=you']) {
+      expect((await all(`?${query}`)).status, query).toBe(400);
+    }
+  });
+
+  it('pages with nextBefore', async () => {
+    const first = await all('?limit=3');
+    expect(keys(first)).toEqual(['ALLF-1', 'ALLA-2', 'ALLB-1']);
+    const second = await all(`?limit=3&before=${first.body.nextBefore}`);
+    expect(keys(second)).toEqual(['ALLA-1']);
+    expect(second.body.nextBefore).toBeNull();
   });
 });
 

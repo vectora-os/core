@@ -225,6 +225,56 @@ export class ProjectsService {
     return [...people.values()].sort((a, b) => (a.email < b.email ? -1 : 1));
   }
 
+  /** The id of a department by its UUID or key, for other modules. No authorization. */
+  departmentId(ref: string): Promise<string | undefined> {
+    return this.departments.resolveId(ref);
+  }
+
+  /**
+   * For other modules: everyone with a role in any of the projects, their own or through its
+   * department. No authorization: the caller has checked these projects.
+   */
+  async peopleOf(
+    projectIds: string[],
+  ): Promise<{ userId: string; email: string }[]> {
+    if (projectIds.length === 0) return [];
+    const { db } = this;
+    return db
+      .select({ userId: appUser.id, email: appUser.email })
+      .from(appUser)
+      .where(
+        or(
+          exists(
+            db
+              .select({ one: sql`1` })
+              .from(projectMember)
+              .where(
+                and(
+                  eq(projectMember.userId, appUser.id),
+                  inArray(projectMember.projectId, projectIds),
+                ),
+              ),
+          ),
+          exists(
+            db
+              .select({ one: sql`1` })
+              .from(departmentMember)
+              .innerJoin(
+                project,
+                eq(project.departmentId, departmentMember.departmentId),
+              )
+              .where(
+                and(
+                  eq(departmentMember.userId, appUser.id),
+                  inArray(project.id, projectIds),
+                ),
+              ),
+          ),
+        ),
+      )
+      .orderBy(asc(appUser.email));
+  }
+
   /**
    * For other modules: whether a user has any role in the project, their own or through its
    * department (the same people `authorize()` lets in). No authorization here; the caller

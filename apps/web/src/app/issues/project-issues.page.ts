@@ -26,24 +26,18 @@ import {
   type ProjectPerson,
   type ProjectSummary,
 } from '@vectora-os/contracts';
-import {
-  VecBulkBar,
-  VecList,
-  VecListPrimary,
-  VecListRow,
-  isTypingTarget,
-} from '@vectora-os/ui';
+import { isTypingTarget } from '@vectora-os/ui';
 import { map } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
 import { errorMessage } from '../auth/error-message';
 import { PageCommands } from '../command-palette/page-commands';
 
-import { LastProject } from '../projects/last-project';
 import { ProjectsApi } from '../projects/projects.api';
 import { dialogsClosed } from './dialog-focus';
-import { PRIORITY_ICON, PRIORITY_LABEL, STATUS_ICON } from './issue-display';
+import { STATUS_ICON } from './issue-display';
 import { IssuesApi } from './issues.api';
 import { IssueBoard } from './issue-board';
+import { IssueList } from './issue-list';
 import { NewIssueDialog } from './new-issue-dialog';
 import { ProjectSwitch } from './project-switch';
 
@@ -70,6 +64,7 @@ export function parseStatusFilter(
   selector: 'vec-project-issues-page',
   imports: [
     IssueBoard,
+    IssueList,
     NewIssueDialog,
     ProjectSwitch,
     RouterLink,
@@ -77,10 +72,6 @@ export function parseStatusFilter(
     TuiIcon,
     TuiLink,
     TuiNotification,
-    VecBulkBar,
-    VecList,
-    VecListPrimary,
-    VecListRow,
   ],
   host: { '(document:keydown)': 'onDocumentKeydown($event)' },
   templateUrl: './project-issues.page.html',
@@ -99,8 +90,7 @@ export class ProjectIssuesPage {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly document = inject(DOCUMENT);
-  private readonly lastProject = inject(LastProject);
-  private readonly list = viewChild(VecList);
+  private readonly list = viewChild(IssueList);
 
   /** Bound from the route parameter (withComponentInputBinding): the key, or a UUID from old links. */
   readonly projectId = input.required<string>();
@@ -130,9 +120,6 @@ export class ProjectIssuesPage {
   );
 
   protected readonly statusIcon = STATUS_ICON;
-  protected readonly priorityLabel = PRIORITY_LABEL;
-  protected readonly priorityIcon = PRIORITY_ICON;
-  protected readonly updated = this.i18n.ago;
   protected readonly skeletonRows = [1, 2, 3, 4, 5];
 
   protected readonly state = signal<State>('loading');
@@ -214,11 +201,6 @@ export class ProjectIssuesPage {
         ];
       }),
     );
-  }
-
-  protected assignee(issue: Issue): string | null {
-    if (issue.assigneeId === null) return null;
-    return this.emails().get(issue.assigneeId) ?? this.t('issue.formerMember');
   }
 
   protected isFiltered(status: IssueStatus): boolean {
@@ -317,7 +299,6 @@ export class ProjectIssuesPage {
           page: this.t('issues.page', { project: project.key }),
         }),
       );
-      this.lastProject.set(project.key);
       // Old links name the project by UUID or in lower case: show its key in the address instead.
       if (id !== project.key) {
         void this.router
@@ -451,18 +432,6 @@ export class ProjectIssuesPage {
     this.announcement.set(this.t('issues.created', { key: issue.key }));
     // The dialog closes right after this; its close handler moves focus to the new row.
     this.createdKey = issue.key;
-  }
-
-  /** Puts the keys of the selected issues on the clipboard, in list order: "VX-3, VX-1". */
-  protected async copyKeys(ids: readonly string[]): Promise<void> {
-    const byId = new Map(this.issues().map((i) => [i.id, i.key]));
-    const keys = ids.map((id) => byId.get(id)).filter(Boolean);
-    try {
-      await navigator.clipboard.writeText(keys.join(', '));
-      this.announcement.set(this.t('issues.copied', { count: keys.length }));
-    } catch {
-      this.announcement.set(this.t('issues.copyFailed'));
-    }
   }
 
   /** `C` creates an issue (docs/ux.md §1), unless focus is in a field or a dialog is open. */

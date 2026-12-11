@@ -85,6 +85,37 @@ export const IssueListQuery = z.object({
 });
 export type IssueListQuery = z.infer<typeof IssueListQuery>;
 
+/** A project or department by its key, in any case, or its UUID. */
+const KeyOrId = z.string().regex(/^[0-9a-z-]{1,36}$/i);
+
+/**
+ * `GET /api/issues`: the issues of every project the caller has a role in, newest first (VX-129).
+ * Each filter is one value or several separated by commas; an issue matches any value of a filter
+ * and all the filters. A value that names nothing the caller can see matches no issue. Statuses are
+ * each project's own, so across projects they are filtered by type. `me` is the caller; an
+ * `assignee` of `none` is an issue nobody has. `before` is `nextBefore` of the previous page.
+ */
+export const AllIssuesQuery = z.object({
+  project: commaList(KeyOrId),
+  department: commaList(KeyOrId),
+  statusType: commaList(IssueStatusType),
+  priority: commaList(IssuePriority),
+  assignee: commaList(z.union([z.literal(['me', 'none']), z.uuid()])),
+  creator: commaList(z.union([z.literal('me'), z.uuid()])),
+  limit: IssueListQuery.shape.limit,
+  before: z.uuid().optional(),
+});
+export type AllIssuesQuery = z.infer<typeof AllIssuesQuery>;
+
+export const AllIssuesResponse = z.object({
+  issues: z.array(Issue),
+  /** Pass as `before` for the next page; `null` on the last one. */
+  nextBefore: z.uuid().nullable(),
+  /** Everyone with a role in any of the caller's projects: names for the issues and the filters. */
+  people: z.array(z.object({ userId: z.uuid(), email: z.string() })),
+});
+export type AllIssuesResponse = z.infer<typeof AllIssuesResponse>;
+
 export const IssueResponse = z.object({ issue: Issue });
 export type IssueResponse = z.infer<typeof IssueResponse>;
 

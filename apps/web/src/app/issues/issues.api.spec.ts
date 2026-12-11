@@ -128,6 +128,27 @@ describe('IssuesApi', () => {
     expect(await page).toEqual({ issues: [ISSUE], nextBefore: 12 });
   });
 
+  it('lists the issues of all projects, sending only the filters that are set', async () => {
+    const page = api.listAll(
+      {
+        project: ['VX', 'CORE'],
+        department: [],
+        statusType: ['started'],
+        priority: [],
+        assignee: ['me'],
+        creator: [],
+      },
+      ISSUE.id,
+    );
+    const request = http.expectOne((r) => r.url === '/api/issues');
+    expect(request.request.params.toString()).toBe(
+      `project=VX,CORE&statusType=started&assignee=me&before=${ISSUE.id}`,
+    );
+    const people = [{ userId: 'u', email: 'dev@example.test' }];
+    request.flush({ issues: [ISSUE], nextBefore: null, people });
+    expect(await page).toEqual({ issues: [ISSUE], nextBefore: null, people });
+  });
+
   it('sends no filter when none is set', async () => {
     const page = api.list('VX');
     const request = http.expectOne('/api/projects/VX/issues');

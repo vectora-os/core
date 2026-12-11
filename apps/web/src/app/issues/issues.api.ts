@@ -2,6 +2,7 @@
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import {
+  type AllIssuesResponse,
   IDEMPOTENCY_KEY_HEADER,
   ISSUE_PRIORITIES,
   ISSUE_RELATION_TYPES,
@@ -183,6 +184,20 @@ export interface IssueListOptions {
   readonly limit?: number;
 }
 
+/** Filters of the issues of all projects; an empty one lets everything through. */
+export interface AllIssuesFilters {
+  /** Project keys. */
+  readonly project: readonly string[];
+  /** Department keys. */
+  readonly department: readonly string[];
+  readonly statusType: readonly string[];
+  readonly priority: readonly string[];
+  /** User ids, `me` or `none`. */
+  readonly assignee: readonly string[];
+  /** User ids or `me`. */
+  readonly creator: readonly string[];
+}
+
 /** Issues REST API (VX-121, VX-122, VX-130), sessions only; CSRF comes from `withXsrfConfiguration`. */
 @Injectable({ providedIn: 'root' })
 export class IssuesApi {
@@ -212,6 +227,39 @@ export class IssuesApi {
       throw new Error('Unexpected issues response');
     }
     return { issues: body.issues.map(issue), nextBefore: body.nextBefore };
+  }
+
+  /** The issues of every project the user has a role in, newest first (VX-129). */
+  async listAll(
+    filters: AllIssuesFilters,
+    before?: string,
+  ): Promise<AllIssuesResponse> {
+    let params = new HttpParams();
+    for (const [name, values] of Object.entries(filters)) {
+      if (values.length > 0) params = params.set(name, values.join(','));
+    }
+    if (before !== undefined) params = params.set('before', before);
+    const body = (await firstValueFrom(
+      this.http.get('/api/issues', { params }),
+    )) as Partial<Record<keyof AllIssuesResponse, unknown>> | null;
+    if (
+      !Array.isArray(body?.issues) ||
+      !isNullableString(body.nextBefore) ||
+      !Array.isArray(body.people)
+    ) {
+      throw new Error('Unexpected issues response');
+    }
+    return {
+      issues: body.issues.map(issue),
+      nextBefore: body.nextBefore,
+      people: body.people.map((value: unknown) => {
+        const p = value as { userId?: unknown; email?: unknown } | null;
+        if (!isString(p?.userId) || !isString(p.email)) {
+          throw new Error('Unexpected issues response');
+        }
+        return { userId: p.userId, email: p.email };
+      }),
+    };
   }
 
   /** The project's statuses, in its order (VX-130). */

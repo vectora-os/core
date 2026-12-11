@@ -18,6 +18,8 @@ import {
 import { apiError } from '../http/api-error.js';
 import type { UserPrincipal } from '@vectora-os/authz';
 import {
+  AllIssuesQuery,
+  type AllIssuesResponse,
   CreateIssueRelationRequest,
   isUuid,
   CreateIssueRequest,
@@ -118,6 +120,15 @@ export class IssuesController {
     const parsed = parseRequest(IssueListQuery, query);
     const projectId = await this.projectId(projectRef);
     return this.issues.list(await this.principal(req), projectId, parsed);
+  }
+
+  @Get('issues')
+  async listAll(
+    @Req() req: SessionRequest,
+    @Query() query: unknown,
+  ): Promise<AllIssuesResponse> {
+    const parsed = parseRequest(AllIssuesQuery, query);
+    return this.issues.listAll(await this.principal(req), parsed);
   }
 
   @Get('issues/:issueRef')

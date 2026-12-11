@@ -6,6 +6,7 @@ import {
   Component,
   ElementRef,
   PendingTasks,
+  computed,
   effect,
   inject,
   input,
@@ -14,6 +15,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   FormControl,
   FormGroup,
@@ -46,7 +48,9 @@ import {
   type Issue,
   type IssuePriority,
   type IssueStatus,
+  type ProjectSummary,
 } from '@vectora-os/contracts';
+import { distinctUntilChanged } from 'rxjs';
 import { errorMessage } from '../auth/error-message';
 import { revealErrors } from '../auth/form-a11y';
 import { IdempotentAttempt } from '../projects/projects.api';
@@ -102,9 +106,29 @@ import { StatusLabel } from './status-label';
         (keydown.meta.enter)="submit()"
         (ngSubmit)="submit()"
       >
-        <p class="project">
-          {{ t('issue.inProject') }} <span class="key">{{ projectKey() }}</span>
-        </p>
+        @if (projects()) {
+          <label class="field" tuiLabel>
+            {{ t('issue.project') }}
+            <tui-textfield
+              tuiChevron
+              [stringify]="projectLabel"
+              [tuiTextfieldCleaner]="false"
+            >
+              <input
+                aria-describedby="issue-project-error"
+                formControlName="project"
+                tuiSelect
+              />
+              <tui-data-list-wrapper *tuiDropdown [items]="projectKeys()" />
+            </tui-textfield>
+          </label>
+          <tui-error formControlName="project" id="issue-project-error" />
+        } @else {
+          <p class="project">
+            {{ t('issue.inProject') }}
+            <span class="key">{{ projectKey() }}</span>
+          </p>
+        }
         <label class="field" tuiLabel>
           {{ t('issue.titleField') }}
           <tui-textfield>
@@ -142,7 +166,7 @@ import { StatusLabel } from './status-label';
               <tui-data-list-wrapper
                 *tuiDropdown
                 [itemContent]="statusOption"
-                [items]="statuses()"
+                [items]="choices()"
               />
             </tui-textfield>
           </label>
@@ -194,9 +218,11 @@ export class NewIssueDialog {
   private readonly attempt = new IdempotentAttempt();
 
   readonly open = model(false);
-  /** The project's key or UUID, as the page has it. */
-  readonly projectKey = input.required<string>();
-  /** The project's statuses, in its order; a new issue starts in the default one. */
+  /** The project's key or UUID, as the page has it; with `projects`, the one to start with. */
+  readonly projectKey = input<string | null>(null);
+  /** On a page of many projects: those to choose from, which the dialog then asks. */
+  readonly projects = input<readonly ProjectSummary[] | null>(null);
+  /** The project's statuses, in its order; a new issue starts in the default one. Unused with `projects`. */
   readonly statuses = input<readonly IssueStatus[]>([]);
   readonly created = output<Issue>();
 
@@ -207,7 +233,23 @@ export class NewIssueDialog {
   protected readonly saving = signal(false);
   protected readonly error = signal<string | null>(null);
 
+  /** The statuses of the project chosen in the dialog, once they are loaded. */
+  private readonly loaded = signal<readonly IssueStatus[]>([]);
+  private loadSequence = 0;
+  protected readonly choices = computed(() =>
+    this.projects() ? this.loaded() : this.statuses(),
+  );
+  // Keys, not objects: the list of projects may be loaded again while the dialog is open.
+  protected readonly projectKeys = computed(() =>
+    (this.projects() ?? []).map((p) => p.key),
+  );
+  protected readonly projectLabel = (key: string): string => {
+    const project = this.projects()?.find((p) => p.key === key);
+    return project ? `${project.key} · ${project.name}` : key;
+  };
+
   protected readonly form = new FormGroup({
+    project: new FormControl<string | null>(null),
     title: new FormControl('', {
       nonNullable: true,
       validators: [
@@ -224,9 +266,29 @@ export class NewIssueDialog {
   });
 
   constructor() {
+    effect(() => {
+      const control = this.form.controls.project;
+      control.setValidators(this.projects() ? Validators.required : null);
+      control.updateValueAndValidity({ emitEvent: false });
+    });
+    // It opens with the page's project, or the only one there is; a draft keeps the one it has.
+    effect(() => {
+      const keys = this.projectKeys();
+      if (!this.open() || keys.length === 0) return;
+      const start = this.projectKey();
+      untracked(() => {
+        const control = this.form.controls.project;
+        if (control.value && keys.includes(control.value)) return;
+        const first = keys.length === 1 ? keys[0] : null;
+        control.setValue(start && keys.includes(start) ? start : first);
+      });
+    });
+    this.form.controls.project.valueChanges
+      .pipe(distinctUntilChanged(), takeUntilDestroyed())
+      .subscribe((key) => this.pending.run(() => this.loadStatuses(key)));
     // Each time the dialog opens, the status starts at the project's default.
     effect(() => {
-      const statuses = this.statuses();
+      const statuses = this.choices();
       if (!this.open()) return;
       untracked(() => {
         const current = this.form.controls.status.value;
@@ -237,6 +299,24 @@ export class NewIssueDialog {
         }
       });
     });
+  }
+
+  /** Each project has its own statuses: until the chosen one's are here, the status is empty. */
+  private async loadStatuses(key: string | null): Promise<void> {
+    const sequence = ++this.loadSequence;
+    this.loaded.set([]);
+    this.form.controls.status.setValue(null);
+    this.error.set(null);
+    if (key === null) return;
+    try {
+      const statuses = await this.api.statuses(key);
+      if (sequence === this.loadSequence) this.loaded.set(statuses);
+    } catch (error) {
+      if (sequence !== this.loadSequence) return;
+      this.error.set(
+        errorMessage(this.t, error, this.t('statuses.loadFailed')),
+      );
+    }
   }
 
   protected submit(): void {
@@ -256,6 +336,10 @@ export class NewIssueDialog {
       revealErrors(this.form, dialog ?? this.host.nativeElement);
       return;
     }
+    const project = this.projects()
+      ? this.form.controls.project.value
+      : this.projectKey();
+    if (!project) return;
     const request: CreateIssueRequest = {
       title,
       description,
@@ -266,9 +350,9 @@ export class NewIssueDialog {
     this.error.set(null);
     try {
       const issue = await this.api.create(
-        this.projectKey(),
+        project,
         request,
-        this.attempt.keyFor(request),
+        this.attempt.keyFor({ project, ...request }),
       );
       this.attempt.done();
       this.form.reset();

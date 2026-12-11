@@ -1,0 +1,159 @@
+<header class="page-header">
+  <div class="page-heading">
+    <h1 class="title">{{ t('issues.title') }}</h1>
+  </div>
+  @if (writable().length) {
+  <button
+    appearance="primary"
+    aria-keyshortcuts="c"
+    iconStart="@tui.plus"
+    size="m"
+    [attr.title]="t('issues.newShortcut')"
+    tuiButton
+    type="button"
+    (click)="openCreate()"
+  >
+    {{ t('issues.new') }} <kbd class="button-kbd" aria-hidden="true">C</kbd>
+  </button>
+  }
+</header>
+
+<div class="filters" role="group" [attr.aria-label]="t('issues.filters')">
+  <button
+    class="chip"
+    type="button"
+    [attr.aria-pressed]="mine()"
+    (click)="toggleMine()"
+  >
+    {{ t('issues.mine') }}
+  </button>
+  @for (menu of menus(); track menu.id) {
+  <vec-filter-menu
+    [name]="menu.name"
+    [options]="menu.options"
+    [selected]="filters()[menu.id]"
+    (selectedChange)="setFilter(menu.id, $event)"
+  />
+  } @if (filtered()) {
+  <button
+    appearance="flat-grayscale"
+    iconStart="@tui.x"
+    size="xs"
+    tuiButton
+    type="button"
+    (click)="clearFilters()"
+  >
+    {{ t('issues.clearFilters') }}
+  </button>
+  } @if (onlyProject(); as p) {
+  <a
+    appearance="flat-grayscale"
+    iconStart="@tui.square-kanban"
+    size="xs"
+    tuiButton
+    [queryParams]="{ view: 'board' }"
+    [routerLink]="['/projects', p.key, 'issues']"
+    >{{ t('issues.boardOf', { project: p.key }) }}</a
+  >
+  }
+</div>
+
+@if (hiddenCreated(); as key) {
+<div appearance="info" class="alert" role="status" size="m" tuiNotification>
+  {{ t('issues.createdFiltered', { key }) }}
+  <button
+    appearance="secondary"
+    size="s"
+    tuiButton
+    type="button"
+    (click)="clearFilters()"
+  >
+    {{ t('issues.showAll') }}
+  </button>
+</div>
+} @switch (state()) { @case ('loading') {
+<div class="panel" role="status">
+  <span class="visually-hidden">{{ t('issues.loading') }}</span>
+  @for (row of skeletonRows; track row) {
+  <div class="row row_skeleton" aria-hidden="true">
+    <span class="skeleton skeleton_key"></span>
+    <span class="skeleton skeleton_status"></span>
+    <span class="skeleton skeleton_text"></span>
+  </div>
+  }
+</div>
+} @case ('error') {
+<div appearance="negative" class="alert" role="alert" size="m" tuiNotification>
+  {{ loadError() }}
+</div>
+<button
+  appearance="secondary"
+  size="m"
+  tuiButton
+  type="button"
+  (click)="load()"
+>
+  {{ t('common.tryAgain') }}
+</button>
+} @default { @if (issues().length) {
+<vec-issue-list
+  [busy]="refreshing()"
+  [canCreate]="writable().length > 0"
+  [emails]="emails()"
+  [issues]="issues()"
+  (announced)="announcement.set($event)"
+>
+  @if (nextBefore() !== null) {
+  <div class="more">
+    @if (moreError(); as message) {
+    <p class="more-error" role="alert">{{ message }}</p>
+    }
+    <button
+      appearance="secondary"
+      size="s"
+      tuiButton
+      type="button"
+      [disabled]="loadingMore()"
+      (click)="loadMore()"
+    >
+      {{ loadingMore() ? t('common.loading') : t('common.showMore') }}
+    </button>
+  </div>
+  }
+</vec-issue-list>
+} @else {
+<div class="empty">
+  <tui-icon class="empty-icon" icon="@tui.list-todo" />
+  @if (filtered()) {
+  <h2 class="empty-title">{{ t('issues.noneFiltered') }}</h2>
+  <p class="text">{{ t('issues.emptyFilteredText') }}</p>
+  <button
+    appearance="secondary"
+    size="m"
+    tuiButton
+    type="button"
+    (click)="clearFilters()"
+  >
+    {{ t('issues.showAllIssues') }}
+  </button>
+  } @else if (projects().length === 0) {
+  <h2 class="empty-title">{{ t('issues.noProjects') }}</h2>
+  <p class="text">
+    {{ t('issues.noProjectsText') }}
+    <a routerLink="/projects" tuiLink>{{ t('page.goToProjects') }}</a>
+  </p>
+  } @else {
+  <h2 class="empty-title">{{ t('issues.empty') }}</h2>
+  @if (writable().length) {
+  <p class="text">{{ t('issues.emptyText', { key: 'C' }) }}</p>
+  } }
+</div>
+} } }
+<span class="visually-hidden" aria-live="polite">{{ announcement() }}</span>
+<vec-new-issue-dialog
+  [open]="creating()"
+  [projectKey]="onlyProject()?.key ?? null"
+  [projects]="writable()"
+  (openChange)="onCreateOpenChange($event)"
+  (created)="onCreated($event)"
+/>

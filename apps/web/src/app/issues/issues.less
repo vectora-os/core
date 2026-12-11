@@ -94,6 +94,20 @@
     font-weight: var(--font-weight-medium);
   }
 
+  // A filter menu that lets only some values through.
+  &.chip_on {
+    border-color: var(--color-border-strong);
+    background: var(--color-accent-soft);
+    font-weight: var(--font-weight-medium);
+  }
+
+  .filter-text {
+    overflow: hidden;
+    max-inline-size: 16rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .status-icon {
     inline-size: 1rem;
     block-size: 1rem;

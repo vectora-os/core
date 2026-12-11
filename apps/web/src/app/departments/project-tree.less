@@ -7,13 +7,14 @@
 
 .summary {
   display: flex;
-  align-items: center;
+  // By the baseline: the key's font sits differently in its line than the name's.
+  align-items: baseline;
   gap: var(--space-2);
-  min-block-size: 1.75rem;
-  padding-inline: var(--space-3);
+  padding: var(--space-1) var(--space-3);
   border-radius: var(--radius-md);
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-semibold);
+  line-height: 1.25rem;
   color: var(--sidebar-muted);
   cursor: pointer;
 
