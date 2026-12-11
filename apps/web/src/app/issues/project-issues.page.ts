@@ -45,6 +45,7 @@ import { PRIORITY_ICON, PRIORITY_LABEL, STATUS_ICON } from './issue-display';
 import { IssuesApi } from './issues.api';
 import { IssueBoard } from './issue-board';
 import { NewIssueDialog } from './new-issue-dialog';
+import { ProjectSwitch } from './project-switch';
 
 type State = 'loading' | 'not-found' | 'error' | 'ready';
 type IssueView = 'list' | 'board';
@@ -70,6 +71,7 @@ export function parseStatusFilter(
   imports: [
     IssueBoard,
     NewIssueDialog,
+    ProjectSwitch,
     RouterLink,
     TuiButton,
     TuiIcon,
@@ -288,6 +290,11 @@ export class ProjectIssuesPage {
     const id = this.projectId();
     const seq = ++this.sequence;
     this.state.set('loading');
+    // What was said about the project shown before does not carry over to another one.
+    this.hiddenCreated.set(null);
+    this.moreError.set(null);
+    this.announcement.set('');
+    this.refreshing.set(false);
     try {
       const [project, members, statuses] = await Promise.all([
         this.projects.get(id),
@@ -382,6 +389,7 @@ export class ProjectIssuesPage {
       ]);
       this.nextBefore.set(page.nextBefore);
     } catch (error) {
+      if (seq !== this.sequence) return;
       this.moreError.set(
         errorMessage(this.t, error, this.t('issues.loadMoreFailed')),
       );

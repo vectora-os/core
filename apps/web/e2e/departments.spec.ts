@@ -116,13 +116,40 @@ test('a department nobody has answers like one the user cannot see', async ({
   ).toBeVisible();
 });
 
-test('the account stays in reach under a long list of projects', async ({
+test('the logo and the account stay in place whatever scrolls', async ({
   page,
 }) => {
   await createDepartment(page, freshKey('D'), 'One more');
   await page.setViewportSize({ width: 1280, height: 480 });
   const signOut = page.getByRole('button', { name: 'Sign out' });
-  await expect(signOut).toBeInViewport();
+  const logo = page.getByRole('img', { name: 'Vectora OS' });
+  await expect(signOut).toBeInViewport({ ratio: 1 });
+  await expect(logo).toBeInViewport({ ratio: 1 });
+  const places = async () => [
+    await logo.boundingBox(),
+    await signOut.boundingBox(),
+  ];
+  const before = await places();
+
+  // Scrolling the sidebar moves only its middle…
+  const middle = page.locator('.sidebar-scroll');
+  await middle.hover();
+  await page.mouse.wheel(0, 2000);
+  await expect
+    .poll(() => middle.evaluate((el) => el.scrollTop))
+    .toBeGreaterThan(0);
+  expect(await places()).toEqual(before);
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+
+  // …and scrolling a long page moves none of it.
+  await page.evaluate(() => {
+    const tall = document.createElement('div');
+    tall.style.blockSize = '3000px';
+    document.querySelector('main')?.append(tall);
+    scrollTo(0, 1500);
+  });
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
+  expect(await places()).toEqual(before);
 });
 
 test('the department page reflows at 320 px', async ({ page }) => {

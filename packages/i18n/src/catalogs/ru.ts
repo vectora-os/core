@@ -139,6 +139,9 @@ export const ru: Catalog = {
     other: 'Скопировано {count} ключа',
   },
   'issues.copyFailed': 'Не удалось скопировать: браузер не разрешил.',
+  'issues.currentProject': 'Проект: {project}',
+  'issues.chooseProject': 'Выберите проект',
+  'issues.openProject': 'Открыть проект {project}',
   'issues.homeLead':
     'Задачи живут в проектах. Выберите проект, чтобы увидеть его задачи.',
   'issues.loadingProjects': 'Загрузка проектов',
