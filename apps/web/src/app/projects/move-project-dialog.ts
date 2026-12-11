@@ -32,6 +32,7 @@ import { errorMessage } from '../auth/error-message';
 import { DepartmentsApi } from '../departments/departments.api';
 import { I18n } from '../i18n/i18n';
 import { IdempotentAttempt, ProjectsApi } from './projects.api';
+import { OptionList } from '../issues/option-list';
 
 /** "No department" in the picker: a select needs a value for it. */
 const NONE = '';
@@ -43,6 +44,7 @@ const NONE = '';
 @Component({
   selector: 'vec-move-project-dialog',
   imports: [
+    OptionList,
     FormsModule,
     TuiButton,
     TuiButtonLoading,
@@ -89,7 +91,7 @@ const NONE = '';
               [ngModel]="target()"
               (ngModelChange)="target.set($event)"
             />
-            <tui-data-list-wrapper *tuiDropdown [items]="choices()" />
+            <vec-option-list *tuiDropdown [items]="choices()" [label]="name" />
           </tui-textfield>
         </label>
         <p class="hint" id="move-hint">{{ t('move.only') }}</p>

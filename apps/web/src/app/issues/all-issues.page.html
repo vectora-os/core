@@ -101,9 +101,11 @@
   [canCreate]="writable().length > 0"
   [emails]="emails()"
   [issues]="issues()"
+  [sort]="sort()"
   (announced)="announcement.set($event)"
+  (sortChange)="setSort($event)"
 >
-  @if (nextBefore() !== null) {
+  @if (next() !== null) {
   <div class="more">
     @if (moreError(); as message) {
     <p class="more-error" role="alert">{{ message }}</p>

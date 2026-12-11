@@ -56,6 +56,7 @@ import { revealErrors } from '../auth/form-a11y';
 import { IdempotentAttempt } from '../projects/projects.api';
 import { IssuesApi } from './issues.api';
 import { StatusLabel } from './status-label';
+import { OptionList } from './option-list';
 
 /**
  * "New issue" (VX-123): title, description, status and priority. Enter in the title or Ctrl/Cmd+Enter
@@ -65,6 +66,7 @@ import { StatusLabel } from './status-label';
 @Component({
   selector: 'vec-new-issue-dialog',
   imports: [
+    OptionList,
     ReactiveFormsModule,
     TuiAutoFocus,
     TuiButton,
@@ -119,7 +121,11 @@ import { StatusLabel } from './status-label';
                 formControlName="project"
                 tuiSelect
               />
-              <tui-data-list-wrapper *tuiDropdown [items]="projectKeys()" />
+              <vec-option-list
+                *tuiDropdown
+                [items]="projectKeys()"
+                [label]="projectLabel"
+              />
             </tui-textfield>
           </label>
           <tui-error formControlName="project" id="issue-project-error" />

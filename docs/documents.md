@@ -45,7 +45,7 @@ Schemas: `packages/contracts` (`documents.ts`). All endpoints need a session; ch
 | --- | --- |
 | `GET /api/projects/:projectId/documents` | `?limit=50&before=<number>` → `{ documents, nextBefore }`, newest first, without texts |
 | `POST /api/projects/:projectId/documents` | `{ title, body? }` → `201 { document }` (member) |
-| `GET /api/documents` | `?project=VX,CORE&deleted=true&text=plan&limit=50&before=<document id>` → `{ documents, nextBefore, people }`: every project with a role, or the deleted ones of the projects where you may write; `text` looks for beginnings of words in titles; `people` is everyone with a role in those projects |
+| `GET /api/documents` | `?project=VX,CORE&deleted=true&text=plan&limit=50&before=<document id>` → `{ documents, nextBefore, people }`: every project with a role, or the deleted ones of the projects where you may write; `text` looks for beginnings of words in titles, and a key (`VX-DOC-7`) or a number finds that document; `people` is everyone with a role in those projects |
 | `GET /api/documents/:ref` | `{ document }` with its text |
 | `PATCH /api/documents/:ref` | `{ title?, body?, expectedVersion }` → `{ document }` (member) |
 | `DELETE /api/documents/:ref?expectedVersion=1` | `204` (member) |

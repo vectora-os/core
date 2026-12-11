@@ -73,6 +73,7 @@ import { IssueRelations } from './issue-relations';
 import { PRIORITY_ICON, PRIORITY_LABEL, STATUS_ICON } from './issue-display';
 import { IssuesApi } from './issues.api';
 import { StatusLabel } from './status-label';
+import { OptionList } from './option-list';
 
 type State = 'loading' | 'not-found' | 'error' | 'ready';
 type Field = 'status' | 'priority' | 'assignee' | 'text';
@@ -94,6 +95,7 @@ export const PICK_DELAY_MS = 300;
 @Component({
   selector: 'vec-issue-page',
   imports: [
+    OptionList,
     DocumentLinks,
     IssueConflictDialog,
     IssueRelations,

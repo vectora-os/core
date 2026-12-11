@@ -133,6 +133,81 @@
 .issue-key {
   min-inline-size: 4.5rem;
   font-variant-numeric: tabular-nums;
+  // The mono font sits higher in its line than the sans one: one line box for both centres them.
+  line-height: 1.25rem;
+}
+
+// ── Columns that sort the list ───────────────────────────────────────────────
+
+.list-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-block-end: var(--space-1);
+  // The rows' padding, their border and the selection box before the key.
+  padding-inline: calc(
+      var(--space-4) + 1px + 1.5rem - 2 * var(--space-1) + var(--space-3)
+    )
+    calc(var(--space-4) + 1px);
+  font-size: var(--font-size-xs);
+}
+
+.sort {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  min-block-size: 1.5rem;
+  padding: 0;
+  border: 0;
+  font: inherit;
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-muted);
+  background: none;
+  cursor: pointer;
+
+  &:hover,
+  &[aria-pressed='true'] {
+    color: var(--color-text);
+  }
+
+  &:focus-visible {
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-outline-offset);
+    border-radius: var(--radius-sm);
+  }
+}
+
+.sort-icon {
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
+}
+
+.col-key {
+  min-inline-size: 4.5rem;
+}
+
+.col-status {
+  inline-size: 7.5rem;
+}
+
+.col-title {
+  flex: 1;
+}
+
+.col-priority {
+  inline-size: 6.5rem;
+}
+
+.col-assignee {
+  inline-size: 11rem;
+  // `.meta` spaces its cells wider than the row does.
+  margin-inline: calc(var(--space-4) - var(--space-3));
+}
+
+.col-updated {
+  inline-size: 6rem;
+  justify-content: flex-end;
 }
 
 .status {
@@ -261,6 +336,11 @@
 
 // Narrow screens: key, status and title on the first line, the rest below.
 @media (max-width: 60rem) {
+  .col-assignee,
+  .col-priority {
+    inline-size: auto;
+  }
+
   .assignee {
     inline-size: auto;
     max-inline-size: 11rem;
@@ -272,6 +352,23 @@
 }
 
 @media (max-width: 40rem) {
+  // Narrow: the columns are a row of words that still sort.
+  .list-head {
+    flex-wrap: wrap;
+    padding-inline: var(--space-4);
+  }
+
+  .list-head > * {
+    inline-size: auto;
+    min-inline-size: 0;
+    margin: 0;
+    flex: none;
+  }
+
+  .col-assignee {
+    display: none;
+  }
+
   .issue {
     flex-wrap: wrap;
   }

@@ -292,6 +292,70 @@ test('Issues shows all projects at once; filters narrow it down and live in the 
   await expect(one).toBeVisible();
 });
 
+test('Issues sorts by the column pressed, both ways, and keeps it in the address', async ({
+  page,
+}) => {
+  const key = await createProject(page, 'Sorting');
+  await createIssue(page, key, { title: 'Bravo', priority: 'low' });
+  await createIssue(page, key, { title: 'alpha', priority: 'urgent' });
+  await createIssue(page, key, { title: 'Charlie', priority: 'none' });
+  await page.goto(`/issues?project=${key}`);
+  const keys = page.locator('li.issue .issue-key');
+  await expect(keys).toHaveText([`${key}-3`, `${key}-2`, `${key}-1`]);
+  const columns = page.getByRole('group', { name: 'Sort by' });
+
+  await columns.getByRole('button', { name: /^Priority/ }).click();
+  await expect(page).toHaveURL(/sort=priority/);
+  await expect(keys).toHaveText([`${key}-2`, `${key}-1`, `${key}-3`]);
+  await columns.getByRole('button', { name: /^Title/ }).click();
+  await expect(keys).toHaveText([`${key}-2`, `${key}-1`, `${key}-3`]);
+  await columns.getByRole('button', { name: /^Title/ }).click();
+  await expect(page).toHaveURL(/sort=-title/);
+  await expect(keys).toHaveText([`${key}-3`, `${key}-1`, `${key}-2`]);
+  await expect(
+    columns.getByRole('button', { name: /^Title.*sorted descending/ }),
+  ).toHaveAttribute('aria-pressed', 'true');
+
+  await page.reload();
+  await expect(keys).toHaveText([`${key}-3`, `${key}-1`, `${key}-2`]);
+});
+
+test('a long filter and the project picker are searched by words', async ({
+  page,
+}) => {
+  const keys: string[] = [];
+  for (let i = 0; i < 11; i++)
+    keys.push(await createProject(page, `Many ${i}`));
+  const wanted = keys[7] ?? '';
+  await page.goto('/issues');
+  await page.getByRole('button', { name: /^Project/ }).click();
+  const search = page.getByRole('searchbox', { name: 'Search' });
+  await expect(search).toBeFocused();
+  await search.fill(wanted.toLowerCase());
+  await expect(page.getByRole('menuitemcheckbox')).toHaveCount(1);
+  await page.keyboard.press('ArrowDown');
+  await expect(
+    page.getByRole('menuitemcheckbox', { name: `${wanted} · Many 7` }),
+  ).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(new RegExp(`project=${wanted}`));
+  await page.keyboard.press('Escape');
+
+  // A new issue asks for its project: the list is long, so it has a search too.
+  await page.goto('/issues');
+  await page.getByRole('button', { name: /^New issue/ }).click();
+  const dialog = page.getByRole('dialog', { name: 'New issue' });
+  await dialog.getByRole('combobox', { name: 'Project' }).click();
+  await page
+    .getByRole('searchbox', { name: 'Search' })
+    .fill(`many 7 ${wanted.toLowerCase()}`);
+  await expect(page.getByRole('option')).toHaveCount(1);
+  await page.getByRole('option').click();
+  await expect(dialog.getByRole('combobox', { name: 'Project' })).toHaveValue(
+    new RegExp(wanted),
+  );
+});
+
 test('a new issue from Issues asks which project it goes to', async ({
   page,
 }) => {

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { matchesQuery } from './option-list';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, input, model, output, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -119,6 +120,7 @@ function setup(role: ProjectPerson['role'] = 'member') {
         issue(1),
       ],
       nextBefore: null,
+      nextOffset: null,
       people: [
         { userId: OTHER.id, email: OTHER.email },
         { userId: ME.id, email: ME.email },
@@ -161,6 +163,8 @@ async function open(url: string) {
   harness.detectChanges();
   return { harness, root: harness.routeNativeElement as HTMLElement };
 }
+
+const NEWEST = { sort: '-created' };
 
 describe('parseStatusFilter', () => {
   it("keeps the project's statuses the URL names, in the project's order, once each", () => {
@@ -459,7 +463,7 @@ describe('AllIssuesPage', () => {
   it('shows the issues of all projects at once', async () => {
     const { issues, root } = await openAll();
     expect(TestBed.inject(Router).url).toBe('/issues');
-    expect(issues.listAll).toHaveBeenCalledExactlyOnceWith(ALL);
+    expect(issues.listAll).toHaveBeenCalledExactlyOnceWith(ALL, NEWEST);
     const rows = [...root.querySelectorAll('li.issue')];
     expect(rows.map((r) => r.getAttribute('data-issue'))).toEqual([
       'CORE-2',
@@ -472,12 +476,15 @@ describe('AllIssuesPage', () => {
     const { issues, root, harness } = await openAll(
       '/issues?project=VX&status=started,done&priority=urgent',
     );
-    expect(issues.listAll).toHaveBeenCalledWith({
-      ...ALL,
-      project: ['VX'],
-      statusType: ['started', 'done'],
-      priority: ['urgent'],
-    });
+    expect(issues.listAll).toHaveBeenCalledWith(
+      {
+        ...ALL,
+        project: ['VX'],
+        statusType: ['started', 'done'],
+        priority: ['urgent'],
+      },
+      NEWEST,
+    );
     expect(text(button(root, 'Project'))).toBe('Project: VX · Vectora');
     expect(text(button(root, 'Status'))).toBe('Status: 2');
 
@@ -485,11 +492,48 @@ describe('AllIssuesPage', () => {
     await settle(harness);
     expect(issues.listAll).toHaveBeenLastCalledWith(
       expect.objectContaining({ assignee: ['me'], project: ['VX'] }),
+      NEWEST,
     );
     button(root, 'Clear filters').click();
     await settle(harness);
     expect(TestBed.inject(Router).url).toBe('/issues');
-    expect(issues.listAll).toHaveBeenLastCalledWith(ALL);
+    expect(issues.listAll).toHaveBeenLastCalledWith(ALL, NEWEST);
+  });
+
+  it('sorts by the column pressed, and the other way round when pressed again', async () => {
+    const { issues, root, harness } = await openAll();
+    const column = (name: string) =>
+      [...root.querySelectorAll<HTMLButtonElement>('.list-head button')].find(
+        (b) => b.textContent?.trim().startsWith(name),
+      );
+    expect(column('Key')?.getAttribute('aria-pressed')).toBe('true');
+    expect(column('Key')?.textContent).toContain('sorted descending');
+    column('Priority')?.click();
+    await settle(harness);
+    expect(TestBed.inject(Router).url).toBe('/issues?sort=priority');
+    expect(issues.listAll).toHaveBeenLastCalledWith(ALL, { sort: 'priority' });
+    column('Priority')?.click();
+    await settle(harness);
+    expect(TestBed.inject(Router).url).toBe('/issues?sort=-priority');
+    column('Key')?.click();
+    await settle(harness);
+    expect(TestBed.inject(Router).url).toBe('/issues');
+  });
+
+  it('a long filter has a search field; a short one does not', async () => {
+    const { root, harness } = await openAll();
+    expect(root.querySelector('vec-option-search')).toBeNull();
+    const many = Array.from({ length: 11 }, (_, i) => ({
+      id: String(i),
+      label: `Person ${i}`,
+    }));
+    expect(many.filter((o) => matchesQuery(o.label, 'person 1'))).toHaveLength(
+      2,
+    );
+    expect(many.filter((o) => matchesQuery(o.label, '10 PERS'))).toHaveLength(
+      1,
+    );
+    harness.detectChanges();
   });
 
   it('ignores values in the address that cannot be filters', () => {
@@ -550,6 +594,7 @@ describe('AllIssuesPage', () => {
     issues.listAll.mockResolvedValue({
       issues: [],
       nextBefore: null,
+      nextOffset: null,
       people: [],
     });
     button(root, 'Assigned to me').click();

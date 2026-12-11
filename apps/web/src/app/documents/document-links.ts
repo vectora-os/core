@@ -167,7 +167,7 @@ export class DocumentLinks {
   protected readonly search = async (text: string) => {
     const project = [this.projectKey()];
     const found = this.onDocument()
-      ? (await this.issues.listAll({ project }, undefined, text)).issues
+      ? (await this.issues.listAll({ project }, { text })).issues
       : (await this.api.listAll({ project, deleted: false }, undefined, text))
           .documents;
     const linked = new Set(this.links().map((link) => this.other(link).key));

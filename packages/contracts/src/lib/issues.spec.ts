@@ -85,10 +85,14 @@ describe('issue contracts', () => {
       priority: ['urgent', 'none'],
       assignee: ['me', 'none', OTHER],
       creator: ['me'],
+      sort: '-created',
       limit: 50,
       before: OTHER,
     });
     for (const query of [
+      { sort: 'assignee' },
+      { offset: '-1' },
+      { offset: '10001' },
       { project: 'a b' },
       { statusType: 'todo' },
       { priority: 'p0' },

@@ -60,6 +60,27 @@ export const ISSUE_PRIORITIES = [
 export const ISSUE_TITLE_MAX_LENGTH = 300;
 export const ISSUE_DESCRIPTION_MAX_LENGTH = 50_000;
 /** Page size of issue lists: the default and the most a request may ask for. */
+/**
+ * What a list of issues across projects is ordered by; `-` first is the other way round. Status goes
+ * by type, backlog first; priority, urgent first. Equal ones keep the newest first.
+ */
+export const ISSUE_SORTS = [
+  '-created',
+  'created',
+  '-updated',
+  'updated',
+  'priority',
+  '-priority',
+  'status',
+  '-status',
+  'title',
+  '-title',
+] as const;
+export type IssueSort = (typeof ISSUE_SORTS)[number];
+
+/** How far `offset` may go: past it, narrower filters find the issue faster. */
+export const ISSUE_OFFSET_MAX = 10_000;
+
 export const ISSUE_PAGE_SIZE = 50;
 export const ISSUE_PAGE_SIZE_MAX = 200;
 

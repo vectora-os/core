@@ -138,15 +138,38 @@ describe('IssuesApi', () => {
         assignee: ['me'],
         creator: [],
       },
-      ISSUE.id,
+      { before: ISSUE.id, text: 'log in' },
     );
     const request = http.expectOne((r) => r.url === '/api/issues');
     expect(request.request.params.toString()).toBe(
-      `project=VX,CORE&statusType=started&assignee=me&before=${ISSUE.id}`,
+      `project=VX,CORE&statusType=started&assignee=me&text=log%20in&before=${ISSUE.id}`,
     );
     const people = [{ userId: 'u', email: 'dev@example.test' }];
-    request.flush({ issues: [ISSUE], nextBefore: null, people });
-    expect(await page).toEqual({ issues: [ISSUE], nextBefore: null, people });
+    request.flush({
+      issues: [ISSUE],
+      nextBefore: null,
+      nextOffset: null,
+      people,
+    });
+    expect(await page).toEqual({
+      issues: [ISSUE],
+      nextBefore: null,
+      nextOffset: null,
+      people,
+    });
+  });
+
+  it('asks for another order by offset', async () => {
+    const page = api.listAll({}, { sort: 'priority', offset: 50 });
+    const request = http.expectOne((r) => r.url === '/api/issues');
+    expect(request.request.params.toString()).toBe('sort=priority&offset=50');
+    request.flush({
+      issues: [],
+      nextBefore: null,
+      nextOffset: 100,
+      people: [],
+    });
+    expect((await page).nextOffset).toBe(100);
   });
 
   it('sends no filter when none is set', async () => {

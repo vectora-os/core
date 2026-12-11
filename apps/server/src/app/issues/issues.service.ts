@@ -12,6 +12,8 @@ import {
   type AllIssuesResponse,
   type CreateIssueRequest,
   formatObjectKey,
+  ISSUE_OFFSET_MAX,
+  type IssueSort,
   type Issue,
   type IssueCounts,
   type IssueHistoryEntry,
@@ -44,6 +46,7 @@ import {
   or,
   type SQL,
   sql,
+  type AnyColumn,
 } from 'drizzle-orm';
 import { DATABASE } from '../database/database.module.js';
 import type { Tx } from '../idempotency/idempotency.service.js';
@@ -94,10 +97,38 @@ function searchQuery(text: string): string {
 }
 
 /** The issues with these words in the title or description; all of them without words. */
-const matches = (text: string | undefined): SQL | undefined =>
-  text === undefined
-    ? undefined
-    : sql`${issueSearchVector(issue)} @@ to_tsquery('simple', ${searchQuery(text)})`;
+const matches = (text: string | undefined): SQL | undefined => {
+  if (text === undefined) return undefined;
+  const words = sql`${issueSearchVector(issue)} @@ to_tsquery('simple', ${searchQuery(text)})`;
+  // One word may be the issue's key (`VX-12`, any case) or its number.
+  const key = /^(?:([a-z][a-z0-9]*)-)?(\d{1,9})$/i.exec(text);
+  if (!key?.[2]) return words;
+  const number = eq(issue.number, Number(key[2]));
+  return or(
+    words,
+    key[1] ? and(eq(project.key, key[1].toUpperCase()), number) : number,
+  );
+};
+
+/** Ranks for `ISSUE_SORTS`: urgent and backlog come first. */
+const PRIORITY_RANK = sql`array_position(array['urgent','high','medium','low','none']::text[], ${issue.priority})`;
+const STATUS_RANK = sql`array_position(array['backlog','unstarted','started','done','canceled']::text[], ${issueStatus.type})`;
+
+function orderOf(sort: IssueSort): SQL[] {
+  const reverse = sort.startsWith('-');
+  const by = (expression: SQL | AnyColumn, natural: 'asc' | 'desc') =>
+    (natural === 'asc') !== reverse ? asc(expression) : desc(expression);
+  const field = sort.replace('-', '') as
+    'created' | 'updated' | 'priority' | 'status' | 'title';
+  const first = {
+    created: by(issue.id, 'asc'),
+    updated: by(issue.updatedAt, 'asc'),
+    priority: by(PRIORITY_RANK, 'asc'),
+    status: by(STATUS_RANK, 'asc'),
+    title: by(sql`lower(${issue.title})`, 'asc'),
+  }[field];
+  return field === 'created' ? [first] : [first, desc(issue.id)];
+}
 
 /**
  * Issues module (VX-121): owns `issue` and `issue_status_history`; statuses are the project's own
@@ -263,41 +294,48 @@ export class IssuesService {
     }
     const people = await this.projects.peopleOf(readable);
     if (projectIds.length === 0)
-      return { issues: [], nextBefore: null, people };
+      return { issues: [], nextBefore: null, nextOffset: null, people };
 
     const person = (value: string) =>
       value === 'me' ? principal.userId : value.toLowerCase();
     const assignees = query.assignee.filter((a) => a !== 'none').map(person);
+    const where = and(
+      inArray(issue.projectId, projectIds),
+      query.statusType.length > 0
+        ? inArray(issueStatus.type, query.statusType)
+        : undefined,
+      query.priority.length > 0
+        ? inArray(issue.priority, query.priority)
+        : undefined,
+      query.assignee.length > 0
+        ? or(
+            query.assignee.includes('none')
+              ? isNull(issue.assigneeId)
+              : undefined,
+            assignees.length > 0
+              ? inArray(issue.assigneeId, assignees)
+              : undefined,
+          )
+        : undefined,
+      query.creator.length > 0
+        ? inArray(issue.createdBy, query.creator.map(person))
+        : undefined,
+      matches(query.text),
+    );
+    if (query.sort !== '-created') {
+      const page = await this.ordered(where, query);
+      return { ...page, nextBefore: null, people };
+    }
     const page = await this.newest(
       and(
-        inArray(issue.projectId, projectIds),
-        query.statusType.length > 0
-          ? inArray(issueStatus.type, query.statusType)
-          : undefined,
-        query.priority.length > 0
-          ? inArray(issue.priority, query.priority)
-          : undefined,
-        query.assignee.length > 0
-          ? or(
-              query.assignee.includes('none')
-                ? isNull(issue.assigneeId)
-                : undefined,
-              assignees.length > 0
-                ? inArray(issue.assigneeId, assignees)
-                : undefined,
-            )
-          : undefined,
-        query.creator.length > 0
-          ? inArray(issue.createdBy, query.creator.map(person))
-          : undefined,
-        matches(query.text),
+        where,
         query.before !== undefined
           ? lt(issue.id, query.before.toLowerCase())
           : undefined,
       ),
       query.limit,
     );
-    return { ...page, people };
+    return { ...page, nextOffset: null, people };
   }
 
   /**
@@ -337,6 +375,32 @@ export class IssuesService {
   async lookup(ref: string): Promise<Issue | undefined> {
     const found = await this.find(ref);
     return found && toIssue(found.row, found.projectKey, found.status);
+  }
+
+  /** A page in another order than newest first, by offset. */
+  private async ordered(
+    where: SQL | undefined,
+    query: Pick<AllIssuesQuery, 'sort' | 'limit' | 'offset'>,
+  ): Promise<{ issues: Issue[]; nextOffset: number | null }> {
+    const offset = query.offset ?? 0;
+    const rows = await this.db
+      .select({ row: issue, projectKey: project.key, status: issueStatus })
+      .from(issue)
+      .innerJoin(project, eq(project.id, issue.projectId))
+      .innerJoin(issueStatus, eq(issueStatus.id, issue.statusId))
+      .where(where)
+      .orderBy(...orderOf(query.sort))
+      .limit(query.limit + 1)
+      .offset(offset);
+    const page = rows.slice(0, query.limit);
+    const next = offset + query.limit;
+    return {
+      issues: page.map(({ row, projectKey, status }) =>
+        toIssue(row, projectKey, status),
+      ),
+      nextOffset:
+        rows.length > query.limit && next <= ISSUE_OFFSET_MAX ? next : null,
+    };
   }
 
   /** A page of issues across projects. Ids are UUIDv7: newest first is by id, descending. */

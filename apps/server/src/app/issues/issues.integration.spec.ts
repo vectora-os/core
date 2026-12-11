@@ -943,7 +943,7 @@ describe('issues of all projects (VX-129)', () => {
   });
 
   it('shows nothing of other projects, whatever the filters name', async () => {
-    const nothing = { issues: [], nextBefore: null };
+    const nothing = { issues: [], nextBefore: null, nextOffset: null };
     expect((await all('', admin)).body).toEqual({ ...nothing, people: [] });
     const { rows } = await pool.query(
       "select id from project where key = 'ALLX'",
@@ -994,6 +994,44 @@ describe('issues of all projects (VX-129)', () => {
     const second = await all(`?limit=3&before=${first.body.nextBefore}`);
     expect(keys(second)).toEqual(['ALLA-1']);
     expect(second.body.nextBefore).toBeNull();
+  });
+
+  it('sorts by key, update, priority, status or title, either way, in pages by offset', async () => {
+    for (const [sort, expected] of [
+      ['created', ['ALLA-1', 'ALLB-1', 'ALLA-2', 'ALLF-1']],
+      ['-updated', ['ALLA-1', 'ALLF-1', 'ALLA-2', 'ALLB-1']],
+      ['priority', ['ALLF-1', 'ALLA-1', 'ALLB-1', 'ALLA-2']],
+      ['-priority', ['ALLA-2', 'ALLB-1', 'ALLA-1', 'ALLF-1']],
+      // Backlog before started; equal ones newest first.
+      ['status', ['ALLF-1', 'ALLA-2', 'ALLB-1', 'ALLA-1']],
+      ['-status', ['ALLA-1', 'ALLF-1', 'ALLA-2', 'ALLB-1']],
+    ] as const) {
+      const reply = await all(`?sort=${sort}`);
+      expect(reply.status, sort).toBe(200);
+      expect(keys(reply), sort).toEqual(expected);
+      expect(reply.body.nextBefore, sort).toBeNull();
+    }
+    const first = await all('?sort=priority&limit=3');
+    expect(first.body.nextOffset).toBe(3);
+    const second = await all('?sort=priority&limit=3&offset=3');
+    expect(keys(second)).toEqual(['ALLA-2']);
+    expect(second.body.nextOffset).toBeNull();
+    expect((await all()).body.nextOffset).toBeNull();
+    for (const query of ['sort=assignee', 'sort=priority&offset=-1']) {
+      expect((await all(`?${query}`)).status, query).toBe(400);
+    }
+  });
+
+  it('finds an issue by its key or number, in her projects only', async () => {
+    for (const [query, expected] of [
+      ['text=alla-1', ['ALLA-1']],
+      ['text=ALLB-1', ['ALLB-1']],
+      ['text=1', ['ALLF-1', 'ALLB-1', 'ALLA-1']],
+      ['text=allx-1', []],
+      ['text=nosuch-1', []],
+    ] as const) {
+      expect(keys(await all(`?${query}`)), query).toEqual(expected);
+    }
   });
 
   it('finds issues by words of their text, in her projects only', async () => {
