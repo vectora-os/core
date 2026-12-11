@@ -116,11 +116,16 @@ export const PICK_DELAY_MS = 300;
     TuiTextfield,
     VecMarkdown,
   ],
-  host: { '(document:keydown)': 'onDocumentKeydown($event)' },
+  host: {
+    '(document:keydown)': 'onDocumentKeydown($event)',
+    '(click)': 'onClick($event)',
+    '[class.editable]': 'canEdit()',
+  },
   templateUrl: './issue.page.html',
   styleUrls: [
     '../projects/projects.less',
     './issues.less',
+    './issue-relations.less',
     './issue.page.less',
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -369,7 +374,7 @@ export class IssuePage {
     }
   }
 
-  protected edit(): void {
+  protected edit(field: 'title' | 'description' = 'title'): void {
     const issue = this.issue();
     if (!issue || !this.canEdit()) return;
     this.form.reset({ title: issue.title, description: issue.description });
@@ -378,10 +383,24 @@ export class IssuePage {
     afterNextRender(
       () =>
         this.host.nativeElement
-          .querySelector<HTMLInputElement>('input[formcontrolname="title"]')
+          .querySelector<HTMLElement>(`[formcontrolname="${field}"]`)
           ?.focus(),
       { injector: this.injector },
     );
+  }
+
+  /** A click on the title or the description edits it; on a link or to select text, it does not. */
+  protected onClick(event: Event): void {
+    const target = event.target as Element;
+    const field = target.closest<HTMLElement>('[data-edit]')?.dataset['edit'];
+    if (
+      this.editing() ||
+      target.closest('a, button') ||
+      this.document.getSelection()?.toString()
+    ) {
+      return;
+    }
+    if (field === 'title' || field === 'description') this.edit(field);
   }
 
   protected cancel(): void {

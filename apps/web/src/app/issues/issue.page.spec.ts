@@ -106,6 +106,7 @@ function setup(role: ProjectPerson['role'] = 'member') {
     get: vi.fn<(ref: string) => Promise<Issue>>(async () => ISSUE),
     history: vi.fn(async (): Promise<IssueHistoryEntry[]> => HISTORY),
     relations: vi.fn(async () => []),
+    listAll: vi.fn(async () => ({ issues: [], nextBefore: null, people: [] })),
     statuses: vi.fn(async () => STATUSES),
     update: vi.fn<
       (ref: string, request: UpdateIssueRequest, key: string) => Promise<Issue>
@@ -126,6 +127,11 @@ function setup(role: ProjectPerson['role'] = 'member') {
       { userId: ANA.id, email: ANA.email, role: 'owner', inherited: false },
     ]),
   };
+  const nothing = { nextBefore: null, people: [] };
+  const documents = {
+    documentsOf: async () => [],
+    listAll: async () => ({ documents: [], ...nothing }),
+  };
   TestBed.overrideComponent(IssuePage, {
     remove: { imports: [IssueConflictDialog] },
     add: { imports: [StubConflict] },
@@ -139,7 +145,7 @@ function setup(role: ProjectPerson['role'] = 'member') {
       ),
       { provide: IssuesApi, useValue: issues },
       { provide: ProjectsApi, useValue: projects },
-      { provide: DocumentsApi, useValue: { documentsOf: async () => [] } },
+      { provide: DocumentsApi, useValue: documents },
       { provide: AuthService, useValue: { user: signal(ME) } },
     ],
   });
@@ -300,6 +306,41 @@ describe('IssuePage', () => {
     expect(root.querySelector('input[formcontrolname="title"]')).toBeNull();
   });
 
+  it('edits what is clicked: the title or the description, but not a link in it', async () => {
+    const { issues } = setup();
+    issues.get.mockResolvedValue({
+      ...ISSUE,
+      description: 'See [this](https://example.com).',
+    });
+    const { harness, root } = await open();
+    const click = async (selector: string) => {
+      const target = root.querySelector<HTMLElement>(selector);
+      target?.addEventListener('click', (e) => e.preventDefault());
+      target?.click();
+      await harness.fixture.whenStable();
+    };
+    await click('vec-markdown a');
+    expect(root.querySelector('textarea')).toBeNull();
+    await click('vec-markdown p');
+    expect(document.activeElement).toBe(root.querySelector('textarea'));
+    root
+      .querySelector<HTMLElement>('form.form .actions button[type="button"]')
+      ?.click();
+    await harness.fixture.whenStable();
+    await click('h1 [data-edit]');
+    expect(document.activeElement).toBe(
+      root.querySelector('input[formcontrolname="title"]'),
+    );
+  });
+
+  it('a viewer clicks on the text and nothing happens', async () => {
+    setup('viewer');
+    const { harness, root } = await open();
+    root.querySelector<HTMLElement>('h1 [data-edit]')?.click();
+    await harness.fixture.whenStable();
+    expect(root.querySelector('form')).toBeNull();
+  });
+
   it('on a version conflict saves nothing and offers to apply the change on top of the latest', async () => {
     const { issues } = setup();
     issues.update.mockRejectedValueOnce(conflict());
@@ -342,7 +383,20 @@ describe('IssuePage', () => {
 
   it('goes to status, priority, assignee, a new relation and a document with S, P, A, R and L, and offers them in the palette', async () => {
     setup();
-    const { root } = await open();
+    const { harness, root } = await open();
+    for (const [code, block] of [
+      ['KeyR', 'vec-issue-relations'],
+      ['KeyL', 'vec-document-links'],
+    ]) {
+      (document.activeElement as HTMLElement | null)?.blur();
+      document.body.dispatchEvent(
+        new KeyboardEvent('keydown', { code, bubbles: true }),
+      );
+      await harness.fixture.whenStable();
+      expect(document.activeElement).toBe(
+        root.querySelector(`${block} input[formcontrolname="link"]`),
+      );
+    }
     for (const [code, field] of [
       ['KeyS', 'status'],
       ['KeyP', 'priority'],
@@ -356,20 +410,6 @@ describe('IssuePage', () => {
         root.querySelector(`input[formcontrolname="${field}"]`),
       );
     }
-    (document.activeElement as HTMLElement | null)?.blur();
-    document.body.dispatchEvent(
-      new KeyboardEvent('keydown', { code: 'KeyR', bubbles: true }),
-    );
-    expect(document.activeElement).toBe(
-      root.querySelector('input[formcontrolname="target"]'),
-    );
-    (document.activeElement as HTMLElement | null)?.blur();
-    document.body.dispatchEvent(
-      new KeyboardEvent('keydown', { code: 'KeyL', bubbles: true }),
-    );
-    expect(document.activeElement).toBe(
-      root.querySelector('input[formcontrolname="link"]'),
-    );
     expect(
       TestBed.inject(PageCommands)
         .commands()

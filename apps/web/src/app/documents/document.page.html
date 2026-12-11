@@ -48,7 +48,7 @@
       aria-keyshortcuts="e"
       class="edit-button"
       iconStart="@tui.pencil"
-      size="m"
+      size="s"
       [attr.title]="t('issue.editShortcut')"
       tuiButton
       type="button"
@@ -60,7 +60,7 @@
       appearance="secondary-destructive"
       class="delete-button"
       iconStart="@tui.trash-2"
-      size="m"
+      size="s"
       tuiButton
       type="button"
       (click)="deleting.set(true)"
@@ -174,12 +174,14 @@
       </button>
       }
     </section>
-    <vec-document-links
-      on="document"
-      [canEdit]="canEdit()"
-      [projectKey]="d.projectKey"
-      [subjectId]="d.id"
-    />
+    <div class="panel">
+      <vec-document-links
+        on="document"
+        [canEdit]="canEdit()"
+        [projectKey]="d.projectKey"
+        [subjectId]="d.id"
+      />
+    </div>
   </div>
 </div>
 }

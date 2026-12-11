@@ -9,7 +9,7 @@ import {
   ISSUE_TITLE_MAX_LENGTH,
 } from './issue-constants.js';
 import { IssueStatusRef, IssueStatusType } from './issue-statuses.js';
-import { commaList, KeyOrId } from './query.js';
+import { commaList, KeyOrId, SearchText } from './query.js';
 
 /**
  * Issues (VX-23, VX-121). An issue has a UUID inside and a key outside (`VX-12`, VX-ADR-34); every
@@ -82,7 +82,8 @@ export type IssueListQuery = z.infer<typeof IssueListQuery>;
  * Each filter is one value or several separated by commas; an issue matches any value of a filter
  * and all the filters. A value that names nothing the caller can see matches no issue. Statuses are
  * each project's own, so across projects they are filtered by type. `me` is the caller; an
- * `assignee` of `none` is an issue nobody has. `before` is `nextBefore` of the previous page.
+ * `assignee` of `none` is an issue nobody has. `text` looks in titles and
+ * descriptions. `before` is `nextBefore` of the previous page.
  */
 export const AllIssuesQuery = z.object({
   project: commaList(KeyOrId),
@@ -91,6 +92,7 @@ export const AllIssuesQuery = z.object({
   priority: commaList(IssuePriority),
   assignee: commaList(z.union([z.literal(['me', 'none']), z.uuid()])),
   creator: commaList(z.union([z.literal('me'), z.uuid()])),
+  text: SearchText,
   limit: IssueListQuery.shape.limit,
   before: z.uuid().optional(),
 });

@@ -103,7 +103,7 @@ import { pageShortcut } from './page-shortcut';
                 appearance="primary"
                 aria-keyshortcuts="c"
                 iconStart="@tui.plus"
-                size="m"
+                size="s"
                 tuiButton
                 [routerLink]="['/departments', d.key, 'projects', 'new']"
               >

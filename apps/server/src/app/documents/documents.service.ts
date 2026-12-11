@@ -113,6 +113,20 @@ const toVersion = (
 });
 
 /**
+ * The documents with these words in the title, each as the beginning of a word; all without words.
+ * What is typed is only ever text: `%` and `_` are no wildcards.
+ */
+const titled = (text: string | undefined) =>
+  text === undefined
+    ? undefined
+    : and(
+        ...text.split(/\s+/).map((word) => {
+          const start = word.replace(/[\\%_]/g, '\\$&');
+          return sql`' ' || ${documentVersion.title} ilike ${`% ${start}%`}`;
+        }),
+      );
+
+/**
  * Documents module (VX-16): owns `document` and `document_version`. A document is found by key
  * (`VX-DOC-7`, any case), UUID or old key; each operation is authorized on its project
  * (`document.read`, `document.write`), and a forbidden document answers like a missing one. A change
@@ -200,6 +214,7 @@ export class DocumentsService {
           query.deleted
             ? isNotNull(document.deletedAt)
             : isNull(document.deletedAt),
+          titled(query.text),
           query.before === undefined
             ? undefined
             : lt(document.id, query.before.toLowerCase()),

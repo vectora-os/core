@@ -136,7 +136,7 @@ type State = 'loading' | 'not-found' | 'error' | 'ready';
               <a
                 appearance="secondary"
                 iconStart="@tui.list-todo"
-                size="m"
+                size="s"
                 tuiButton
                 [routerLink]="['/projects', p.key, 'issues']"
                 >{{ t('issues.title') }}</a
@@ -145,7 +145,7 @@ type State = 'loading' | 'not-found' | 'error' | 'ready';
                 appearance="secondary"
                 iconStart="@tui.file-text"
                 routerLink="/documents"
-                size="m"
+                size="s"
                 tuiButton
                 [queryParams]="{ project: p.key }"
                 >{{ t('nav.documents') }}</a
@@ -154,7 +154,7 @@ type State = 'loading' | 'not-found' | 'error' | 'ready';
                 <button
                   appearance="secondary"
                   iconStart="@tui.pencil"
-                  size="m"
+                  size="s"
                   tuiButton
                   type="button"
                   (click)="edit()"

@@ -559,6 +559,31 @@ describe('documents (VX-16)', () => {
     );
   });
 
+  it('finds documents by the beginnings of words of their current titles', async () => {
+    await create({ title: 'Zebra launch 100%' });
+    const { key } = await create({ title: 'Old zebra name' });
+    await ok(
+      call(member, 'PATCH', `/documents/${key}`, {
+        title: 'Launch notes',
+        expectedVersion: 1,
+      }),
+    );
+    const titles = async (text: string, who = viewer) =>
+      (
+        await ok(
+          call(who, 'GET', `/documents?text=${encodeURIComponent(text)}`),
+        )
+      ).documents.map((d) => d.title);
+    expect(await titles('laun ZEB')).toEqual(['Zebra launch 100%']);
+    expect(await titles('zeb')).toEqual(['Zebra launch 100%']);
+    expect(await titles('aunch')).toEqual([]);
+    expect(await titles('100%')).toEqual(['Zebra launch 100%']);
+    expect(await titles('%')).toEqual([]);
+    expect(await titles('_ebra')).toEqual([]);
+    expect(await titles("zebra' or 1=1")).toEqual([]);
+    expect((await call(viewer, 'GET', '/documents?text=')).status).toBe(400);
+  });
+
   describe('links to issues', () => {
     const addIssue = async (project: string, title: string) =>
       (

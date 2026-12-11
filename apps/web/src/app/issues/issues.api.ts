@@ -231,13 +231,15 @@ export class IssuesApi {
 
   /** The issues of every project the user has a role in, newest first (VX-129). */
   async listAll(
-    filters: AllIssuesFilters,
+    filters: Partial<AllIssuesFilters>,
     before?: string,
+    text?: string,
   ): Promise<AllIssuesResponse> {
     let params = new HttpParams();
     for (const [name, values] of Object.entries(filters)) {
       if (values.length > 0) params = params.set(name, values.join(','));
     }
+    if (text) params = params.set('text', text);
     if (before !== undefined) params = params.set('before', before);
     const body = (await firstValueFrom(
       this.http.get('/api/issues', { params }),

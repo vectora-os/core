@@ -7,7 +7,7 @@ import { TestBed } from '@angular/core/testing';
 import type { FormGroup } from '@angular/forms';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
-import { provideTaiga } from '@taiga-ui/core';
+import { provideTaiga, TuiRoot } from '@taiga-ui/core';
 import {
   type CreateIssueRelationRequest,
   type IssueRelation,
@@ -38,12 +38,11 @@ const relation = (
 });
 
 @Component({
-  imports: [IssueRelations],
-  template: `<vec-issue-relations
-    issueKey="VX-12"
-    [canEdit]="canEdit()"
-    [issueId]="id"
-  />`,
+  imports: [IssueRelations, TuiRoot],
+  // The list of the picker opens in the portal of tui-root.
+  template: `<tui-root
+    ><vec-issue-relations issueKey="VX-12" [canEdit]="canEdit()" [issueId]="id"
+  /></tui-root>`,
 })
 class Host {
   readonly id = ISSUE_ID;
@@ -61,6 +60,7 @@ const text = (el: Element | null) =>
 
 function setup(relations: IssueRelation[] = []) {
   const api = {
+    listAll: vi.fn(async () => ({ issues: [], nextBefore: null, people: [] })),
     relations: vi.fn(async (): Promise<IssueRelation[]> => relations),
     addRelation: vi.fn<
       (
@@ -98,8 +98,12 @@ async function add(
   type: string,
   target: string,
 ) {
+  if (!root.querySelector('form')) {
+    root.querySelector<HTMLButtonElement>('.add-toggle')?.click();
+    await fixture.whenStable();
+  }
   const input = root.querySelector<HTMLInputElement>(
-    'input[formcontrolname="target"]',
+    'input[formcontrolname="link"]',
   );
   if (!input) throw new Error('no relation form');
   // The type list opens in Taiga's portal: choose through the form, as a click on the option does.
@@ -163,7 +167,7 @@ describe('IssueRelations', () => {
     expect(text(root)).toContain('Blocked by VX-3 added');
     expect(root.querySelectorAll('.relation')).toHaveLength(1);
     expect(
-      root.querySelector<HTMLInputElement>('input[formcontrolname="target"]')
+      root.querySelector<HTMLInputElement>('input[formcontrolname="link"]')
         ?.value,
     ).toBe('');
   });
@@ -171,7 +175,7 @@ describe('IssueRelations', () => {
   it('turns refusals into plain sentences tied to the field', async () => {
     const { api } = setup([]);
     const { fixture, root } = await render();
-    const input = () => root.querySelector('input[formcontrolname="target"]');
+    const input = () => root.querySelector('input[formcontrolname="link"]');
     const error = () => text(root.querySelector('#relation-error'));
     for (const [failure, message] of [
       [httpError(422, 'RELATION_CYCLE'), 'block each other'],

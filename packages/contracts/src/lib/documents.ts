@@ -8,7 +8,7 @@ import {
 } from './document-constants.js';
 import type { ValidationCode } from './error-codes.js';
 import { ExpectedVersion } from './projects.js';
-import { commaList, KeyOrId } from './query.js';
+import { commaList, KeyOrId, SearchText } from './query.js';
 
 /**
  * Documents (VX-16, VX-ADR-10): Markdown with immutable versions. A document has a UUID inside and a
@@ -118,7 +118,7 @@ export type DocumentListResponse = z.infer<typeof DocumentListResponse>;
  * `GET /api/documents`: the documents of every project the caller has a role in, newest first.
  * `project` is one project or several separated by commas, by key or UUID; one the caller cannot see
  * matches nothing. `deleted=true` lists the deleted ones instead, of the projects where the caller
- * may bring them back (member and above). `before` is `nextBefore` of the previous page.
+ * may bring them back (member and above). `text` looks in titles. `before` is `nextBefore` of the previous page.
  */
 export const AllDocumentsQuery = z.object({
   project: commaList(KeyOrId),
@@ -126,6 +126,7 @@ export const AllDocumentsQuery = z.object({
     .enum(['true', 'false'])
     .default('false')
     .transform((value) => value === 'true'),
+  text: SearchText,
   limit: DocumentListQuery.shape.limit,
   before: z.uuid().optional(),
 });

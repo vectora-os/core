@@ -995,6 +995,28 @@ describe('issues of all projects (VX-129)', () => {
     expect(keys(second)).toEqual(['ALLA-1']);
     expect(second.body.nextBefore).toBeNull();
   });
+
+  it('finds issues by words of their text, in her projects only', async () => {
+    const made = await call(ana, 'POST', '/projects/ALLA/issues', {
+      title: 'Zeppelin lands',
+      description: 'On the meadow',
+    });
+    expect(made.status).toBe(201);
+    for (const [query, expected] of [
+      ['text=zepp', ['ALLA-3']],
+      ['text=meadow%20ZEPPELIN', ['ALLA-3']],
+      ['text=zeppelin%20x', []],
+      ['text=zepp&project=ALLB', []],
+      // Every other issue is called "x", the one in ALLX too.
+      ['text=x', ['ALLF-1', 'ALLA-2', 'ALLB-1', 'ALLA-1']],
+      ['text=nosuch%20%7C%20x', []],
+    ] as const) {
+      const reply = await all(`?${query}`);
+      expect(reply.status, query).toBe(200);
+      expect(keys(reply), query).toEqual(expected);
+    }
+    expect((await all('?text=%20')).status).toBe(400);
+  });
 });
 
 describe('project statuses (VX-130)', () => {

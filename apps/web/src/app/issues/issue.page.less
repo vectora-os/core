@@ -33,6 +33,44 @@
   align-items: center;
 }
 
+// ── Sections ─────────────────────────────────────────────────────────────────
+
+.blocks > * + * {
+  border-block-start: 1px solid var(--color-border);
+}
+
+.description {
+  padding-block: var(--space-5);
+}
+
+.block-title_alone {
+  margin-block-end: var(--space-2);
+}
+
+// A click on the title or the description edits it (`E` does from the keyboard).
+:host(.editable) [data-edit] {
+  cursor: text;
+}
+
+.add-description {
+  padding: 0;
+  border: 0;
+  font: inherit;
+  color: var(--color-text-muted);
+  background: none;
+  cursor: text;
+
+  &:hover {
+    color: var(--color-text);
+  }
+
+  &:focus-visible {
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-outline-offset);
+    border-radius: var(--radius-sm);
+  }
+}
+
 // ── Status history ───────────────────────────────────────────────────────────
 
 .history {
@@ -73,9 +111,13 @@
 
 .pickers {
   display: grid;
-  gap: var(--space-3);
+  gap: var(--space-2);
 
+  // The name beside its value: three properties in three rows.
   .field {
+    display: grid;
+    grid-template-columns: 7.5rem minmax(0, 1fr);
+    align-items: center;
     margin: 0;
   }
 }

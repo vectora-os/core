@@ -221,7 +221,7 @@ test('a document and an issue are linked from either side', async ({
   const issues = page.getByRole('region', { name: 'Issues' });
   await expect(issues).toContainText('No issues are linked.');
   await page.keyboard.press('l');
-  const field = issues.getByRole('textbox');
+  const field = issues.getByRole('combobox');
   await expect(field).toBeFocused();
   await field.fill(`${project}-99`);
   await field.press('Enter');
@@ -240,7 +240,7 @@ test('a document and an issue are linked from either side', async ({
   await page.goto(`/issues/${project}-2`);
   await expect(documents).toContainText('No documents are linked.');
   await page.keyboard.press('l');
-  await documents.getByRole('textbox').fill(key.toLowerCase());
+  await documents.getByRole('combobox').fill(key.toLowerCase());
   await documents.getByRole('button', { name: 'Link', exact: true }).click();
   await documents.getByRole('link', { name: `${key} Design` }).click();
   await expect(issues.getByRole('link')).toHaveCount(2);
@@ -320,10 +320,7 @@ for (const mode of ['Light', 'Dark'] as const) {
     await expect(page.getByRole('article')).toBeVisible();
     await settle(page);
     await measure('versions', '.version-name, .version-meta');
-    await measure(
-      'links',
-      'vec-document-links .text, vec-document-links label',
-    );
+    await measure('links', 'vec-document-links .text, vec-document-links h2');
     await page.getByRole('button', { name: /^Edit/ }).click();
     await expect(editor(page)).toBeVisible();
     await settle(page);
