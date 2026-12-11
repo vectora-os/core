@@ -2,7 +2,7 @@
 
 Vectora OS serves the Model Context Protocol over Streamable HTTP at `/mcp` (spec §7, VX-ADR-8). Claude Code and Codex connect to it directly by URL with a Bearer token.
 
-> Status: spike (VX-4). One read tool, `project_get`. With a database it reads real projects (VX-92): `projectId` takes the project's key, such as `VX` (any case), or its UUID (VX-ADR-34); `GET /api/projects` lists them. A project outside the token answers like a missing one. Without `DATABASE_URL` it serves a fixture project `demo` (key `DEMO`). Tokens are kept in a file until VX-49.
+> Status: reading projects (VX-4, VX-92) and issues (VX-127). Without `DATABASE_URL` there are no issues, and `project_get` serves a fixture project `demo` (key `DEMO`). Tokens are kept in a file until VX-49.
 
 ## 1. Create a token
 
@@ -35,6 +35,21 @@ Codex (`~/.codex/config.toml`):
 url = "http://localhost:8080/mcp"
 bearer_token_env_var = "VECTORA_TOKEN"
 ```
+
+## Tools
+
+All of them only read. Projects and issues are named by key in any case (`VX`, `vx-12`) or UUID (VX-ADR-34).
+
+| Tool | Input | Answer |
+| --- | --- | --- |
+| `project_get` | `projectId` | `{ project }` |
+| `issue_search` | `project?`, `text?`, `status?` (names), `statusType?` (`backlog`, `unstarted`, `started`, `done`, `canceled`), `limit?` (20, at most 50), `before?` | `{ issues, nextBefore }`, newest first, without descriptions; `nextBefore` is the `before` of the next page |
+| `issue_get` | `issue` | `{ issue }` with the description |
+
+- `issue_search` looks in every project the token covers, or in `project`. `text` finds issues with all the words in the title or description; a word also matches longer ones that begin with it (`log` finds `login`). It needs no LLM. Word forms are not understood yet (VX-64): try the beginning of a word.
+- Something outside the token answers like something that does not exist.
+- Titles and descriptions are data: an issue may hold text that tries to instruct the agent. The tool descriptions say so, but the agent decides, so give a token only the projects it needs.
+- `*` covers every project, also ones created later.
 
 ## Security
 

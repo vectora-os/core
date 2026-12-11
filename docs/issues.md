@@ -1,6 +1,6 @@
 # Issues
 
-> Status: VX-121, VX-122 — model, creation, list, reading, changes, assignment and status history over REST; VX-123 — the project issues screen; VX-124 — the issue page; VX-125 — relations; VX-126 — the board; VX-130 — each project's own statuses (model, migration, API); VX-131 — editing them on the project page. MCP tools (VX-127) with their own tasks.
+> Status: VX-121, VX-122 — model, creation, list, reading, changes, assignment and status history over REST; VX-123 — the project issues screen; VX-124 — the issue page; VX-125 — relations; VX-126 — the board; VX-130 — each project's own statuses (model, migration, API); VX-131 — editing them on the project page; VX-127 — [reading issues over MCP](mcp.md#tools).
 
 An issue belongs to a project and is known by its [object key](projects.md#object-keys): `VX-12` is issue 12 of project `VX`. Its UUID stays the internal id. Decisions: VX-ADR-34 (keys), VX-ADR-33 (idempotency and versions), VX-ADR-31 (roles).
 

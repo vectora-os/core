@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { sql } from 'drizzle-orm';
 import {
+  type AnyPgColumn,
   boolean,
   check,
   foreignKey,
@@ -74,6 +75,16 @@ export const issueStatus = pgTable(
   ],
 );
 
+/**
+ * What the words of a search are looked up in (VX-127). `simple`: words as they are written, since
+ * one instance mixes languages; VX-64 brings word forms. The index below and the queries must use
+ * the same expression.
+ */
+export const issueSearchVector = (t: {
+  title: AnyPgColumn;
+  description: AnyPgColumn;
+}) => sql`to_tsvector('simple', ${t.title} || ' ' || ${t.description})`;
+
 export const issue = pgTable(
   'issue',
   {
@@ -110,6 +121,7 @@ export const issue = pgTable(
     uniqueIndex('issue_project_id_number_key').on(t.projectId, t.number),
     index('issue_project_id_status_id_idx').on(t.projectId, t.statusId),
     index('issue_assignee_id_idx').on(t.assigneeId),
+    index('issue_search_idx').using('gin', issueSearchVector(t)),
     check('issue_number_positive', sql`${t.number} > 0`),
     check('issue_title_not_blank', sql`length(trim(${t.title})) > 0`),
     check(
