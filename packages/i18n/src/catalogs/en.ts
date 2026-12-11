@@ -329,7 +329,33 @@ export const en = {
   'taiga.showPassword': 'Show password',
   'taiga.hidePassword': 'Hide password',
   'cli.usage':
-    'Usage: vectora <command>\n\n  create-admin <email>    create an instance admin; asks for the password\n  reset-password <email>  set a new password and sign the person out everywhere\n  doctor                  check the instance\n  backup, restore         not available yet',
+    'Usage: vectora <command>\n\n  create-admin <email>    create an instance admin; asks for the password\n  reset-password <email>  set a new password and sign the person out everywhere\n  doctor                  check the instance\n  backup                  save the database and the files; prints where\n  restore <backup>        go back to a backup (stop the server first)',
+  'backup.done': 'Backup made, the database takes {size}:',
+  'backup.noSpace':
+    'Not enough free space in {dir}: {free} free, up to {need} needed. Nothing was changed.',
+  'backup.toolFailed': 'It did not work: {detail}',
+  'restore.confirm':
+    'This replaces the data of this instance with the backup {backup}. Type yes to go on: ',
+  'restore.cancelled':
+    'Nothing was changed. To restore without a question, add --yes.',
+  'restore.savingCurrent': 'Saving the current data first…',
+  'restore.savedCurrent': 'Saved to {path}',
+  'restore.loading': 'Loading the backup…',
+  'restore.inUse':
+    'The database is in use, so nothing was changed. Stop the server first: docker compose stop vectora',
+  'restore.oldLeft':
+    'The previous database was left as {name}; remove it by hand.',
+  'restore.notFound': 'There is no backup {backup}',
+  'restore.unreadable': 'Cannot read {backup} ({code})',
+  'restore.otherFormat':
+    '{backup} was made by another version of Vectora. Nothing was changed.',
+  'restore.damaged':
+    '{backup} is not a backup, or it is damaged. Nothing was changed.',
+  'restore.notVectora': 'This is not a backup of Vectora. Nothing was changed.',
+  'restore.fileFailed':
+    'The database is restored, but {path} could not be written ({code}). Copy it from the backup by hand.',
+  'restore.done':
+    'Restored. Start the server: docker compose up -d. Everyone signs in again.',
   'cli.noDatabase': 'DATABASE_URL is not set',
   'cli.databaseFailed': 'The database did not do what was asked ({code})',
   'cli.newPassword': 'New password: ',
@@ -366,7 +392,6 @@ export const en = {
   'doctor.healthy': 'Everything is fine.',
   'doctor.warnings': 'It works, but the lines marked ! need a look.',
   'doctor.broken': 'Something is broken: see the lines marked ✗.',
-  'cli.notImplemented': 'vectora {command}: not implemented yet',
   'cli.tokensUsage': 'Usage: tokens create, list or revoke (see docs/mcp.md)',
   'cli.tokenRevokeUsage': 'Usage: tokens revoke <token-id>',
   'cli.tokenCreated':

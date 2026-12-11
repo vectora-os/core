@@ -21,6 +21,12 @@ let pool: pg.Pool;
 let url: string;
 let dataDir: string;
 
+/** A pg_dump that only knows its version. */
+const pgDump = (major: number) => ({
+  command: process.execPath,
+  args: ['-e', `console.log('pg_dump (PostgreSQL) ${major}.0')`, '--'],
+});
+
 /** Runs a command as the terminal would; `password` is what the person types. */
 async function vectora(
   args: string[],
@@ -35,7 +41,9 @@ async function vectora(
     out: (line) => out.push(line),
     err: (line) => err.push(line),
     newPassword: asked,
-    pgDumpMajor: async () => 19,
+    confirm: () => Promise.reject(new Error('asked')),
+    pgDump: pgDump(19),
+    pgRestore: pgDump(19),
     serverHealthy: async () => true,
     ...rest,
   });
@@ -176,10 +184,12 @@ describe('on a migrated database', () => {
   });
 
   it('doctor fails on an old or missing pg_dump and a missing data folder', async () => {
-    const old = await vectora(['doctor'], { pgDumpMajor: async () => 18 });
+    const old = await vectora(['doctor'], { pgDump: pgDump(18) });
     expect(old.code).toBe(1);
     expect(old.out).toContain('✗ pg_dump 18 cannot back up PostgreSQL 19');
-    const none = await vectora(['doctor'], { pgDumpMajor: async () => null });
+    const none = await vectora(['doctor'], {
+      pgDump: { command: 'no-such-pg-dump' },
+    });
     expect(none.code).toBe(1);
     const dir = await vectora(['doctor'], {
       env: { DATABASE_URL: url, VECTORA_DATA_DIR: join(dataDir, 'missing') },

@@ -6,6 +6,7 @@ export * from './lib/drizzle-step.js';
 export * from './lib/errors.js';
 export * from './lib/pg-dump.js';
 export * from './lib/pg-env.js';
+export * from './lib/pg-tool.js';
 export * from './lib/runner.js';
 export * from './lib/steps.js';
 export * from './schema/index.js';
