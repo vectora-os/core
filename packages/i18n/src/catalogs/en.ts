@@ -421,6 +421,7 @@ export const en = {
   'error.IDEMPOTENCY_KEY_REQUIRED': 'The Idempotency-Key header is required',
   'error.IDEMPOTENCY_CONFLICT':
     'This Idempotency-Key was used for another request',
+  'error.SERVER_BUSY': 'The server is busy. Try again in a few seconds.',
   'error.VERSION_CONFLICT':
     'Someone changed this meanwhile. Reload and try again.',
   'error.PROJECT_KEY_TAKEN': 'Key {key} is taken',

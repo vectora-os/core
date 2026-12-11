@@ -63,7 +63,9 @@ Every mutation carries an `Idempotency-Key` header (1–255 printable ASCII char
 
 The header is checked before anything else, so the answer to a request without it says nothing about whether its target exists.
 
-Roles are read inside the transaction of the change, under a lock that a change of roles (members, moving a project) holds alone. A request that was on its way when someone lost their role is refused.
+Roles are read inside the transaction of the change, under a lock that a change of roles (members, moving a project) holds alone. A request that was on its way when someone lost their role is refused. Permissions are also checked before that lock, so requests that will be refused do not hold others up.
+
+A change waits at most 3 seconds for a lock, then answers `503 SERVER_BUSY` and changes nothing: repeat it with the same key.
 
 Changing an existing record also needs its current `expectedVersion`. If someone changed it meanwhile, the answer is `409 VERSION_CONFLICT` with `currentVersion`: reload, then decide again.
 
@@ -91,7 +93,7 @@ Schemas: `packages/contracts` (`projects.ts`, `departments.ts`). All endpoints n
 
 A project and a department also carry `role`: your own effective role there.
 
-Error codes in the body (`code`): `IDEMPOTENCY_KEY_REQUIRED`, `IDEMPOTENCY_CONFLICT`, `VERSION_CONFLICT`, `PROJECT_KEY_TAKEN`, `DEPARTMENT_KEY_TAKEN`, `USER_NOT_FOUND` (422), `ALREADY_MEMBER`, `LAST_OWNER`.
+Error codes in the body (`code`): `IDEMPOTENCY_KEY_REQUIRED`, `IDEMPOTENCY_CONFLICT`, `VERSION_CONFLICT`, `SERVER_BUSY` (503), `PROJECT_KEY_TAKEN`, `DEPARTMENT_KEY_TAKEN`, `USER_NOT_FOUND` (422), `ALREADY_MEMBER`, `LAST_OWNER`.
 
 ## Not yet
 

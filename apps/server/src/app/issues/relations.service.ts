@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import { apiError } from '../http/api-error.js';
-import { authorize, type UserPrincipal } from '@vectora-os/authz';
+import type { UserPrincipal } from '@vectora-os/authz';
 import {
   ISSUE_RELATION_TYPES,
   type CreateIssueRelationRequest,
@@ -19,7 +19,6 @@ import { and, eq, or, sql } from 'drizzle-orm';
 import { DATABASE } from '../database/database.module.js';
 import type { Executor } from '../database/executor.js';
 import type { Tx } from '../idempotency/idempotency.service.js';
-import { ensureAllowed } from './access.js';
 import { IssuesService } from './issues.service.js';
 import { toStatusRef } from './statuses.service.js';
 
@@ -84,14 +83,7 @@ export class IssueRelationsService {
     ref: string,
     input: CreateIssueRelationRequest,
   ): Promise<IssueRelation> {
-    const { row: self } = await this.issues.readable(principal, ref, tx);
-    ensureAllowed(
-      authorize(principal, {
-        action: 'issue.write',
-        projectId: self.projectId,
-      }),
-      'Issue',
-    );
+    const { row: self } = await this.issues.writable(principal, ref, tx);
     const { row: other } = await this.issues.readable(
       principal,
       input.target,
@@ -145,14 +137,7 @@ export class IssueRelationsService {
     relationId: string,
     expectedVersion: number,
   ): Promise<void> {
-    const { row: self } = await this.issues.readable(principal, ref, tx);
-    ensureAllowed(
-      authorize(principal, {
-        action: 'issue.write',
-        projectId: self.projectId,
-      }),
-      'Issue',
-    );
+    const { row: self } = await this.issues.writable(principal, ref, tx);
     const ofThisIssue = and(
       eq(issueRelation.id, relationId),
       or(

@@ -89,7 +89,9 @@ export class IssueStatusesController {
         request: input,
       },
       async (tx) => {
-        const principal = await this.projects.actingAs(tx, user);
+        const principal = await this.projects.actingAs(tx, user, (p) =>
+          this.statuses.checkCanManage(p, projectId),
+        );
         return {
           status: HttpStatus.CREATED,
           body: {
@@ -124,7 +126,9 @@ export class IssueStatusesController {
         request: input,
       },
       async (tx) => {
-        const principal = await this.projects.actingAs(tx, user);
+        const principal = await this.projects.actingAs(tx, user, (p) =>
+          this.statuses.checkCanManage(p, projectId),
+        );
         return {
           status: HttpStatus.OK,
           body: {
@@ -165,7 +169,9 @@ export class IssueStatusesController {
         request: input,
       },
       async (tx) => {
-        const principal = await this.projects.actingAs(tx, user);
+        const principal = await this.projects.actingAs(tx, user, (p) =>
+          this.statuses.checkCanManage(p, projectId),
+        );
         await this.statuses.remove(tx, principal, projectId, id, input);
         return { status: HttpStatus.NO_CONTENT, body: undefined };
       },

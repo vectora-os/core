@@ -93,7 +93,9 @@ export class IssuesController {
         request: input,
       },
       async (tx) => {
-        const principal = await this.projects.actingAs(tx, user);
+        const principal = await this.projects.actingAs(tx, user, (p) =>
+          this.issues.checkCanCreate(p, projectId),
+        );
         return {
           status: HttpStatus.CREATED,
           body: {
@@ -148,7 +150,9 @@ export class IssuesController {
         request: input,
       },
       async (tx) => {
-        const principal = await this.projects.actingAs(tx, user);
+        const principal = await this.projects.actingAs(tx, user, async (p) => {
+          await this.issues.writable(p, issueId, tx);
+        });
         return {
           status: HttpStatus.OK,
           body: {
@@ -201,7 +205,9 @@ export class IssuesController {
         request: input,
       },
       async (tx) => {
-        const principal = await this.projects.actingAs(tx, user);
+        const principal = await this.projects.actingAs(tx, user, async (p) => {
+          await this.issues.writable(p, issueId, tx);
+        });
         return {
           status: HttpStatus.CREATED,
           body: {
@@ -242,7 +248,9 @@ export class IssuesController {
         request: { expectedVersion },
       },
       async (tx) => {
-        const principal = await this.projects.actingAs(tx, user);
+        const principal = await this.projects.actingAs(tx, user, async (p) => {
+          await this.issues.writable(p, issueId, tx);
+        });
         await this.relations.remove(
           tx,
           principal,

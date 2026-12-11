@@ -233,6 +233,9 @@ async function whileLocked(
 describe('a role taken away meanwhile', () => {
   const departmentRow = "select 1 from department where key = 'ENG' for update";
   const projectRow = "select 1 from project where key = 'CORE' for update";
+  // For requests that touch only the project: without the order of roles they would stop at its row
+  // with the role already read, and go through when it is released.
+  const bothRows = `${departmentRow}; ${projectRow}`;
   const rolesIn = async (table: string, user: string) =>
     (
       await pool.query(`select role from ${table} where user_id = $1`, [
@@ -256,6 +259,27 @@ describe('a role taken away meanwhile', () => {
         departmentKey: 'ENG',
       }),
       201,
+    );
+  });
+
+  // Each test starts from the same roles, so one that fails does not fail the next.
+  beforeEach(async () => {
+    await pool.query('delete from department_member where user_id <> $1', [
+      ids['head'],
+    ]);
+    await pool.query('delete from project_member where user_id <> $1', [
+      ids['head'],
+    ]);
+    await pool.query(
+      `insert into department_member (department_id, user_id, role)
+       select id, $1, 'owner' from department where key = 'ENG'
+       on conflict do nothing`,
+      [ids['head']],
+    );
+    await pool.query(
+      `update project set version = 1,
+         department_id = (select id from department where key = 'ENG')
+       where key = 'CORE'`,
     );
   });
 
@@ -311,7 +335,6 @@ describe('a role taken away meanwhile', () => {
     expect(demoted?.status).toBe(200);
     expect(again?.status).toBe(403);
     expect(await rolesIn('department_member', 'other')).toEqual(['viewer']);
-    await ok(call(deptOwner, 'DELETE', `${member}?expectedVersion=2`), 204);
   });
 
   it('cannot be taken back by a removed project owner', async () => {
@@ -349,9 +372,8 @@ describe('a role taken away meanwhile', () => {
       }),
       201,
     );
-    // The department's row is locked, the project's is not: only a shared order stops this one.
     const [removed, granted] = await whileLocked(
-      departmentRow,
+      bothRows,
       () =>
         call(
           deptOwner,
@@ -369,22 +391,31 @@ describe('a role taken away meanwhile', () => {
     expect(await rolesIn('project_member', 'other')).toEqual([]);
   });
 
-  it('no longer lets a request in flight change issues or move the project', async () => {
-    for (const request of [
-      () =>
-        call(otherOwner, 'POST', '/projects/CORE/issues', { title: 'Late' }),
-      () =>
-        call(otherOwner, 'PATCH', '/projects/CORE', {
-          departmentKey: null,
-          expectedVersion: 1,
-        }),
-      () =>
-        call(otherOwner, 'POST', '/projects/CORE/issue-statuses', {
-          name: 'Late',
-          type: 'started',
-          color: 'neutral',
-        }),
-    ]) {
+  it.each([
+    [
+      'create an issue',
+      'POST',
+      '/projects/CORE/issues',
+      { title: 'Late' },
+      "select 1 from issue where title = 'Late'",
+    ],
+    [
+      'take the project out of the department',
+      'PATCH',
+      '/projects/CORE',
+      { departmentKey: null, expectedVersion: 1 },
+      "select 1 from project where key = 'CORE' and department_id is null",
+    ],
+    [
+      'add an issue status',
+      'POST',
+      '/projects/CORE/issue-statuses',
+      { name: 'Late', type: 'started', color: 'neutral' },
+      "select 1 from issue_status where name = 'Late'",
+    ],
+  ])(
+    'does not let a request in flight %s',
+    async (_what, method, path, body, done) => {
       await ok(
         call(deptOwner, 'POST', '/departments/ENG/members', {
           email: mail('other'),
@@ -393,49 +424,223 @@ describe('a role taken away meanwhile', () => {
         201,
       );
       const [removed, late] = await whileLocked(
-        departmentRow,
+        bothRows,
         () =>
           call(
             deptOwner,
             'DELETE',
             `/departments/ENG/members/${ids['other']}?expectedVersion=1`,
           ),
-        request,
+        () => call(otherOwner, method, path, body),
       );
       expect(removed?.status).toBe(204);
       expect(late?.status).toBe(404);
+      expect((await pool.query(done)).rows).toEqual([]);
+    },
+  );
+
+  it('does not let a removed owner remove the one who removed them', async () => {
+    // A third owner, so the rule about the last one does not refuse the second removal.
+    for (const name of ['other', 'lead']) {
+      await ok(
+        call(deptOwner, 'POST', '/departments/ENG/members', {
+          email: mail(name),
+          role: 'owner',
+        }),
+        201,
+      );
     }
+    const [removed, revenge] = await whileLocked(
+      departmentRow,
+      () =>
+        call(
+          deptOwner,
+          'DELETE',
+          `/departments/ENG/members/${ids['other']}?expectedVersion=1`,
+        ),
+      () =>
+        call(
+          otherOwner,
+          'DELETE',
+          `/departments/ENG/members/${ids['head']}?expectedVersion=1`,
+        ),
+    );
+    expect(removed?.status).toBe(204);
+    expect(revenge?.status).toBe(404);
+    expect(await rolesIn('department_member', 'head')).toEqual(['owner']);
+  });
+});
+
+describe('the lock of roles', () => {
+  const ROLES =
+    "select pg_advisory_xact_lock(hashtextextended('projects.roles', 0))";
+
+  /** Runs `work` while another session holds the lock and does not let go. */
+  async function whileStuck(work: () => Promise<void>): Promise<void> {
+    const holder = await pool.connect();
+    try {
+      await holder.query('begin');
+      await holder.query(ROLES);
+      await work();
+    } finally {
+      await holder.query('rollback');
+      holder.release();
+    }
+  }
+
+  let issueKey: string;
+
+  beforeAll(async () => {
+    await ok(
+      call(admin, 'POST', '/departments', { key: 'LOCK', name: 'x' }),
+      201,
+    );
+    await ok(
+      call(admin, 'POST', '/projects', {
+        key: 'LOCKED',
+        name: 'x',
+        departmentKey: 'LOCK',
+      }),
+      201,
+    );
+    const { issue } = await ok(
+      call(admin, 'POST', '/projects/LOCKED/issues', { title: 'x' }),
+      201,
+    );
+    issueKey = issue.key;
+    await ok(
+      call(admin, 'POST', '/projects/LOCKED/members', {
+        email: mail('lead'),
+        role: 'viewer',
+      }),
+      201,
+    );
+    await ok(
+      call(admin, 'POST', '/departments/LOCK/members', {
+        email: mail('lead'),
+        role: 'viewer',
+      }),
+      201,
+    );
   });
 
-  it('two owners removing each other leave one, and neither request fails', async () => {
+  it('is waited for a few seconds only, and the same request can be repeated', async () => {
+    const key = randomUUID();
+    const create = () =>
+      call(admin, 'POST', '/projects/LOCKED/issues', { title: 'Stuck' }, key);
+    await whileStuck(async () => {
+      // More of them than connections: each gives its connection back for the next.
+      const others = Array.from({ length: 5 }, () =>
+        call(admin, 'POST', '/projects/LOCKED/issues', { title: 'Other' }),
+      );
+      for (const reply of await Promise.all([create(), ...others])) {
+        expect(reply.status).toBe(503);
+        expect(reply.body.code).toBe('SERVER_BUSY');
+      }
+      await ok(call(admin, 'GET', '/projects/LOCKED'));
+    });
+    await ok(create(), 201);
+  }, 30_000);
+
+  it('bounds the wait of a change of roles stuck behind a row as well', async () => {
+    const [reply] = await (async () => {
+      const holder = await pool.connect();
+      try {
+        await holder.query('begin');
+        await holder.query(
+          "select 1 from department where key = 'LOCK' for update",
+        );
+        return [
+          await call(admin, 'POST', '/departments/LOCK/members', {
+            email: mail('other'),
+            role: 'viewer',
+          }),
+        ];
+      } finally {
+        await holder.query('rollback');
+        holder.release();
+      }
+    })();
+    expect(reply?.status).toBe(503);
+    // The lock of roles went with it: others go on.
     await ok(
-      call(deptOwner, 'POST', '/departments/ENG/members', {
-        email: mail('other'),
-        role: 'owner',
-      }),
+      call(admin, 'POST', '/projects/LOCKED/issues', { title: 'After' }),
       201,
     );
-    await ok(
-      call(deptOwner, 'POST', '/projects/CORE/members', {
-        email: mail('other'),
-        role: 'owner',
-      }),
-      201,
-    );
-    const replies = await Promise.all([
-      call(
-        deptOwner,
+  }, 30_000);
+
+  it('is not taken by a request that will be refused anyway', async () => {
+    const user = ids['other'];
+    const status = `/projects/LOCKED/issue-statuses/${randomUUID()}`;
+    const changes: [string, string, object?][] = [
+      ['PATCH', '/projects/LOCKED', { name: 'x', expectedVersion: 1 }],
+      [
+        'POST',
+        '/projects/LOCKED/members',
+        { email: mail('other'), role: 'owner' },
+      ],
+      [
+        'PATCH',
+        `/projects/LOCKED/members/${user}`,
+        { role: 'owner', expectedVersion: 1 },
+      ],
+      ['DELETE', `/projects/LOCKED/members/${user}?expectedVersion=1`],
+      ['POST', '/projects/LOCKED/issues', { title: 'x' }],
+      [
+        'POST',
+        '/projects/LOCKED/issue-statuses',
+        { name: 'x', type: 'started', color: 'neutral' },
+      ],
+      ['PATCH', status, { name: 'x', expectedVersion: 1 }],
+      ['DELETE', `${status}?expectedVersion=1`],
+      ['PATCH', '/departments/LOCK', { name: 'x', expectedVersion: 1 }],
+      [
+        'POST',
+        '/departments/LOCK/members',
+        { email: mail('other'), role: 'owner' },
+      ],
+      [
+        'PATCH',
+        `/departments/LOCK/members/${user}`,
+        { role: 'owner', expectedVersion: 1 },
+      ],
+      ['DELETE', `/departments/LOCK/members/${user}?expectedVersion=1`],
+      ['PATCH', `/issues/${issueKey}`, { title: 'x', expectedVersion: 1 }],
+      [
+        'POST',
+        `/issues/${issueKey}/relations`,
+        { type: 'relates', target: 'A-1' },
+      ],
+      [
         'DELETE',
-        `/departments/ENG/members/${ids['other']}?expectedVersion=1`,
-      ),
-      call(
-        otherOwner,
-        'DELETE',
-        `/departments/ENG/members/${ids['head']}?expectedVersion=1`,
-      ),
-    ]);
-    expect(replies.map((r) => r.status).sort()).toEqual([204, 404]);
-  });
+        `/issues/${issueKey}/relations/${randomUUID()}?expectedVersion=1`,
+      ],
+    ];
+    const creations: [string, string, object][] = [
+      ['POST', '/departments', { key: 'NEWDEP', name: 'x' }],
+      ['POST', '/projects', { key: 'NEWONE', name: 'x' }],
+      [
+        'POST',
+        '/projects',
+        { key: 'NEWTWO', name: 'x', departmentKey: 'LOCK' },
+      ],
+    ];
+    await whileStuck(async () => {
+      for (const [who, name, requests] of [
+        [outsider, 'no role', [...changes, ...creations]],
+        [lead, 'viewer', changes],
+      ] as const) {
+        const answers = await Promise.all(
+          requests.map(async ([method, path, body]) => {
+            const { status } = await call(who, method, path, body);
+            return `${name}: ${method} ${path} → ${status}`;
+          }),
+        );
+        const refused = name === 'viewer' ? / → 403$/ : / → (403|404)$/;
+        expect(answers.filter((a) => !refused.test(a))).toEqual([]);
+      }
+    });
+  }, 60_000);
 });
 
 describe('what exists', () => {

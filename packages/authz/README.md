@@ -43,7 +43,7 @@ if (!decision.allowed) {
 }
 ```
 
-- **Mutations** load the principal inside their transaction with `ProjectsService.actingAs()`, so a role taken away meanwhile no longer counts.
+- **Mutations** load the principal inside their transaction with `ProjectsService.actingAs()`, so a role taken away meanwhile no longer counts. It takes a check to run before its lock; the mutation still calls `authorize()` after it.
 - **REST:** one `authorize()` per request on the target project; a denial maps through `denialStatus()` to 404, 403 or 500.
 - **MCP:** every tool call goes through `authorize()`; read tools answer "not found" for every denial, the same as for a missing resource (`docs/mcp.md`).
 - **Approvals:** `{ action: 'approval.decide', projectId, requestedBy }` — the requester is required.
