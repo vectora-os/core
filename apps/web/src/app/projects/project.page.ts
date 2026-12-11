@@ -141,6 +141,15 @@ type State = 'loading' | 'not-found' | 'error' | 'ready';
                 [routerLink]="['/projects', p.key, 'issues']"
                 >{{ t('issues.title') }}</a
               >
+              <a
+                appearance="secondary"
+                iconStart="@tui.file-text"
+                routerLink="/documents"
+                size="m"
+                tuiButton
+                [queryParams]="{ project: p.key }"
+                >{{ t('nav.documents') }}</a
+              >
               @if (canEdit() && !editing()) {
                 <button
                   appearance="secondary"

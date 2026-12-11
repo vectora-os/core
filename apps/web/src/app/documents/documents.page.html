@@ -1,0 +1,154 @@
+<header class="page-header">
+  <div class="page-heading">
+    <h1 class="title">{{ t('nav.documents') }}</h1>
+  </div>
+  @if (writable().length) {
+  <a
+    appearance="primary"
+    aria-keyshortcuts="c"
+    iconStart="@tui.plus"
+    routerLink="/documents/new"
+    size="m"
+    [attr.title]="t('documents.newShortcut')"
+    [queryParams]="newParams()"
+    tuiButton
+  >
+    {{ t('documents.new') }} <kbd class="button-kbd" aria-hidden="true">C</kbd>
+  </a>
+  }
+</header>
+
+<div class="filters" role="group" [attr.aria-label]="t('issues.filters')">
+  @if (projectOptions().length || filters().project.length) {
+  <vec-filter-menu
+    [name]="t('issue.project')"
+    [options]="projectOptions()"
+    [selected]="filters().project"
+    (selectedChange)="navigate({ project: $event.join(',') || null })"
+  />
+  } @if (writable().length || filters().deleted) {
+  <button
+    class="chip"
+    type="button"
+    [attr.aria-pressed]="filters().deleted"
+    (click)="navigate({ deleted: filters().deleted ? null : 'true' })"
+  >
+    {{ t('documents.deleted') }}
+  </button>
+  }
+</div>
+
+@if (justDeleted(); as gone) {
+<div appearance="info" class="alert" role="status" size="m" tuiNotification>
+  {{ t('documents.deletedNow', { key: gone.key }) }}
+  <button
+    appearance="secondary"
+    size="s"
+    tuiButton
+    type="button"
+    [loading]="returning() === gone.id"
+    (click)="bringBack(gone)"
+  >
+    {{ t('documents.bringBack') }}
+  </button>
+</div>
+} @if (actionError(); as message) {
+<div appearance="negative" class="alert" role="alert" size="m" tuiNotification>
+  {{ message }}
+</div>
+} @switch (state()) { @case ('loading') {
+<div class="panel" role="status">
+  <span class="visually-hidden">{{ t('documents.loading') }}</span>
+  @for (row of skeletonRows; track row) {
+  <div class="row row_skeleton" aria-hidden="true">
+    <span class="skeleton skeleton_key"></span>
+    <span class="skeleton skeleton_text"></span>
+  </div>
+  }
+</div>
+} @case ('error') {
+<div appearance="negative" class="alert" role="alert" size="m" tuiNotification>
+  {{ loadError() }}
+</div>
+<button
+  appearance="secondary"
+  size="m"
+  tuiButton
+  type="button"
+  (click)="load()"
+>
+  {{ t('common.tryAgain') }}
+</button>
+} @default { @if (documents().length) { @if (filters().deleted) {
+<ul class="panel list" [attr.aria-label]="t('documents.deleted')">
+  @for (d of documents(); track d.id) {
+  <li class="row item" [attr.data-document]="d.key">
+    <span class="key document-key">{{ d.key }}</span>
+    <span class="document-title">{{ d.title }}</span>
+    <time class="updated" [attr.datetime]="d.deletedAt"
+      >{{ ago(d.deletedAt ?? d.updatedAt) }}</time
+    >
+    <button
+      appearance="secondary"
+      size="s"
+      tuiButton
+      type="button"
+      [attr.aria-label]="t('documents.bringBackKey', { key: d.key })"
+      [loading]="returning() === d.id"
+      (click)="bringBack(d)"
+    >
+      {{ t('documents.bringBack') }}
+    </button>
+  </li>
+  }
+</ul>
+} @else {
+<ul class="panel list" vecList [attr.aria-label]="t('nav.documents')">
+  @for (d of documents(); track d.id) {
+  <li class="row item" [attr.data-document]="d.key" [vecListRow]="d.id">
+    <span class="key document-key">{{ d.key }}</span>
+    <a
+      class="row-link document-title"
+      vecListPrimary
+      [routerLink]="['/documents', d.key]"
+      >{{ d.title }}</a
+    >
+    <span class="updated author">{{ person(d.updatedBy) }}</span>
+    <time class="updated" [attr.datetime]="d.updatedAt"
+      >{{ ago(d.updatedAt) }}</time
+    >
+  </li>
+  }
+</ul>
+<p class="list-hint">
+  <span><kbd>J</kbd><kbd>K</kbd>{{ t('hint.move') }}</span>
+  <span><kbd>Enter</kbd>{{ t('hint.open') }}</span>
+</p>
+} @if (nextBefore() !== null) {
+<div class="more">
+  @if (moreError(); as message) {
+  <p class="more-error" role="alert">{{ message }}</p>
+  }
+  <button
+    appearance="secondary"
+    size="s"
+    tuiButton
+    type="button"
+    [disabled]="loadingMore()"
+    (click)="loadMore()"
+  >
+    {{ loadingMore() ? t('common.loading') : t('common.showMore') }}
+  </button>
+</div>
+} } @else {
+<div class="empty">
+  <tui-icon class="empty-icon" icon="@tui.file-text" />
+  @if (filters().deleted) {
+  <h2 class="empty-title">{{ t('documents.noneDeleted') }}</h2>
+  } @else {
+  <h2 class="empty-title">{{ t('documents.empty') }}</h2>
+  <p class="text">{{ t('documents.emptyText') }}</p>
+  }
+</div>
+} } }
+<span class="visually-hidden" aria-live="polite">{{ announcement() }}</span>

@@ -1,0 +1,281 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { expect, type Page, test } from '@playwright/test';
+import { measureContrast, settle } from './a11y';
+import { pickTheme } from './theme';
+
+/** A key no earlier run has taken: the stack keeps its data between runs. */
+function freshKey(): string {
+  const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  let key = 'W';
+  for (let i = 0; i < 7; i++) key += letters[Math.floor(Math.random() * 26)];
+  return key;
+}
+
+async function api(
+  page: Page,
+  method: 'post' | 'patch',
+  url: string,
+  data: object,
+) {
+  const cookies = await page.context().cookies();
+  const token = cookies.find((c) => c.name === 'XSRF-TOKEN')?.value ?? '';
+  return page.request[method](url, {
+    data,
+    headers: {
+      'Idempotency-Key': crypto.randomUUID(),
+      'X-XSRF-TOKEN': token,
+    },
+  });
+}
+
+async function createProject(page: Page, name: string): Promise<string> {
+  const key = freshKey();
+  await page.goto('/projects');
+  const reply = await api(page, 'post', '/api/projects', { key, name });
+  expect(reply.status()).toBe(201);
+  return key;
+}
+
+async function createDocument(
+  page: Page,
+  project: string,
+  title: string,
+  body = '',
+): Promise<string> {
+  const reply = await api(page, 'post', `/api/projects/${project}/documents`, {
+    title,
+    body,
+  });
+  expect(reply.status()).toBe(201);
+  return (await reply.json()).document.key;
+}
+
+const editor = (page: Page) =>
+  page.getByRole('textbox', { name: 'Text (Markdown)' });
+const row = (page: Page, key: string) =>
+  page.locator(`[data-document="${key}"]`);
+
+test('a document is written, previewed, saved and changed; its versions stay', async ({
+  page,
+}) => {
+  // With one project there would be nothing to choose.
+  await createProject(page, 'Another');
+  const project = await createProject(page, 'Writing');
+  await page.goto('/documents');
+  await expect(page.getByRole('link', { name: /^New document/ })).toBeVisible();
+  await page.keyboard.press('c');
+  await expect(page).toHaveURL(/\/documents\/new$/);
+
+  // Which project comes first; nothing is created without one.
+  await page.getByRole('textbox', { name: 'Title' }).fill('Launch plan');
+  await editor(page).fill('# Steps\n\n- one\n- two');
+  await page.getByRole('button', { name: 'Create document' }).click();
+  const field = page.getByRole('combobox', { name: 'Project' });
+  await expect(field).toBeFocused();
+  await field.click();
+  await page.getByRole('option', { name: `${project} · Writing` }).click();
+
+  await page.getByRole('button', { name: 'Preview' }).click();
+  await expect(
+    page
+      .getByRole('region', { name: 'Preview' })
+      .getByRole('heading', { name: 'Steps' }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Write', exact: true }).click();
+  await page.getByRole('button', { name: 'Create document' }).click();
+  const key = `${project}-DOC-1`;
+  await expect(page).toHaveURL(new RegExp(`/documents/${key}$`));
+  await expect(page.getByRole('article')).toContainText('two');
+
+  // E edits; Ctrl+Enter in the editor saves, and adds no line.
+  await page.keyboard.press('e');
+  await expect(editor(page)).toBeVisible();
+  await editor(page).fill('# Steps\n\n- three');
+  await page.keyboard.press('Control+Enter');
+  await expect(editor(page)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Edit/ })).toBeFocused();
+  const versions = page.getByRole('region', { name: 'Versions' });
+  await expect(versions.getByRole('link')).toHaveCount(2);
+
+  // The first version is there to read, and to bring back.
+  await versions.getByRole('link', { name: /Version 1/ }).click();
+  await expect(page).toHaveURL(/version=1$/);
+  await expect(page.getByRole('article')).toContainText('two');
+  await page.getByRole('button', { name: 'Bring this version back' }).click();
+  await expect(page).toHaveURL(new RegExp(`/documents/${key}$`));
+  await expect(versions.getByRole('link')).toHaveCount(3);
+  await expect(versions).toContainText('from version 1');
+  await page.reload();
+  await expect(page.getByRole('article')).toContainText('two');
+});
+
+test('what is written is not lost by leaving or by someone else saving', async ({
+  page,
+}) => {
+  const project = await createProject(page, 'Careful');
+  const key = await createDocument(page, project, 'Shared', 'first');
+  await page.goto(`/documents/${key}`);
+  await page.getByRole('button', { name: /^Edit/ }).click();
+  await editor(page).fill('mine');
+
+  // The browser asks; no keeps the page and the text.
+  page.once('dialog', (dialog) => void dialog.dismiss());
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Projects' })
+    .click();
+  await expect(page).toHaveURL(new RegExp(`/documents/${key}$`));
+  await expect(editor(page)).toHaveText('mine');
+
+  const other = await api(page, 'patch', `/api/documents/${key}`, {
+    body: 'theirs',
+    expectedVersion: 1,
+  });
+  expect(other.status()).toBe(200);
+  await page.getByRole('button', { name: 'Save' }).click();
+  const dialog = page.getByRole('dialog', { name: `Someone changed ${key}` });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(editor(page)).toHaveText('mine');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await dialog
+    .getByRole('button', { name: 'Save mine as the next version' })
+    .click();
+  await expect(page.getByRole('article')).toHaveText('mine');
+  await expect(
+    page.getByRole('region', { name: 'Versions' }).getByRole('link'),
+  ).toHaveCount(3);
+});
+
+test('a deleted document can be brought back at once or later', async ({
+  page,
+}) => {
+  const project = await createProject(page, 'Bin');
+  const key = await createDocument(page, project, 'Going', 'text');
+  const remove = async () => {
+    await page.goto(`/documents/${key}`);
+    await page.getByRole('button', { name: 'Delete' }).click();
+    const dialog = page.getByRole('dialog', { name: `Delete ${key}?` });
+    await dialog.getByRole('button', { name: 'Delete' }).click();
+    await expect(page).toHaveURL(/\/documents$/);
+    await expect(page.getByText(`${key} deleted`)).toBeVisible();
+    await expect(row(page, key)).toHaveCount(0);
+  };
+  await remove();
+  await page.getByRole('button', { name: 'Bring back' }).click();
+  await expect(row(page, key)).toBeVisible();
+
+  await remove();
+  await page.goto(`/documents/${key}`);
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Document not found' }),
+  ).toBeVisible();
+  await page.goto('/documents?deleted=true');
+  await page.getByRole('button', { name: `Bring back ${key}` }).click();
+  await expect(row(page, key)).toHaveCount(0);
+  await page.goto(`/documents/${key}`);
+  await expect(page.getByRole('article')).toHaveText('text');
+});
+
+test('the list shows every project and filters by one', async ({ page }) => {
+  const first = await createProject(page, 'List one');
+  const second = await createProject(page, 'List two');
+  const one = await createDocument(page, first, 'In one');
+  const two = await createDocument(page, second, 'In two');
+  await page.goto('/documents');
+  await expect(row(page, one)).toBeVisible();
+  await expect(row(page, two)).toBeVisible();
+  await page
+    .getByRole('group', { name: 'Filters' })
+    .getByRole('button', { name: 'Project' })
+    .click();
+  await page
+    .getByRole('menuitemcheckbox', { name: `${first} · List one` })
+    .click();
+  await expect(row(page, two)).toHaveCount(0);
+  await expect(row(page, one)).toBeVisible();
+
+  // From the project, too.
+  await page.goto(`/projects/${second}`);
+  await page
+    .locator('main')
+    .getByRole('link', { name: 'Documents', exact: true })
+    .click();
+  await expect(row(page, two)).toBeVisible();
+  await expect(row(page, one)).toHaveCount(0);
+});
+
+test('Tab leaves the editor', async ({ page }) => {
+  await page.goto('/documents/new');
+  await editor(page).focus();
+  await page.keyboard.press('Tab');
+  await expect(
+    page.getByRole('button', { name: 'Create document' }),
+  ).toBeFocused();
+});
+
+test('the document screens reflow at 320 px', async ({ page }) => {
+  const project = await createProject(page, 'Narrow');
+  const key = await createDocument(
+    page,
+    project,
+    'A rather long title that has to wrap on a narrow screen',
+    'word '.repeat(50) +
+      'x'.repeat(200) +
+      '\n\n| a | b |\n|---|---|\n| 1 | 2 |',
+  );
+  await page.setViewportSize({ width: 320, height: 640 });
+  for (const [path, ready] of [
+    ['/documents', row(page, key)],
+    [`/documents/${key}`, page.getByRole('article')],
+    ['/documents/new', editor(page)],
+  ] as const) {
+    await page.goto(path);
+    await expect(ready).toBeVisible();
+    expect(
+      await page.evaluate(
+        () =>
+          document.documentElement.scrollWidth -
+          document.documentElement.clientWidth,
+      ),
+      path,
+    ).toBeLessThanOrEqual(0);
+  }
+});
+
+for (const mode of ['Light', 'Dark'] as const) {
+  test(`the document screens meet WCAG AA (4.5:1), ${mode}`, async ({
+    page,
+  }) => {
+    const project = await createProject(page, 'Contrast');
+    const key = await createDocument(
+      page,
+      project,
+      'Contrast',
+      '# Head\n\n> quote\n\n[link](https://example.test) `code` **bold**',
+    );
+    await page.goto('/documents');
+    await pickTheme(page, { mode });
+    const measure = async (what: string, selector: string) => {
+      for (const target of await page.locator(selector).all()) {
+        expect(
+          await target.evaluate(measureContrast),
+          what,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    };
+    await expect(row(page, key)).toBeVisible();
+    await settle(page);
+    await measure('row', `[data-document="${key}"] > *`);
+    await measure('filters', '.filters button');
+    await page.goto(`/documents/${key}`);
+    await expect(page.getByRole('article')).toBeVisible();
+    await settle(page);
+    await measure('versions', '.version-name, .version-meta');
+    await page.getByRole('button', { name: /^Edit/ }).click();
+    await expect(editor(page)).toBeVisible();
+    await settle(page);
+    await measure('editor', '.cm-line, .cm-line span');
+  });
+}
