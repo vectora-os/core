@@ -2,13 +2,13 @@
 import { pageTitle } from '../i18n/page-title';
 import { Route } from '@angular/router';
 
-/** The Issues section (VX-123): the way into a project's issues. An issue opens by its key (VX-124). */
+/** The Issues section: the issues of all projects (VX-129). An issue opens by its key (VX-124). */
 export const issuesRoutes: Route[] = [
   {
     path: '',
     pathMatch: 'full',
     loadComponent: () =>
-      import('./issues-home.page').then((m) => m.IssuesHomePage),
+      import('./all-issues.page').then((m) => m.AllIssuesPage),
   },
   {
     // The page sets the title to the key and title once the issue loads (VX-124).

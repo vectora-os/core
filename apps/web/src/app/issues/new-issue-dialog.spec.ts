@@ -156,3 +156,88 @@ describe('NewIssueDialog', () => {
     expect(fixture.componentInstance.created).toEqual([ISSUE]);
   });
 });
+
+@Component({
+  imports: [NewIssueDialog, TuiRoot],
+  template: `<tui-root
+    ><vec-new-issue-dialog
+      [projectKey]="start()"
+      [projects]="projects"
+      [(open)]="open"
+  /></tui-root>`,
+})
+class ChoiceHost {
+  readonly start = signal<string | null>(null);
+  readonly open = signal(true);
+  readonly projects = ['VX', 'CORE'].map((key) => ({
+    id: key,
+    key,
+    name: `Project ${key}`,
+    description: '',
+    version: 1,
+    updatedAt: ISSUE.updatedAt,
+  }));
+}
+
+describe('NewIssueDialog on a page of many projects', () => {
+  const field = (name: string) =>
+    dialog().querySelector<HTMLInputElement>(
+      `input[formcontrolname="${name}"]`,
+    ) as HTMLInputElement;
+
+  async function open(start: string | null = null) {
+    const api = {
+      create: vi.fn(async (): Promise<Issue> => ISSUE),
+      statuses: vi.fn(async (key: string) =>
+        STATUSES.map((s) => ({ ...s, id: `${key}-${s.id}` })),
+      ),
+    };
+    TestBed.configureTestingModule({
+      providers: [provideTaiga(), { provide: IssuesApi, useValue: api }],
+    });
+    const fixture = TestBed.createComponent(ChoiceHost);
+    fixture.componentInstance.start.set(start);
+    await fixture.whenStable();
+    return { api, fixture };
+  }
+
+  it('asks which project, and creates nothing until one is chosen', async () => {
+    const { api, fixture } = await open();
+    // The dialog's own focus comes first, with a delay.
+    await vi.waitFor(() => expect(document.activeElement).toBe(field('title')));
+    fill('input[formcontrolname="title"]', 'Where to');
+    submit();
+    await fixture.whenStable();
+    expect(api.create).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(field('project'));
+
+    await choose(fixture, 'project', 'CORE · Project CORE');
+    expect(api.statuses).toHaveBeenCalledWith('CORE');
+    expect(field('status').value).toBe('Backlog');
+    submit();
+    await fixture.whenStable();
+    expect(api.create).toHaveBeenCalledWith(
+      'CORE',
+      expect.objectContaining({
+        title: 'Where to',
+        statusId: `CORE-${ref('backlog').id}`,
+      }),
+      expect.any(String),
+    );
+  });
+
+  it('starts with the project of the page; another one brings its own statuses', async () => {
+    const { api, fixture } = await open('VX');
+    expect(field('project').value).toBe('VX · Project VX');
+    await choose(fixture, 'status', 'Todo');
+    await choose(fixture, 'project', 'CORE · Project CORE');
+    fill('input[formcontrolname="title"]', 'Moved');
+    submit();
+    await fixture.whenStable();
+    expect(api.create).toHaveBeenCalledWith(
+      'CORE',
+      expect.objectContaining({ statusId: `CORE-${ref('backlog').id}` }),
+      expect.any(String),
+    );
+  });
+});

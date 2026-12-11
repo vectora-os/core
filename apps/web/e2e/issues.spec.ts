@@ -86,7 +86,10 @@ test('a member creates issues from the keyboard, the button and the palette', as
 }) => {
   const key = await createProject(page, 'Create flow');
   await page.goto(`/projects/${key}`);
-  await page.getByRole('link', { name: 'Issues', exact: true }).last().click();
+  await page
+    .locator('main')
+    .getByRole('link', { name: 'Issues', exact: true })
+    .click();
   await expect(page).toHaveURL(new RegExp(`/projects/${key}/issues$`));
   await expect(page).toHaveTitle(`${key} issues · Vectora OS`);
   await expect(
@@ -192,23 +195,13 @@ test('the status filter lives in the URL and survives a reload', async ({
   await expect(rows(page)).toHaveCount(3);
 });
 
-test('Issues in the sidebar opens the last project; the list works from the keyboard', async ({
-  page,
-  context,
-}) => {
+test('the issues list works from the keyboard', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   const key = await createProject(page, 'Keyboard list');
   for (const title of ['One', 'Two', 'Three']) {
     await createIssue(page, key, { title });
   }
-  await page.goto(`/projects/${key}`);
-  await expect(page.locator('main .eyebrow')).toContainText(key);
-
-  await page
-    .getByRole('navigation', { name: 'Main' })
-    .getByRole('link', { name: 'Issues' })
-    .click();
-  await expect(page).toHaveURL(new RegExp(`/projects/${key}/issues$`));
+  await page.goto(`/projects/${key}/issues`);
 
   const links = page.getByRole('list', { name: 'Issues' }).getByRole('link');
   await links.first().focus();
@@ -252,6 +245,98 @@ test('the issues screen switches between projects without leaving it', async ({
 
   await page.getByRole('link', { name: `Open project ${second}` }).click();
   await expect(page).toHaveURL(new RegExp(`/projects/${second}$`));
+});
+
+test('Issues shows all projects at once; filters narrow it down and live in the URL', async ({
+  page,
+}) => {
+  const first = await createProject(page, 'All one');
+  const second = await createProject(page, 'All two');
+  await createIssue(page, first, { title: 'Urgent one', priority: 'urgent' });
+  await createIssue(page, second, { title: 'Calm two', status: 'Done' });
+  // Having just opened a project changes nothing.
+  await page.goto(`/projects/${first}/issues`);
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Issues' })
+    .click();
+  await expect(page).toHaveURL(/\/issues$/);
+  const one = rows(page).filter({ hasText: `${first}-1` });
+  const two = rows(page).filter({ hasText: `${second}-1` });
+  await expect(one).toBeVisible();
+  await expect(two).toBeVisible();
+
+  const filters = page.getByRole('group', { name: 'Filters' });
+  const option = (name: string) =>
+    page.getByRole('menuitemcheckbox', { name, exact: true });
+  await filters.getByRole('button', { name: 'Project' }).click();
+  await option(`${first} · All one`).click();
+  await expect(two).toBeHidden();
+  await expect(page).toHaveURL(new RegExp(`project=${first}$`));
+  // The menu stays open for another value.
+  await option(`${second} · All two`).click();
+  await expect(rows(page)).toHaveCount(2);
+  await page.keyboard.press('Escape');
+
+  await filters.getByRole('button', { name: 'Status' }).click();
+  await option('Done').click();
+  await page.keyboard.press('Escape');
+  await expect(rows(page)).toHaveCount(1);
+  await expect(two).toBeVisible();
+  await page.reload();
+  await expect(rows(page)).toHaveCount(1);
+  await expect(two).toBeVisible();
+
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(page).toHaveURL(/\/issues$/);
+  await expect(one).toBeVisible();
+});
+
+test('a new issue from Issues asks which project it goes to', async ({
+  page,
+}) => {
+  const key = await createProject(page, 'Chosen');
+  await page.goto('/issues');
+  await expect(page.getByRole('button', { name: /^New issue/ })).toBeVisible();
+  await page.keyboard.press('c');
+  const dialog = page.getByRole('dialog', { name: 'New issue' });
+  const title = dialog.getByRole('textbox', { name: 'Title' });
+  await title.fill('Goes to the chosen one');
+  await title.press('Enter');
+  const project = dialog.getByRole('combobox', { name: 'Project' });
+  await expect(project).toBeFocused();
+  await expect(project).toHaveAccessibleDescription(/Required/);
+
+  await choose(project, `${key} · Chosen`);
+  await expect(dialog.getByRole('combobox', { name: 'Status' })).toHaveValue(
+    'Backlog',
+  );
+  await dialog.getByRole('button', { name: 'Create issue' }).click();
+  await expect(dialog).toBeHidden();
+  const row = rows(page).filter({ hasText: `${key}-1` });
+  await expect(row).toContainText('Goes to the chosen one');
+  await expect(row.getByRole('link')).toBeFocused();
+});
+
+test('the issues of all projects fit 320 px and their filters meet WCAG AA', async ({
+  page,
+}) => {
+  const key = await createProject(page, 'Narrow all');
+  await createIssue(page, key, { title: 'Narrow' });
+  await page.goto(`/issues?project=${key}&status=backlog`);
+  await expect(rows(page)).toHaveCount(1);
+  await settle(page);
+  for (const chip of await page.locator('.filters button').all()) {
+    expect(await chip.evaluate(measureContrast)).toBeGreaterThanOrEqual(4.5);
+  }
+  await page.setViewportSize({ width: 320, height: 640 });
+  expect(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    ),
+  ).toBeLessThanOrEqual(0);
 });
 
 test('on a wide screen the list uses the whole width, the issue text a readable line', async ({

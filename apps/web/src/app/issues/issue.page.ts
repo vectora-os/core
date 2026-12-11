@@ -65,7 +65,6 @@ import { revealErrors } from '../auth/form-a11y';
 import { PageCommands } from '../command-palette/page-commands';
 
 import { VecMarkdown } from '../markdown/markdown';
-import { LastProject } from '../projects/last-project';
 import { IdempotentAttempt, ProjectsApi } from '../projects/projects.api';
 import { IssueConflictDialog } from './conflict-dialog';
 import { dialogsClosed } from './dialog-focus';
@@ -136,7 +135,6 @@ export class IssuePage {
   private readonly document = inject(DOCUMENT);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
-  private readonly lastProject = inject(LastProject);
   private readonly attempt = new IdempotentAttempt();
   private readonly relationsBlock = viewChild(IssueRelations);
 
@@ -338,7 +336,6 @@ export class IssuePage {
       this.history.set(history);
       this.show(issue);
       this.state.set('ready');
-      this.lastProject.set(project.key);
       // An old key, a UUID or another case: the address shows the current key (VX-ADR-34).
       if (ref !== issue.key) {
         void this.router

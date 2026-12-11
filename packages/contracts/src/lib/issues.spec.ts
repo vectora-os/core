@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import {
+  AllIssuesQuery,
   CreateIssueRequest,
   IssueListQuery,
   UpdateIssueRequest,
@@ -61,6 +62,42 @@ describe('issue contracts', () => {
     ]) {
       expect(
         IssueListQuery.safeParse(query).success,
+        JSON.stringify(query),
+      ).toBe(false);
+    }
+  });
+
+  it('reads the filters across projects and refuses unknown values', () => {
+    expect(
+      AllIssuesQuery.parse({
+        project: `VX,${STATUS}`,
+        department: 'eng',
+        statusType: 'started',
+        priority: 'urgent,none',
+        assignee: `me,none,${OTHER}`,
+        creator: 'me',
+        before: OTHER,
+      }),
+    ).toEqual({
+      project: ['VX', STATUS],
+      department: ['eng'],
+      statusType: ['started'],
+      priority: ['urgent', 'none'],
+      assignee: ['me', 'none', OTHER],
+      creator: ['me'],
+      limit: 50,
+      before: OTHER,
+    });
+    for (const query of [
+      { project: 'a b' },
+      { statusType: 'todo' },
+      { priority: 'p0' },
+      { assignee: 'you' },
+      { creator: 'none' },
+      { before: '9' },
+    ]) {
+      expect(
+        AllIssuesQuery.safeParse(query).success,
         JSON.stringify(query),
       ).toBe(false);
     }

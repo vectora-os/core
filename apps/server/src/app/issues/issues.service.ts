@@ -3,6 +3,8 @@ import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import { apiError } from '../http/api-error.js';
 import { authorize, projectScope, type UserPrincipal } from '@vectora-os/authz';
 import {
+  type AllIssuesQuery,
+  type AllIssuesResponse,
   type CreateIssueRequest,
   formatObjectKey,
   type Issue,
@@ -23,7 +25,18 @@ import {
   issueStatusHistory,
   project,
 } from '@vectora-os/db';
-import { and, asc, count, desc, eq, inArray, lt, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  inArray,
+  isNull,
+  lt,
+  or,
+  sql,
+} from 'drizzle-orm';
 import { DATABASE } from '../database/database.module.js';
 import type { Tx } from '../idempotency/idempotency.service.js';
 import { ObjectKeysService } from '../object-keys/object-keys.service.js';
@@ -191,6 +204,85 @@ export class IssuesService {
       issues: page.map(({ row, status }) => toIssue(row, owner.key, status)),
       nextBefore:
         rows.length > query.limit ? (page.at(-1)?.row.number ?? null) : null,
+    };
+  }
+
+  /**
+   * The issues of every project the caller can read, newest first (VX-129). Ids are UUIDv7, so they
+   * sort by creation and the last one of a page is where the next starts.
+   */
+  async listAll(
+    principal: UserPrincipal,
+    query: AllIssuesQuery,
+  ): Promise<AllIssuesResponse> {
+    const scope = projectScope(principal, 'issue.read');
+    // A user's scope is always a list of projects; anything else shows nothing rather than all.
+    const readable = scope.kind === 'projects' ? scope.projectIds : [];
+    let projectIds = readable;
+    if (query.department.length > 0) {
+      const found = await Promise.all(
+        query.department.map((ref) => this.projects.departmentId(ref)),
+      );
+      // By the caller's own roles, so a department they have none in says nothing about itself.
+      projectIds = projectIds.filter((id) =>
+        found.includes(principal.projectDepartments[id] ?? 'none'),
+      );
+    }
+    if (query.project.length > 0) {
+      const found = await Promise.all(
+        query.project.map((ref) => this.projects.resolveId(ref)),
+      );
+      projectIds = projectIds.filter((id) => found.includes(id));
+    }
+    const people = await this.projects.peopleOf(readable);
+    if (projectIds.length === 0)
+      return { issues: [], nextBefore: null, people };
+
+    const person = (value: string) =>
+      value === 'me' ? principal.userId : value.toLowerCase();
+    const assignees = query.assignee.filter((a) => a !== 'none').map(person);
+    const rows = await this.db
+      .select({ row: issue, projectKey: project.key, status: issueStatus })
+      .from(issue)
+      .innerJoin(project, eq(project.id, issue.projectId))
+      .innerJoin(issueStatus, eq(issueStatus.id, issue.statusId))
+      .where(
+        and(
+          inArray(issue.projectId, projectIds),
+          query.statusType.length > 0
+            ? inArray(issueStatus.type, query.statusType)
+            : undefined,
+          query.priority.length > 0
+            ? inArray(issue.priority, query.priority)
+            : undefined,
+          query.assignee.length > 0
+            ? or(
+                query.assignee.includes('none')
+                  ? isNull(issue.assigneeId)
+                  : undefined,
+                assignees.length > 0
+                  ? inArray(issue.assigneeId, assignees)
+                  : undefined,
+              )
+            : undefined,
+          query.creator.length > 0
+            ? inArray(issue.createdBy, query.creator.map(person))
+            : undefined,
+          query.before !== undefined
+            ? lt(issue.id, query.before.toLowerCase())
+            : undefined,
+        ),
+      )
+      .orderBy(desc(issue.id))
+      .limit(query.limit + 1);
+    const page = rows.slice(0, query.limit);
+    return {
+      issues: page.map(({ row, projectKey, status }) =>
+        toIssue(row, projectKey, status),
+      ),
+      nextBefore:
+        rows.length > query.limit ? (page.at(-1)?.row.id ?? null) : null,
+      people,
     };
   }
 

@@ -23,7 +23,6 @@ import {
 } from '@vectora-os/contracts';
 import { AuthService } from '../auth/auth.service';
 import { PageCommands } from '../command-palette/page-commands';
-import { LastProject } from '../projects/last-project';
 import { ProjectsApi } from '../projects/projects.api';
 import { IssueConflictDialog } from './conflict-dialog';
 import { IssuePage, PICK_DELAY_MS, UNASSIGNED } from './issue.page';
@@ -126,7 +125,6 @@ function setup(role: ProjectPerson['role'] = 'member') {
       { userId: ANA.id, email: ANA.email, role: 'owner', inherited: false },
     ]),
   };
-  const lastProject = { get: vi.fn(() => null), set: vi.fn() };
   TestBed.overrideComponent(IssuePage, {
     remove: { imports: [IssueConflictDialog] },
     add: { imports: [StubConflict] },
@@ -140,11 +138,10 @@ function setup(role: ProjectPerson['role'] = 'member') {
       ),
       { provide: IssuesApi, useValue: issues },
       { provide: ProjectsApi, useValue: projects },
-      { provide: LastProject, useValue: lastProject },
       { provide: AuthService, useValue: { user: signal(ME) } },
     ],
   });
-  return { issues, projects, lastProject };
+  return { issues, projects };
 }
 
 async function open(url = '/issues/VX-12') {
@@ -190,7 +187,7 @@ const shown = (root: HTMLElement, field: string) =>
 
 describe('IssuePage', () => {
   it('shows the issue: key and title, Markdown description, properties and status history', async () => {
-    const { lastProject } = setup();
+    setup();
     const { root } = await open();
     expect(text(root.querySelector('h1'))).toBe('VX-12 Fix the login timing');
     expect(TestBed.inject(Title).getTitle()).toBe(
@@ -204,7 +201,6 @@ describe('IssuePage', () => {
     expect(history[1]).toContain(ME.email);
     expect(shown(root, 'status')).toBe('Todo');
     expect(shown(root, 'assignee')).toBe('Unassigned');
-    expect(lastProject.set).toHaveBeenCalledWith('VX');
   });
 
   it('shows a viewer the properties as text, with no way to change them', async () => {

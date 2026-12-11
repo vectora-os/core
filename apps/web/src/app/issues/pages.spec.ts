@@ -11,6 +11,7 @@ import {
 import { RouterTestingHarness } from '@angular/router/testing';
 import { provideTaiga } from '@taiga-ui/core';
 import type {
+  AllIssuesResponse,
   CurrentUser,
   Issue,
   ProjectPerson,
@@ -20,9 +21,8 @@ import { AuthService } from '../auth/auth.service';
 import { PageCommands } from '../command-palette/page-commands';
 import { DepartmentsApi } from '../departments/departments.api';
 import { Workspace } from '../departments/workspace';
-import { LastProject } from '../projects/last-project';
 import { ProjectsApi } from '../projects/projects.api';
-import { IssuesHomePage } from './issues-home.page';
+import { AllIssuesPage, parseFilters } from './all-issues.page';
 import { IssuesApi, type IssueListOptions, type IssuePage } from './issues.api';
 import { NewIssueDialog } from './new-issue-dialog';
 import { ProjectIssuesPage, parseStatusFilter } from './project-issues.page';
@@ -33,7 +33,8 @@ import { S, STATUSES, ref } from './statuses.testing';
 @Component({ selector: 'vec-new-issue-dialog', template: '' })
 class StubDialog {
   readonly open = model(false);
-  readonly projectKey = input.required<string>();
+  readonly projectKey = input<string | null>(null);
+  readonly projects = input<readonly Project[] | null>(null);
   readonly statuses = input<unknown>([]);
   readonly created = output<Issue>();
 }
@@ -112,10 +113,24 @@ function setup(role: ProjectPerson['role'] = 'member') {
       nextBefore: null as number | null,
     })),
     create: vi.fn(),
+    listAll: vi.fn(async (): Promise<AllIssuesResponse> => ({
+      issues: [
+        issue(2, { projectKey: 'CORE', key: 'CORE-2', assigneeId: OTHER.id }),
+        issue(1),
+      ],
+      nextBefore: null,
+      people: [
+        { userId: OTHER.id, email: OTHER.email },
+        { userId: ME.id, email: ME.email },
+      ],
+    })),
     statuses: vi.fn(async () => STATUSES),
   };
-  const lastProject = { get: vi.fn(() => null as string | null), set: vi.fn() };
   TestBed.overrideComponent(ProjectIssuesPage, {
+    remove: { imports: [NewIssueDialog] },
+    add: { imports: [StubDialog] },
+  });
+  TestBed.overrideComponent(AllIssuesPage, {
     remove: { imports: [NewIssueDialog] },
     add: { imports: [StubDialog] },
   });
@@ -124,7 +139,7 @@ function setup(role: ProjectPerson['role'] = 'member') {
       provideTaiga(),
       provideRouter(
         [
-          { path: 'issues', component: IssuesHomePage },
+          { path: 'issues', component: AllIssuesPage },
           { path: 'projects/:projectId/issues', component: ProjectIssuesPage },
           { path: '**', children: [] },
         ],
@@ -133,11 +148,10 @@ function setup(role: ProjectPerson['role'] = 'member') {
       { provide: ProjectsApi, useValue: projects },
       { provide: IssuesApi, useValue: issues },
       { provide: DepartmentsApi, useValue: { list: async () => [] } },
-      { provide: LastProject, useValue: lastProject },
       { provide: AuthService, useValue: { user: signal(ME) } },
     ],
   });
-  return { projects, issues, lastProject };
+  return { projects, issues };
 }
 
 async function open(url: string) {
@@ -164,7 +178,7 @@ describe('parseStatusFilter', () => {
 
 describe('ProjectIssuesPage', () => {
   it('lists issues with key, status and priority as icon and word, assignee and age', async () => {
-    const { lastProject } = setup();
+    setup();
     const { root } = await open('/projects/VX/issues');
     const rows = root.querySelectorAll('li.issue');
     expect(rows).toHaveLength(2);
@@ -179,7 +193,6 @@ describe('ProjectIssuesPage', () => {
     expect(link?.textContent).toBe('Issue 2');
     expect(link?.getAttribute('href')).toBe('/issues/VX-2');
     expect(TestBed.inject(Title).getTitle()).toBe('VX issues · Vectora OS');
-    expect(lastProject.set).toHaveBeenCalledWith('VX');
   });
 
   it('reads the status filter from the URL and asks the server for it', async () => {
@@ -414,36 +427,140 @@ describe('ProjectIssuesPage', () => {
   });
 });
 
-describe('IssuesHomePage', () => {
-  it('opens the issues of the last project the user opened', async () => {
-    const { projects, lastProject } = setup();
-    projects.list.mockResolvedValue([
-      { ...PROJECT, id: 'f1a2b3c4-0000-4000-8000-000000000002', key: 'CORE' },
-      PROJECT,
+describe('AllIssuesPage', () => {
+  const ALL = {
+    project: [],
+    department: [],
+    statusType: [],
+    priority: [],
+    assignee: [],
+    creator: [],
+  };
+  const CORE: Project = { ...PROJECT, id: 'core', key: 'CORE', name: 'Core' };
+
+  async function openAll(url = '/issues', projects = [CORE, PROJECT]) {
+    const mocks = setup();
+    mocks.projects.list.mockResolvedValue(projects);
+    await TestBed.inject(Workspace).refresh();
+    return { ...mocks, ...(await open(url)) };
+  }
+  const stub = (harness: RouterTestingHarness) =>
+    harness.fixture.debugElement.query(By.directive(StubDialog))
+      .componentInstance as StubDialog;
+  const button = (root: Element, label: string) =>
+    [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
+      text(b)?.startsWith(label),
+    ) as HTMLButtonElement;
+  const settle = async (harness: RouterTestingHarness) => {
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+  };
+
+  it('shows the issues of all projects at once', async () => {
+    const { issues, root } = await openAll();
+    expect(TestBed.inject(Router).url).toBe('/issues');
+    expect(issues.listAll).toHaveBeenCalledExactlyOnceWith(ALL);
+    const rows = [...root.querySelectorAll('li.issue')];
+    expect(rows.map((r) => r.getAttribute('data-issue'))).toEqual([
+      'CORE-2',
+      'VX-1',
     ]);
-    lastProject.get.mockReturnValue('VX');
-    await open('/issues');
-    expect(TestBed.inject(Router).url).toBe('/projects/VX/issues');
+    expect(text(rows[0])).toContain(OTHER.email);
   });
 
-  it('opens the only project, and asks which one when there are several', async () => {
-    setup();
-    await open('/issues');
-    expect(TestBed.inject(Router).url).toBe('/projects/VX/issues');
+  it('takes the filters from the address and puts changed ones there', async () => {
+    const { issues, root, harness } = await openAll(
+      '/issues?project=VX&status=started,done&priority=urgent',
+    );
+    expect(issues.listAll).toHaveBeenCalledWith({
+      ...ALL,
+      project: ['VX'],
+      statusType: ['started', 'done'],
+      priority: ['urgent'],
+    });
+    expect(text(button(root, 'Project'))).toBe('Project: VX · Vectora');
+    expect(text(button(root, 'Status'))).toBe('Status: 2');
 
-    TestBed.resetTestingModule();
-    const { projects, lastProject } = setup();
-    projects.list.mockResolvedValue([
-      { ...PROJECT, id: 'f1a2b3c4-0000-4000-8000-000000000002', key: 'CORE' },
+    button(root, 'Assigned to me').click();
+    await settle(harness);
+    expect(issues.listAll).toHaveBeenLastCalledWith(
+      expect.objectContaining({ assignee: ['me'], project: ['VX'] }),
+    );
+    button(root, 'Clear filters').click();
+    await settle(harness);
+    expect(TestBed.inject(Router).url).toBe('/issues');
+    expect(issues.listAll).toHaveBeenLastCalledWith(ALL);
+  });
+
+  it('ignores values in the address that cannot be filters', () => {
+    const params = new Map([
+      ['project', 'VX,vx,a b,VX'],
+      ['status', 'todo,done'],
+      ['priority', 'p0'],
+      ['assignee', `me,you,${OTHER.id}`],
+      ['creator', 'none'],
+    ]);
+    expect(parseFilters({ get: (k) => params.get(k) ?? null })).toEqual({
+      ...ALL,
+      project: ['VX'],
+      statusType: ['done'],
+      assignee: ['me', OTHER.id],
+    });
+  });
+
+  it('creates where the user may, starting with the filtered project', async () => {
+    const { harness, root } = await openAll('/issues?project=VX', [
+      { ...CORE, role: 'viewer' },
       PROJECT,
     ]);
-    // A project the user no longer has a role in is ignored.
-    lastProject.get.mockReturnValue('GONE');
-    const { root } = await open('/issues');
-    expect(TestBed.inject(Router).url).toBe('/issues');
-    const links = [...root.querySelectorAll('li a')].map((a) =>
-      a.getAttribute('href'),
+    button(root, 'New issue').click();
+    harness.detectChanges();
+    const dialog = stub(harness);
+    expect(dialog.open()).toBe(true);
+    expect(dialog.projects()?.map((p) => p.key)).toEqual(['VX']);
+    expect(dialog.projectKey()).toBe('VX');
+  });
+
+  it('loads again after a creation, and says when the filters hide the new issue', async () => {
+    const { harness, root, issues } = await openAll('/issues?priority=high');
+    stub(harness).created.emit(issue(9));
+    await settle(harness);
+    expect(issues.listAll).toHaveBeenCalledTimes(2);
+    expect(text(root)).toContain('VX-9 created. The filters hide it.');
+
+    stub(harness).created.emit(issue(1));
+    await settle(harness);
+    expect(text(root)).not.toContain('The filters hide it');
+    expect(text(root)).toContain('VX-1 created');
+  });
+
+  it('offers no creation to someone who only reads', async () => {
+    const { root, harness } = await openAll('/issues', [
+      { ...PROJECT, role: 'viewer' },
+    ]);
+    expect(text(root)).not.toContain('New issue');
+    document.body.dispatchEvent(
+      new KeyboardEvent('keydown', { code: 'KeyC', bubbles: true }),
     );
-    expect(links).toEqual(['/projects/CORE/issues', '/projects/VX/issues']);
+    expect(stub(harness).open()).toBe(false);
+  });
+
+  it('says so when nothing matches, and when loading fails', async () => {
+    const { root, harness, issues } = await openAll('/issues?priority=low');
+    issues.listAll.mockResolvedValue({
+      issues: [],
+      nextBefore: null,
+      people: [],
+    });
+    button(root, 'Assigned to me').click();
+    await settle(harness);
+    expect(text(root)).toContain('No issues match the filters');
+
+    issues.listAll.mockRejectedValue(new HttpErrorResponse({ status: 0 }));
+    button(root, 'Clear filters').click();
+    await settle(harness);
+    expect(text(root.querySelector('[role="alert"]') as Element)).toContain(
+      'Cannot reach the server',
+    );
   });
 });

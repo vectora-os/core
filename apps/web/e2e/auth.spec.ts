@@ -23,7 +23,7 @@ test('a signed-out visitor lands on sign-in and comes back after signing in', as
   await page.getByRole('button', { name: 'Sign in' }).click();
 
   await expect(page).toHaveURL(/\/issues$/);
-  await expect(page.getByText(ADMIN.email)).toBeVisible();
+  await expect(page.locator('.account .user')).toContainText(ADMIN.email);
 });
 
 test('a wrong password shows an alert and keeps the visitor out', async ({

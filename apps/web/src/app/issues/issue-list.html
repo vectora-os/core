@@ -1,0 +1,97 @@
+<ul
+  [attr.aria-label]="t('issues.title')"
+  class="panel list issues"
+  vecList
+  #list="vecList"
+  [attr.aria-busy]="busy()"
+  [class.list_busy]="busy()"
+>
+  @for (issue of issues(); track issue.id) {
+  <li
+    class="row item issue"
+    [attr.data-issue]="issue.key"
+    [class.item_selected]="list.isSelected(issue.id)"
+    [vecListRow]="issue.id"
+  >
+    <!-- Out of the tab order: x selects from the keyboard (hint below the list). -->
+    <label class="select-target">
+      <input
+        class="select"
+        tabindex="-1"
+        type="checkbox"
+        [attr.aria-label]="t('issues.select', { key: issue.key })"
+        [checked]="list.isSelected(issue.id)"
+        (click)="list.toggle(issue.id, $event.shiftKey)"
+      />
+    </label>
+    <span class="key issue-key">{{ issue.key }}</span>
+    <span class="status">
+      <tui-icon
+        class="status-icon"
+        [class]="'status_' + issue.status.color"
+        [icon]="statusIcon[issue.status.type]"
+      />
+      <span class="status-label">{{ issue.status.name }}</span>
+    </span>
+    <a
+      class="row-link issue-title"
+      vecListPrimary
+      [routerLink]="['/issues', issue.key]"
+      >{{ issue.title }}</a
+    >
+    <span class="meta">
+      <span class="priority" [class.priority_none]="issue.priority === 'none'">
+        <tui-icon
+          class="priority-icon"
+          [class]="'priority_' + issue.priority"
+          [icon]="priorityIcon[issue.priority]"
+        />
+        <span class="priority-label"
+          >{{ t(priorityLabel[issue.priority]) }}</span
+        >
+      </span>
+      @if (assignee(issue); as email) {
+      <span class="assignee" [title]="email">
+        <span class="avatar avatar_s" aria-hidden="true"
+          >{{ email.charAt(0).toUpperCase() }}</span
+        >
+        <span class="assignee-email">{{ email }}</span>
+      </span>
+      } @else {
+      <span class="assignee assignee_none">{{ t('issue.unassigned') }}</span>
+      }
+      <time class="updated" [attr.datetime]="issue.updatedAt">
+        {{ updated(issue.updatedAt) }}
+      </time>
+    </span>
+  </li>
+  }
+</ul>
+<ng-content />
+<p class="list-hint">
+  <span><kbd>J</kbd><kbd>K</kbd>{{ t('hint.move') }}</span>
+  <span><kbd>X</kbd>{{ t('hint.select') }}</span>
+  <span><kbd>Enter</kbd>{{ t('hint.open') }}</span>
+  @if (canCreate()) {
+  <span><kbd>C</kbd>{{ t('hint.newIssue') }}</span>
+  }
+</p>
+<vec-bulk-bar
+  [clearLabel]="t('bulk.clear')"
+  [count]="list.selected().length"
+  [countLabel]="t('bulk.count', { count: list.selected().length })"
+  [label]="t('bulk.label')"
+  (cleared)="list.clear(); list.focusActive()"
+>
+  <button
+    appearance="secondary-grayscale"
+    class="bulk-action"
+    iconStart="@tui.copy"
+    size="xs"
+    tuiButton
+    type="button"
+    (click)="copyKeys(list.selected())"
+  >
+    {{ t('issues.copyKeys') }}
+  </button>
+</vec-bulk-bar>

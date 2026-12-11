@@ -54,6 +54,9 @@ import { I18n } from '../i18n/i18n';
     }
     <ng-template #list>
       <tui-data-list [attr.aria-label]="t('issues.chooseProject')">
+        <button role="menuitem" tuiOption type="button" (click)="chooseAll()">
+          {{ t('issues.allProjects') }}
+        </button>
         @for (group of groups(); track group.department?.id ?? 'none') {
           <tui-opt-group
             [attr.aria-label]="group.department?.name ?? t('tree.none')"
@@ -111,6 +114,11 @@ export class ProjectSwitch {
     this.open.set(open);
     // Someone else may have added a project since the sidebar loaded them.
     if (open) void this.workspace.refresh();
+  }
+
+  protected chooseAll(): void {
+    this.open.set(false);
+    void this.router.navigate(['/issues']).catch(() => undefined);
   }
 
   /** Goes to the project's issues; focus goes back to the button. */
