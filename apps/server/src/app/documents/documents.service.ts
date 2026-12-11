@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
-import { authorize, type UserPrincipal } from '@vectora-os/authz';
+import { authorize, projectScope, type UserPrincipal } from '@vectora-os/authz';
 import {
+  type AllDocumentsQuery,
+  type AllDocumentsResponse,
   type CreateDocumentRequest,
   type Document,
   type DocumentListQuery,
@@ -14,6 +16,7 @@ import {
   isUuid,
   parseObjectKey,
   type RestoreDocumentRequest,
+  type UndeleteDocumentRequest,
   type UpdateDocumentRequest,
 } from '@vectora-os/contracts';
 import {
@@ -22,7 +25,17 @@ import {
   documentVersion,
   project,
 } from '@vectora-os/db';
-import { and, desc, eq, lt, type SQL } from 'drizzle-orm';
+import {
+  and,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
 import { DATABASE } from '../database/database.module.js';
 import type { Executor } from '../database/executor.js';
 import { apiError } from '../http/api-error.js';
@@ -43,11 +56,16 @@ const SUMMARY = {
   createdAt: document.createdAt,
   updatedBy: documentVersion.createdBy,
   updatedAt: documentVersion.createdAt,
+  deletedAt: document.deletedAt,
 };
 
-type SummaryRow = Omit<DocumentSummary, 'key' | 'createdAt' | 'updatedAt'> & {
+type SummaryRow = Omit<
+  DocumentSummary,
+  'key' | 'createdAt' | 'updatedAt' | 'deletedAt'
+> & {
   createdAt: Date;
   updatedAt: Date;
+  deletedAt: Date | null;
 };
 
 function toSummary(row: SummaryRow): DocumentSummary {
@@ -67,8 +85,13 @@ function toSummary(row: SummaryRow): DocumentSummary {
     createdAt: row.createdAt.toISOString(),
     updatedBy: row.updatedBy,
     updatedAt: row.updatedAt.toISOString(),
+    deletedAt: row.deletedAt?.toISOString() ?? null,
   };
 }
+
+/** Documents that are there, and those that were deleted. */
+const LIVE = isNull(document.deletedAt);
+export const DELETED = isNotNull(document.deletedAt);
 
 /** The versions of a document, as its history lists them. */
 const VERSION = {
@@ -93,7 +116,8 @@ const toVersion = (
  * Documents module (VX-16): owns `document` and `document_version`. A document is found by key
  * (`VX-DOC-7`, any case), UUID or old key; each operation is authorized on its project
  * (`document.read`, `document.write`), and a forbidden document answers like a missing one. A change
- * adds a version; a version is never changed.
+ * adds a version; a version is never changed. A deleted document is like a missing one until it is
+ * brought back.
  */
 @Injectable()
 export class DocumentsService {
@@ -123,6 +147,7 @@ export class DocumentsService {
       .where(
         and(
           eq(document.projectId, projectId),
+          isNull(document.deletedAt),
           query.before === undefined
             ? undefined
             : lt(document.number, query.before),
@@ -138,13 +163,71 @@ export class DocumentsService {
     };
   }
 
+  /**
+   * The documents of every project the caller can read, newest first: ids are UUIDv7, so they sort
+   * by creation. Deleted ones are for those who may bring them back.
+   */
+  async listAll(
+    principal: UserPrincipal,
+    query: AllDocumentsQuery,
+  ): Promise<AllDocumentsResponse> {
+    const projects = (action: 'document.read' | 'document.write') => {
+      const scope = projectScope(principal, action);
+      // A user's scope is always a list; anything else shows nothing rather than all.
+      return scope.kind === 'projects' ? scope.projectIds : [];
+    };
+    let projectIds = projects(
+      query.deleted ? 'document.write' : 'document.read',
+    );
+    if (query.project.length > 0) {
+      const found = await Promise.all(
+        query.project.map((ref) => this.projects.resolveId(ref)),
+      );
+      projectIds = projectIds.filter((id) => found.includes(id));
+    }
+    const people = await this.projects.peopleOf(projects('document.read'));
+    if (projectIds.length === 0) {
+      return { documents: [], nextBefore: null, people };
+    }
+    const rows = await this.db
+      .select(SUMMARY)
+      .from(document)
+      .innerJoin(project, eq(project.id, document.projectId))
+      .innerJoin(documentVersion, this.current())
+      .where(
+        and(
+          inArray(document.projectId, projectIds),
+          query.deleted
+            ? isNotNull(document.deletedAt)
+            : isNull(document.deletedAt),
+          query.before === undefined
+            ? undefined
+            : lt(document.id, query.before.toLowerCase()),
+        ),
+      )
+      .orderBy(desc(document.id))
+      .limit(query.limit + 1);
+    const page = rows.slice(0, query.limit);
+    return {
+      documents: page.map(toSummary),
+      nextBefore: rows.length > query.limit ? (page.at(-1)?.id ?? null) : null,
+      people,
+    };
+  }
+
   async get(principal: UserPrincipal, ref: string): Promise<Document> {
     return this.readable(principal, ref);
   }
 
-  /** The id for a key, UUID or old key, or `undefined`; no authorization (idempotency scope). */
+  /**
+   * The id for a key, UUID or old key, or `undefined`; no authorization (idempotency scope). Also of a
+   * deleted document, so a repeat of its deletion finds the stored answer.
+   */
   async idOf(ref: string): Promise<string | undefined> {
-    return (await this.find(ref))?.id;
+    return (
+      (await this.find(ref, this.db)) ??
+      (await this.find(ref, this.db, DELETED))
+    )?.id;
   }
 
   async versions(
@@ -196,8 +279,9 @@ export class DocumentsService {
     principal: UserPrincipal,
     ref: string,
     db: Executor,
+    which: SQL = LIVE,
   ): Promise<Document> {
-    const found = await this.readable(principal, ref, db);
+    const found = await this.readable(principal, ref, db, which);
     ensureAllowed(
       authorize(principal, {
         action: 'document.write',
@@ -274,6 +358,37 @@ export class DocumentsService {
     });
   }
 
+  async delete(
+    tx: Tx,
+    principal: UserPrincipal,
+    ref: string,
+    expectedVersion: number,
+  ): Promise<void> {
+    const { id } = await this.writable(principal, ref, tx);
+    await this.lock(tx, id, expectedVersion);
+    await tx
+      .update(document)
+      .set({ deletedAt: sql`now()`, deletedBy: principal.userId })
+      .where(eq(document.id, id));
+    this.logger.log(`document ${id} deleted by user ${principal.userId}`);
+  }
+
+  async undelete(
+    tx: Tx,
+    principal: UserPrincipal,
+    ref: string,
+    input: UndeleteDocumentRequest,
+  ): Promise<Document> {
+    const { id } = await this.writable(principal, ref, tx, DELETED);
+    await this.lock(tx, id, input.expectedVersion, DELETED);
+    await tx
+      .update(document)
+      .set({ deletedAt: null, deletedBy: null })
+      .where(eq(document.id, id));
+    this.logger.log(`document ${id} brought back by user ${principal.userId}`);
+    return this.load(tx, id);
+  }
+
   /**
    * Adds a version to a locked document. One that says the same as the current adds nothing: the
    * history shows changes.
@@ -310,13 +425,14 @@ export class DocumentsService {
     tx: Tx,
     id: string,
     expectedVersion: number,
+    which: SQL = LIVE,
   ): Promise<Document> {
     await tx
       .select({ id: document.id })
       .from(document)
       .where(eq(document.id, id))
       .for('no key update');
-    const current = await this.load(tx, id);
+    const current = await this.load(tx, id, which);
     if (current.version !== expectedVersion) {
       throw apiError(HttpStatus.CONFLICT, 'VERSION_CONFLICT', {
         extra: { currentVersion: current.version },
@@ -325,8 +441,12 @@ export class DocumentsService {
     return current;
   }
 
-  private async load(db: Executor, id: string): Promise<Document> {
-    const found = await this.one(db, eq(document.id, id));
+  private async load(
+    db: Executor,
+    id: string,
+    which: SQL = LIVE,
+  ): Promise<Document> {
+    const found = await this.one(db, and(eq(document.id, id), which));
     if (!found) throw apiError(HttpStatus.NOT_FOUND, 'DOCUMENT_NOT_FOUND');
     return found;
   }
@@ -352,8 +472,9 @@ export class DocumentsService {
     principal: UserPrincipal,
     ref: string,
     db: Executor = this.db,
+    which: SQL = LIVE,
   ): Promise<Document> {
-    const found = await this.find(ref, db);
+    const found = await this.find(ref, db, which);
     if (
       !found ||
       !authorize(principal, {
@@ -369,21 +490,28 @@ export class DocumentsService {
   /** By key, UUID or old key. No authorization: callers authorize what they get. */
   private async find(
     ref: string,
-    db: Executor = this.db,
+    db: Executor,
+    which: SQL = LIVE,
   ): Promise<Document | undefined> {
     const key = parseObjectKey(ref);
     if (key?.kind === 'document') {
       const hit = await this.one(
         db,
-        and(eq(project.key, key.projectKey), eq(document.number, key.number)),
+        and(
+          eq(project.key, key.projectKey),
+          eq(document.number, key.number),
+          which,
+        ),
       );
       if (hit) return hit;
       // Not current: maybe the key the document had before it moved (VX-ADR-34).
       const target = await this.keys.resolveAlias(ref, 'document', db);
-      return target ? this.one(db, eq(document.id, target)) : undefined;
+      return target
+        ? this.one(db, and(eq(document.id, target), which))
+        : undefined;
     }
     return isUuid(ref)
-      ? this.one(db, eq(document.id, ref.toLowerCase()))
+      ? this.one(db, and(eq(document.id, ref.toLowerCase()), which))
       : undefined;
   }
 

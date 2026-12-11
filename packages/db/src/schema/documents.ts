@@ -35,6 +35,11 @@ export const document = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
+    /** Deleted documents keep their rows, so they can be brought back and their keys stay taken. */
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    deletedBy: uuid('deleted_by').references(() => appUser.id, {
+      onDelete: 'set null',
+    }),
   },
   (t) => [
     uniqueIndex('document_project_id_number_key').on(t.projectId, t.number),

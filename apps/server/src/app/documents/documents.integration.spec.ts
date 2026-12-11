@@ -48,7 +48,8 @@ interface Body {
   documents: DocumentSummary[];
   version: DocumentVersion;
   versions: DocumentVersion[];
-  nextBefore: number | null;
+  nextBefore: number | string | null;
+  people: { userId: string; email: string }[];
 }
 interface Reply {
   status: number;
@@ -441,6 +442,117 @@ describe('documents (VX-16)', () => {
     expect(huge.status).toBe(413);
   });
 
+  it('a deleted document is gone until it is brought back, as it was', async () => {
+    const { key, id } = await create({ title: 'Gone', body: 'text' });
+    const path = `/documents/${key}`;
+    await ok(call(member, 'PATCH', path, { body: 'v2', expectedVersion: 1 }));
+    const stale = await call(member, 'DELETE', `${path}?expectedVersion=1`);
+    expect(stale.body.code).toBe('VERSION_CONFLICT');
+    expect((await call(member, 'DELETE', path)).status).toBe(400);
+    expect(
+      (await call(viewer, 'DELETE', `${path}?expectedVersion=2`)).status,
+    ).toBe(403);
+
+    const idempotencyKey = randomUUID();
+    for (let i = 0; i < 2; i++) {
+      const deleted = await call(
+        member,
+        'DELETE',
+        `${path}?expectedVersion=2`,
+        undefined,
+        idempotencyKey,
+      );
+      expect(deleted.status).toBe(204);
+    }
+    for (const [method, at, body] of [
+      ['GET', path],
+      ['GET', `/documents/${id}`],
+      ['GET', `${path}/versions`],
+      ['GET', `${path}/versions/1`],
+      ['PATCH', path, { body: 'x', expectedVersion: 2 }],
+      ['POST', `${path}/restore`, { version: 1, expectedVersion: 2 }],
+      ['DELETE', `${path}?expectedVersion=2`],
+    ] as [string, string, object?][]) {
+      const reply = await call(member, method, at, body);
+      expect(reply.status, `${method} ${at}`).toBe(404);
+      expect(reply.body.code).toBe('DOCUMENT_NOT_FOUND');
+    }
+    const listed = async (who: Browser, query = '') =>
+      (await ok(call(who, 'GET', `/documents${query}`))).documents.map(
+        (d) => d.key,
+      );
+    expect(await listed(member)).not.toContain(key);
+    const project = await ok(call(member, 'GET', '/projects/VX/documents'));
+    expect(project.documents.map((d) => d.key)).not.toContain(key);
+    expect(await listed(member, '?deleted=true')).toContain(key);
+    // Those who cannot bring it back do not see it.
+    expect(await listed(viewer, '?deleted=true')).toEqual([]);
+
+    const undelete = (who: Browser, expectedVersion: number) =>
+      call(who, 'POST', `${path}/undelete`, { expectedVersion });
+    expect((await undelete(viewer, 2)).status).toBe(403);
+    expect((await undelete(outsider, 2)).status).toBe(404);
+    expect((await undelete(member, 1)).body.code).toBe('VERSION_CONFLICT');
+    const { document } = await ok(undelete(member, 2));
+    expect(document).toMatchObject({
+      key,
+      body: 'v2',
+      version: 2,
+      deletedAt: null,
+    });
+    expect((await undelete(member, 2)).status).toBe(404);
+    const { versions } = await ok(call(viewer, 'GET', `${path}/versions`));
+    expect(versions).toHaveLength(2);
+  });
+
+  it('a deleted document keeps its key', async () => {
+    const { key, number } = await create({ title: 'Taken' });
+    await ok(
+      call(member, 'DELETE', `/documents/${key}?expectedVersion=1`),
+      204,
+    );
+    expect((await create({ title: 'Next' })).number).toBe(number + 1);
+  });
+
+  it('lists the documents of every project with a role, and no others', async () => {
+    await create({ title: 'Mine' }, 'CORE', owner);
+    const all = await ok(call(owner, 'GET', '/documents?limit=200'));
+    const keys = all.documents.map((d) => d.key);
+    expect(keys.some((k) => k.startsWith('VX-'))).toBe(true);
+    expect(keys.some((k) => k.startsWith('CORE-'))).toBe(true);
+    expect(all.documents[0]?.title).toBe('Mine');
+
+    const own = await ok(call(member, 'GET', '/documents?limit=200'));
+    expect(own.documents.every((d) => d.projectKey === 'VX')).toBe(true);
+    expect(JSON.stringify(own.people)).not.toContain('outsider');
+    for (const query of ['project=CORE', 'project=NOSUCH']) {
+      const none = await ok(call(member, 'GET', `/documents?${query}`));
+      expect(none.documents, query).toEqual([]);
+    }
+    const filtered = await ok(
+      call(owner, 'GET', '/documents?project=core,nosuch&limit=1'),
+    );
+    expect(filtered.documents.map((d) => d.title)).toEqual(['Mine']);
+    const next = await ok(
+      call(
+        owner,
+        'GET',
+        `/documents?project=core&before=${filtered.nextBefore}`,
+      ),
+    );
+    expect(next.documents.map((d) => d.title)).not.toContain('Mine');
+    for (const who of [outsider, admin]) {
+      expect(await ok(call(who, 'GET', '/documents'))).toEqual({
+        documents: [],
+        nextBefore: null,
+        people: [],
+      });
+    }
+    expect((await call(owner, 'GET', '/documents?deleted=yes')).status).toBe(
+      400,
+    );
+  });
+
   it('roles: a viewer reads; without a role nothing can be told from what does not exist', async () => {
     const { key, id } = await create({ title: 'Private' });
     const requests = (ref: string, project: string) =>
@@ -449,6 +561,8 @@ describe('documents (VX-16)', () => {
         ['POST', `/projects/${project}/documents`, { title: 'x' }],
         ['GET', `/documents/${ref}`],
         ['PATCH', `/documents/${ref}`, { title: 'x', expectedVersion: 1 }],
+        ['DELETE', `/documents/${ref}?expectedVersion=1`],
+        ['POST', `/documents/${ref}/undelete`, { expectedVersion: 1 }],
         ['GET', `/documents/${ref}/versions`],
         ['GET', `/documents/${ref}/versions/1`],
         ['GET', `/documents/${ref}/versions/zero`],
@@ -463,7 +577,8 @@ describe('documents (VX-16)', () => {
     for (const [method, path, body] of requests(key, 'VX')) {
       answers.push((await call(viewer, method, path, body)).status);
     }
-    expect(answers).toEqual([200, 403, 200, 403, 200, 200, 404, 403]);
+    // Not deleted, so there is nothing to bring back: 404.
+    expect(answers).toEqual([200, 403, 200, 403, 403, 404, 200, 200, 404, 403]);
 
     for (const who of [outsider, admin]) {
       for (const ref of [key, id]) {

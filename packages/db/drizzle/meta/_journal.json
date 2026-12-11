@@ -71,6 +71,13 @@
       "when": 1797006193728,
       "tag": "0009_documents",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797008463897,
+      "tag": "0010_document_deletion",
+      "breakpoints": true
     }
   ]
 }

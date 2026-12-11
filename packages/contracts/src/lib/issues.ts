@@ -9,6 +9,7 @@ import {
   ISSUE_TITLE_MAX_LENGTH,
 } from './issue-constants.js';
 import { IssueStatusRef, IssueStatusType } from './issue-statuses.js';
+import { commaList, KeyOrId } from './query.js';
 
 /**
  * Issues (VX-23, VX-121). An issue has a UUID inside and a key outside (`VX-12`, VX-ADR-34); every
@@ -58,15 +59,6 @@ export const CreateIssueRequest = z.object({
 });
 export type CreateIssueRequest = z.infer<typeof CreateIssueRequest>;
 
-/** `a,b,c` → `[a, b, c]`; absent or empty → `[]`. */
-function commaList<T extends z.ZodType<unknown, string>>(item: T) {
-  return z
-    .string()
-    .optional()
-    .transform((value) => (value ? value.split(',') : []))
-    .pipe(z.array(item));
-}
-
 /**
  * `GET /api/projects/:projectId/issues`: newest first. `status` is one status id of the project or
  * several separated by commas, `statusType` one type or several; an issue matches any of the listed
@@ -84,9 +76,6 @@ export const IssueListQuery = z.object({
   before: z.coerce.number().int().positive().optional(),
 });
 export type IssueListQuery = z.infer<typeof IssueListQuery>;
-
-/** A project or department by its key, in any case, or its UUID. */
-const KeyOrId = z.string().regex(/^[0-9a-z-]{1,36}$/i);
 
 /**
  * `GET /api/issues`: the issues of every project the caller has a role in, newest first (VX-129).
