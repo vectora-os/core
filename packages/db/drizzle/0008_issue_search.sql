@@ -1,0 +1,1 @@
+CREATE INDEX "issue_search_idx" ON "issue" USING gin (to_tsvector('simple', "title" || ' ' || "description"));

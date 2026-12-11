@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import { apiError } from '../http/api-error.js';
-import { authorize, projectScope, type UserPrincipal } from '@vectora-os/authz';
+import {
+  authorize,
+  type ProjectScope,
+  projectScope,
+  type UserPrincipal,
+} from '@vectora-os/authz';
 import {
   type AllIssuesQuery,
   type AllIssuesResponse,
@@ -13,6 +18,7 @@ import {
   type IssueListQuery,
   type IssuePriority,
   type IssueProgressResponse,
+  type IssueSearchInput,
   type IssueStatusType,
   isUuid,
   parseObjectKey,
@@ -21,6 +27,7 @@ import {
 import {
   type Database,
   issue,
+  issueSearchVector,
   issueStatus,
   issueStatusHistory,
   project,
@@ -35,6 +42,7 @@ import {
   isNull,
   lt,
   or,
+  type SQL,
   sql,
 } from 'drizzle-orm';
 import { DATABASE } from '../database/database.module.js';
@@ -70,6 +78,19 @@ function toIssue(row: IssueRow, projectKey: string, status: StatusRow): Issue {
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
+}
+
+/**
+ * The text someone looks for as a Postgres query: every word, or a longer one that begins with it.
+ * Quoted, so whatever is typed is words and never an operator; a word of punctuation matches nothing.
+ */
+function searchQuery(text: string): string {
+  return text
+    .replace(/[\0'\\]/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => `'${word}':*`)
+    .join(' & ');
 }
 
 /**
@@ -241,48 +262,97 @@ export class IssuesService {
     const person = (value: string) =>
       value === 'me' ? principal.userId : value.toLowerCase();
     const assignees = query.assignee.filter((a) => a !== 'none').map(person);
+    const page = await this.newest(
+      and(
+        inArray(issue.projectId, projectIds),
+        query.statusType.length > 0
+          ? inArray(issueStatus.type, query.statusType)
+          : undefined,
+        query.priority.length > 0
+          ? inArray(issue.priority, query.priority)
+          : undefined,
+        query.assignee.length > 0
+          ? or(
+              query.assignee.includes('none')
+                ? isNull(issue.assigneeId)
+                : undefined,
+              assignees.length > 0
+                ? inArray(issue.assigneeId, assignees)
+                : undefined,
+            )
+          : undefined,
+        query.creator.length > 0
+          ? inArray(issue.createdBy, query.creator.map(person))
+          : undefined,
+        query.before !== undefined
+          ? lt(issue.id, query.before.toLowerCase())
+          : undefined,
+      ),
+      query.limit,
+    );
+    return { ...page, people };
+  }
+
+  /**
+   * For read ports (MCP, VX-127): the issues of the projects in `scope`, newest first. The scope is
+   * the authorization: the caller got it from `projectScope()`.
+   */
+  async search(
+    scope: ProjectScope,
+    query: Omit<IssueSearchInput, 'project'>,
+  ): Promise<{ issues: Issue[]; nextBefore: string | null }> {
+    // A token may name projects that are no UUIDs (the `demo` fixture): none of them is here.
+    const projectIds =
+      scope.kind === 'all' ? null : scope.projectIds.filter((id) => isUuid(id));
+    if (projectIds?.length === 0) return { issues: [], nextBefore: null };
+    return this.newest(
+      and(
+        projectIds ? inArray(issue.projectId, projectIds) : undefined,
+        query.text === undefined
+          ? undefined
+          : sql`${issueSearchVector(issue)} @@ to_tsquery('simple', ${searchQuery(query.text)})`,
+        query.status.length > 0
+          ? inArray(
+              sql`lower(${issueStatus.name})`,
+              query.status.map((name) => sql`lower(${name})`),
+            )
+          : undefined,
+        query.statusType.length > 0
+          ? inArray(issueStatus.type, query.statusType)
+          : undefined,
+        query.before !== undefined
+          ? lt(issue.id, query.before.toLowerCase())
+          : undefined,
+      ),
+      query.limit,
+    );
+  }
+
+  /** For read ports (MCP): no authorization here, the caller authorizes the issue's project. */
+  async lookup(ref: string): Promise<Issue | undefined> {
+    const found = await this.find(ref);
+    return found && toIssue(found.row, found.projectKey, found.status);
+  }
+
+  /** A page of issues across projects. Ids are UUIDv7: newest first is by id, descending. */
+  private async newest(
+    where: SQL | undefined,
+    limit: number,
+  ): Promise<{ issues: Issue[]; nextBefore: string | null }> {
     const rows = await this.db
       .select({ row: issue, projectKey: project.key, status: issueStatus })
       .from(issue)
       .innerJoin(project, eq(project.id, issue.projectId))
       .innerJoin(issueStatus, eq(issueStatus.id, issue.statusId))
-      .where(
-        and(
-          inArray(issue.projectId, projectIds),
-          query.statusType.length > 0
-            ? inArray(issueStatus.type, query.statusType)
-            : undefined,
-          query.priority.length > 0
-            ? inArray(issue.priority, query.priority)
-            : undefined,
-          query.assignee.length > 0
-            ? or(
-                query.assignee.includes('none')
-                  ? isNull(issue.assigneeId)
-                  : undefined,
-                assignees.length > 0
-                  ? inArray(issue.assigneeId, assignees)
-                  : undefined,
-              )
-            : undefined,
-          query.creator.length > 0
-            ? inArray(issue.createdBy, query.creator.map(person))
-            : undefined,
-          query.before !== undefined
-            ? lt(issue.id, query.before.toLowerCase())
-            : undefined,
-        ),
-      )
+      .where(where)
       .orderBy(desc(issue.id))
-      .limit(query.limit + 1);
-    const page = rows.slice(0, query.limit);
+      .limit(limit + 1);
+    const page = rows.slice(0, limit);
     return {
       issues: page.map(({ row, projectKey, status }) =>
         toIssue(row, projectKey, status),
       ),
-      nextBefore:
-        rows.length > query.limit ? (page.at(-1)?.row.id ?? null) : null,
-      people,
+      nextBefore: rows.length > limit ? (page.at(-1)?.row.id ?? null) : null,
     };
   }
 
