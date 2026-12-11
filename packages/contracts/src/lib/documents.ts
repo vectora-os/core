@@ -118,7 +118,8 @@ export type DocumentListResponse = z.infer<typeof DocumentListResponse>;
  * `GET /api/documents`: the documents of every project the caller has a role in, newest first.
  * `project` is one project or several separated by commas, by key or UUID; one the caller cannot see
  * matches nothing. `deleted=true` lists the deleted ones instead, of the projects where the caller
- * may bring them back (member and above). `text` looks in titles. `before` is `nextBefore` of the previous page.
+ * may bring them back (member and above). `text` looks in titles, and a
+ * document's key or number finds it. `before` is `nextBefore` of the previous page.
  */
 export const AllDocumentsQuery = z.object({
   project: commaList(KeyOrId),

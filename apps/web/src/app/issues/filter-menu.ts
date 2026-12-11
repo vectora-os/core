@@ -10,6 +10,7 @@ import {
 } from '@angular/core';
 import { TuiDataList, TuiDropdown, TuiIcon } from '@taiga-ui/core';
 import { I18n } from '../i18n/i18n';
+import { OptionSearch, SEARCH_ABOVE, matchesQuery } from './option-list';
 
 export interface FilterOption {
   readonly id: string;
@@ -17,10 +18,13 @@ export interface FilterOption {
   readonly icon?: string;
 }
 
-/** One filter: a button that says what it lets through and opens the values, several at a time. */
+/**
+ * One filter: a button that says what it lets through and opens the values, several at a time; more
+ * than ten of them get a search field.
+ */
 @Component({
   selector: 'vec-filter-menu',
-  imports: [TuiDataList, TuiDropdown, TuiIcon],
+  imports: [OptionSearch, TuiDataList, TuiDropdown, TuiIcon],
   template: `
     <button
       class="chip"
@@ -29,14 +33,20 @@ export interface FilterOption {
       [class.chip_on]="selected().length > 0"
       [tuiDropdown]="list"
       [tuiDropdownOpen]="open()"
-      (tuiDropdownOpenChange)="open.set($event)"
+      (tuiDropdownOpenChange)="setOpen($event)"
     >
       <span class="filter-text">{{ text() }}</span>
       <tui-icon class="status-icon" icon="@tui.chevron-down" />
     </button>
     <ng-template #list>
-      <tui-data-list [attr.aria-label]="name()">
-        @for (option of options(); track option.id) {
+      @if (options().length > searchAbove) {
+        <vec-option-search [(query)]="query" />
+      }
+      <tui-data-list
+        [attr.aria-label]="name()"
+        [emptyContent]="t('common.nothingFound')"
+      >
+        @for (option of shown(); track option.id) {
           <button
             role="menuitemcheckbox"
             tuiOption
@@ -56,7 +66,8 @@ export interface FilterOption {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class FilterMenu {
-  private readonly t = inject(I18n).t;
+  protected readonly t = inject(I18n).t;
+  protected readonly searchAbove = SEARCH_ABOVE;
 
   readonly name = input.required<string>();
   readonly options = input.required<readonly FilterOption[]>();
@@ -65,6 +76,18 @@ export class FilterMenu {
   readonly selectedChange = output<string[]>();
 
   protected readonly open = signal(false);
+  protected readonly query = signal('');
+  protected readonly shown = computed(() => {
+    const query = this.query().trim();
+    return query
+      ? this.options().filter((o) => matchesQuery(o.label, query))
+      : this.options();
+  });
+
+  protected setOpen(open: boolean): void {
+    this.open.set(open);
+    if (!open) this.query.set('');
+  }
   protected readonly text = computed(() => {
     const selected = this.selected();
     if (selected.length === 0) return this.name();

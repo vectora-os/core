@@ -215,8 +215,7 @@ export class IssueRelations {
   protected readonly search = async (text: string) => {
     const { issues } = await this.api.listAll(
       { project: [this.projectKey()] },
-      undefined,
-      text,
+      { text },
     );
     const taken = new Set(this.relations().map((r) => r.issue.id));
     return issues.filter((i) => i.id !== this.issueId() && !taken.has(i.id));

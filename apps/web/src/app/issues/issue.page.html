@@ -278,7 +278,11 @@
             tuiSelect
             [attr.aria-busy]="saving() === 'assignee'"
           />
-          <tui-data-list-wrapper *tuiDropdown [items]="assignees()" />
+          <vec-option-list
+            *tuiDropdown
+            [items]="assignees()"
+            [label]="assigneeName"
+          />
         </tui-textfield>
       </label>
     </form>

@@ -9,7 +9,8 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TuiButton, TuiIcon } from '@taiga-ui/core';
-import type { Issue } from '@vectora-os/contracts';
+import type { Issue, IssueSort } from '@vectora-os/contracts';
+import type { MessageKey } from '@vectora-os/i18n';
 import {
   VecBulkBar,
   VecList,
@@ -18,6 +19,47 @@ import {
 } from '@vectora-os/ui';
 import { I18n } from '../i18n/i18n';
 import { PRIORITY_ICON, PRIORITY_LABEL, STATUS_ICON } from './issue-display';
+
+interface Column {
+  readonly field: string;
+  readonly label: MessageKey;
+  /** The order a first press gives. */
+  readonly first: IssueSort;
+  readonly class: string;
+}
+
+const COLUMNS: readonly Column[] = [
+  {
+    field: 'created',
+    label: 'issues.sortKey',
+    first: '-created',
+    class: 'col-key',
+  },
+  {
+    field: 'status',
+    label: 'issue.status',
+    first: 'status',
+    class: 'col-status',
+  },
+  {
+    field: 'title',
+    label: 'issue.titleField',
+    first: 'title',
+    class: 'col-title',
+  },
+  {
+    field: 'priority',
+    label: 'issue.priority',
+    first: 'priority',
+    class: 'col-priority',
+  },
+  {
+    field: 'updated',
+    label: 'issue.updatedAt',
+    first: '-updated',
+    class: 'col-updated',
+  },
+];
 
 /**
  * Issues as a dense keyboard list (VX-99, VX-123), of one project or of all. What is projected goes
@@ -52,6 +94,33 @@ export class IssueList {
   readonly canCreate = input(false);
   /** A message for the page's live region. */
   readonly announced = output<string>();
+  /** The order; with one, the columns above the rows choose it. */
+  readonly sort = input<IssueSort | null>(null);
+  readonly sortChange = output<IssueSort>();
+
+  protected readonly columns = COLUMNS;
+
+  protected field(sort: IssueSort): string {
+    return sort.replace('-', '');
+  }
+
+  protected descending(sort: IssueSort): boolean {
+    return sort.startsWith('-');
+  }
+
+  /** The same column again turns the order round; another one starts from its own first order. */
+  protected sortBy(column: Column): void {
+    const current = this.sort();
+    if (current && this.field(current) === column.field) {
+      this.sortChange.emit(
+        (this.descending(current)
+          ? column.field
+          : `-${column.field}`) as IssueSort,
+      );
+    } else {
+      this.sortChange.emit(column.first);
+    }
+  }
 
   protected readonly statusIcon = STATUS_ICON;
   protected readonly priorityLabel = PRIORITY_LABEL;

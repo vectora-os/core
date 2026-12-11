@@ -29,11 +29,13 @@ import { IdempotentAttempt } from '../projects/projects.api';
 import { DocumentForm } from './document-form';
 import { DocumentsApi, type DocumentText } from './documents.api';
 import type { MayLeave } from './documents.routes';
+import { OptionList } from '../issues/option-list';
 
 /** `/documents/new` (VX-16): a new document, in the project of `?project=` or the one chosen here. */
 @Component({
   selector: 'vec-document-new-page',
   imports: [
+    OptionList,
     DocumentForm,
     ReactiveFormsModule,
     RouterLink,
@@ -84,7 +86,7 @@ import type { MayLeave } from './documents.routes';
               tuiSelect
               [formControl]="project"
             />
-            <tui-data-list-wrapper *tuiDropdown [items]="keys()" />
+            <vec-option-list *tuiDropdown [items]="keys()" [label]="label" />
           </tui-textfield>
         </label>
         <tui-error id="document-project-error" [formControl]="project" />

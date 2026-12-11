@@ -33,6 +33,7 @@ import {
   isNotNull,
   isNull,
   lt,
+  or,
   type SQL,
   sql,
 } from 'drizzle-orm';
@@ -116,15 +117,23 @@ const toVersion = (
  * The documents with these words in the title, each as the beginning of a word; all without words.
  * What is typed is only ever text: `%` and `_` are no wildcards.
  */
-const titled = (text: string | undefined) =>
-  text === undefined
-    ? undefined
-    : and(
-        ...text.split(/\s+/).map((word) => {
-          const start = word.replace(/[\\%_]/g, '\\$&');
-          return sql`' ' || ${documentVersion.title} ilike ${`% ${start}%`}`;
-        }),
-      );
+const titled = (text: string | undefined) => {
+  if (text === undefined) return undefined;
+  const words = and(
+    ...text.split(/\s+/).map((word) => {
+      const start = word.replace(/[\\%_]/g, '\\$&');
+      return sql`' ' || ${documentVersion.title} ilike ${`% ${start}%`}`;
+    }),
+  );
+  // One word may be the document's key (`VX-DOC-7`, any case) or its number.
+  const key = /^(?:([a-z][a-z0-9]*)-doc-)?(\d{1,9})$/i.exec(text);
+  if (!key?.[2]) return words;
+  const number = eq(document.number, Number(key[2]));
+  return or(
+    words,
+    key[1] ? and(eq(project.key, key[1].toUpperCase()), number) : number,
+  );
+};
 
 /**
  * Documents module (VX-16): owns `document` and `document_version`. A document is found by key

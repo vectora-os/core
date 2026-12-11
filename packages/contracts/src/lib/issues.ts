@@ -3,9 +3,11 @@ import { z } from 'zod';
 import type { ValidationCode } from './error-codes.js';
 import {
   ISSUE_DESCRIPTION_MAX_LENGTH,
+  ISSUE_OFFSET_MAX,
   ISSUE_PAGE_SIZE,
   ISSUE_PAGE_SIZE_MAX,
   ISSUE_PRIORITIES,
+  ISSUE_SORTS,
   ISSUE_TITLE_MAX_LENGTH,
 } from './issue-constants.js';
 import { IssueStatusRef, IssueStatusType } from './issue-statuses.js';
@@ -83,7 +85,7 @@ export type IssueListQuery = z.infer<typeof IssueListQuery>;
  * and all the filters. A value that names nothing the caller can see matches no issue. Statuses are
  * each project's own, so across projects they are filtered by type. `me` is the caller; an
  * `assignee` of `none` is an issue nobody has. `text` looks in titles and
- * descriptions. `before` is `nextBefore` of the previous page.
+ * descriptions, and an issue's key or number finds it. `sort` orders them (`ISSUE_SORTS`). `before` is `nextBefore` of the previous page.
  */
 export const AllIssuesQuery = z.object({
   project: commaList(KeyOrId),
@@ -93,15 +95,21 @@ export const AllIssuesQuery = z.object({
   assignee: commaList(z.union([z.literal(['me', 'none']), z.uuid()])),
   creator: commaList(z.union([z.literal('me'), z.uuid()])),
   text: SearchText,
+  sort: z.enum(ISSUE_SORTS).default('-created'),
   limit: IssueListQuery.shape.limit,
+  /** Newest first only: `nextBefore` of the previous page. */
   before: z.uuid().optional(),
+  /** Any other order: `nextOffset` of the previous page. */
+  offset: z.coerce.number().int().min(0).max(ISSUE_OFFSET_MAX).optional(),
 });
 export type AllIssuesQuery = z.infer<typeof AllIssuesQuery>;
 
 export const AllIssuesResponse = z.object({
   issues: z.array(Issue),
-  /** Pass as `before` for the next page; `null` on the last one. */
+  /** Newest first: pass as `before` for the next page; `null` on the last one or in another order. */
   nextBefore: z.uuid().nullable(),
+  /** Another order: pass as `offset` for the next page; `null` on the last one or newest first. */
+  nextOffset: z.number().int().positive().nullable(),
   /** Everyone with a role in any of the caller's projects: names for the issues and the filters. */
   people: z.array(z.object({ userId: z.uuid(), email: z.string() })),
 });

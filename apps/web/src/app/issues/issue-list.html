@@ -1,3 +1,30 @@
+@if (sort(); as current) {
+<div class="list-head" role="group" [attr.aria-label]="t('issues.sortBy')">
+  @for (column of columns; track column.field) {
+  <button
+    class="sort"
+    type="button"
+    [attr.aria-pressed]="field(current) === column.field"
+    [class]="'sort ' + column.class"
+    (click)="sortBy(column)"
+  >
+    {{ t(column.label) }} @if (field(current) === column.field) {
+    <tui-icon
+      aria-hidden="true"
+      class="sort-icon"
+      [icon]="descending(current) ? '@tui.arrow-down' : '@tui.arrow-up'"
+    />
+    <span class="visually-hidden"
+      >{{ t(descending(current) ? 'issues.sortedDown' : 'issues.sortedUp')
+      }}</span
+    >
+    }
+  </button>
+  @if (column.field === 'priority') {
+  <span class="col-assignee" aria-hidden="true"></span>
+  } }
+</div>
+}
 <ul
   [attr.aria-label]="t('issues.title')"
   class="panel list issues"

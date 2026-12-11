@@ -187,8 +187,7 @@ describe('DocumentLinks', () => {
     await vi.waitFor(() =>
       expect(page.issues.listAll).toHaveBeenLastCalledWith(
         { project: ['VX'] },
-        undefined,
-        'log',
+        { text: 'log' },
       ),
     );
   });

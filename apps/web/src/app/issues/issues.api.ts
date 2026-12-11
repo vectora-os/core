@@ -23,6 +23,7 @@ import {
   type IssueStatusType,
   type UpdateIssueRequest,
   type UpdateIssueStatusRequest,
+  type IssueSort,
 } from '@vectora-os/contracts';
 import { firstValueFrom } from 'rxjs';
 
@@ -198,6 +199,16 @@ export interface AllIssuesFilters {
   readonly creator: readonly string[];
 }
 
+/** Which page of `GET /api/issues`, in what order, with what words. */
+export interface AllIssuesPage {
+  readonly text?: string;
+  readonly sort?: IssueSort;
+  /** Newest first. */
+  readonly before?: string;
+  /** Any other order. */
+  readonly offset?: number;
+}
+
 /** Issues REST API (VX-121, VX-122, VX-130), sessions only; CSRF comes from `withXsrfConfiguration`. */
 @Injectable({ providedIn: 'root' })
 export class IssuesApi {
@@ -232,14 +243,16 @@ export class IssuesApi {
   /** The issues of every project the user has a role in, newest first (VX-129). */
   async listAll(
     filters: Partial<AllIssuesFilters>,
-    before?: string,
-    text?: string,
+    page: AllIssuesPage = {},
   ): Promise<AllIssuesResponse> {
+    const { text, sort, before, offset } = page;
     let params = new HttpParams();
     for (const [name, values] of Object.entries(filters)) {
       if (values.length > 0) params = params.set(name, values.join(','));
     }
     if (text) params = params.set('text', text);
+    if (sort && sort !== '-created') params = params.set('sort', sort);
+    if (offset !== undefined) params = params.set('offset', offset);
     if (before !== undefined) params = params.set('before', before);
     const body = (await firstValueFrom(
       this.http.get('/api/issues', { params }),
@@ -247,6 +260,7 @@ export class IssuesApi {
     if (
       !Array.isArray(body?.issues) ||
       !isNullableString(body.nextBefore) ||
+      !(body.nextOffset === null || isPositive(body.nextOffset)) ||
       !Array.isArray(body.people)
     ) {
       throw new Error('Unexpected issues response');
@@ -254,6 +268,7 @@ export class IssuesApi {
     return {
       issues: body.issues.map(issue),
       nextBefore: body.nextBefore,
+      nextOffset: body.nextOffset,
       people: body.people.map((value: unknown) => {
         const p = value as { userId?: unknown; email?: unknown } | null;
         if (!isString(p?.userId) || !isString(p.email)) {

@@ -575,6 +575,11 @@ describe('documents (VX-16)', () => {
         )
       ).documents.map((d) => d.title);
     expect(await titles('laun ZEB')).toEqual(['Zebra launch 100%']);
+    // By key, in any case, and by number.
+    expect(await titles(key.toLowerCase())).toEqual(['Launch notes']);
+    const number = key.split('-').at(-1) ?? '';
+    expect(await titles(number)).toContain('Launch notes');
+    expect(await titles(`NOSUCH-DOC-${number}`)).toEqual([]);
     expect(await titles('zeb')).toEqual(['Zebra launch 100%']);
     expect(await titles('aunch')).toEqual([]);
     expect(await titles('100%')).toEqual(['Zebra launch 100%']);

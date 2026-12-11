@@ -35,6 +35,7 @@ Order of precedence when rules disagree: [accessibility](#accessibility) → thi
 - A list is navigable with arrows and `j` / `k`; `Enter` opens the item; `x` selects it, `Shift` extends the selection, and a bar with bulk actions appears while anything is selected.
 - `Space` opens a [peek panel](glossary.md) with the focused item beside the list; `Esc` closes it. The open item is in the URL, so the view can be shared and reloaded.
 - Filters and sorting are part of the URL too.
+- A list to choose from that is longer than ten has a search field, which takes focus when it opens; `↓` goes to the options. Whatever links to an issue or a document finds it by words of its title or by its key.
 
 ## 5. Empty, loading and error states
 

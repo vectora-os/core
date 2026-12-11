@@ -22,8 +22,10 @@ import {
 import { TuiButton, TuiIcon, TuiLink, TuiNotification } from '@taiga-ui/core';
 import {
   ISSUE_PRIORITIES,
+  ISSUE_SORTS,
   ISSUE_STATUS_TYPES,
   type Issue,
+  type IssueSort,
   PROJECT_KEY_PATTERN,
   isUuid,
 } from '@vectora-os/contracts';
@@ -84,6 +86,24 @@ export function parseFilters(params: Pick<ParamMap, 'get'>): AllIssuesFilters {
   };
 }
 
+const nextPage = (page: {
+  nextBefore: string | null;
+  nextOffset: number | null;
+}) =>
+  page.nextBefore !== null
+    ? { before: page.nextBefore }
+    : page.nextOffset !== null
+      ? { offset: page.nextOffset }
+      : null;
+
+/** The order in the address; the default, newest first, is not written there. */
+export function parseSort(params: Pick<ParamMap, 'get'>): IssueSort {
+  const value = params.get('sort');
+  return (ISSUE_SORTS as readonly string[]).includes(value ?? '')
+    ? (value as IssueSort)
+    : '-created';
+}
+
 /**
  * `/issues` (VX-129): the issues of every project the user has a role in, newest first, with filters
  * in the address, and "New issue", which asks for the project.
@@ -120,6 +140,7 @@ export class AllIssuesPage {
     initialValue: this.route.snapshot.queryParamMap,
   });
   protected readonly filters = computed(() => parseFilters(this.params()));
+  protected readonly sort = computed(() => parseSort(this.params()));
   protected readonly filtered = computed(() =>
     Object.values(this.filters()).some((values) => values.length > 0),
   );
@@ -142,7 +163,10 @@ export class AllIssuesPage {
   protected readonly state = signal<'loading' | 'error' | 'ready'>('loading');
   protected readonly loadError = signal('');
   protected readonly issues = signal<Issue[]>([]);
-  protected readonly nextBefore = signal<string | null>(null);
+  /** Where the next page starts: `nextBefore` newest first, `nextOffset` in another order. */
+  protected readonly next = signal<{ before?: string; offset?: number } | null>(
+    null,
+  );
   private readonly people = signal<
     readonly { userId: string; email: string }[]
   >([]);
@@ -226,6 +250,7 @@ export class AllIssuesPage {
     inject(DestroyRef).onDestroy(() => (this.destroyed = true));
     effect(() => {
       this.filters();
+      this.sort();
       untracked(() => {
         this.hiddenCreated.set(null);
         this.load();
@@ -250,6 +275,10 @@ export class AllIssuesPage {
 
   protected setFilter(id: FilterId, values: readonly string[]): void {
     this.navigate({ [PARAMS[id]]: values.join(',') || null });
+  }
+
+  protected setSort(sort: IssueSort): void {
+    this.navigate({ sort: sort === '-created' ? null : sort });
   }
 
   protected toggleMine(): void {
@@ -283,10 +312,12 @@ export class AllIssuesPage {
     else this.state.set('loading');
     this.moreError.set(null);
     try {
-      const page = await this.api.listAll(this.filters());
+      const page = await this.api.listAll(this.filters(), {
+        sort: this.sort(),
+      });
       if (seq !== this.sequence) return;
       this.issues.set(page.issues);
-      this.nextBefore.set(page.nextBefore);
+      this.next.set(nextPage(page));
       this.people.set(page.people);
       this.state.set('ready');
     } catch (error) {
@@ -305,16 +336,19 @@ export class AllIssuesPage {
   }
 
   private async runLoadMore(): Promise<void> {
-    const before = this.nextBefore();
-    if (before === null || this.loadingMore()) return;
+    const next = this.next();
+    if (next === null || this.loadingMore()) return;
     const seq = this.sequence;
     this.loadingMore.set(true);
     this.moreError.set(null);
     try {
-      const page = await this.api.listAll(this.filters(), before);
+      const page = await this.api.listAll(this.filters(), {
+        ...next,
+        sort: this.sort(),
+      });
       if (seq !== this.sequence) return;
       this.issues.update((all) => [...all, ...page.issues]);
-      this.nextBefore.set(page.nextBefore);
+      this.next.set(nextPage(page));
     } catch (error) {
       if (seq !== this.sequence) return;
       this.moreError.set(
