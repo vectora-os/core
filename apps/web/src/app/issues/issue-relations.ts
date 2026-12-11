@@ -4,37 +4,27 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
+  Injector,
   PendingTasks,
+  afterNextRender,
   computed,
   effect,
   inject,
   input,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
-import {
-  FormControl,
-  FormGroup,
-  ReactiveFormsModule,
-  Validators,
-} from '@angular/forms';
+import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { TuiValidationError } from '@taiga-ui/cdk';
 import {
   TuiButton,
   TuiDropdown,
-  TuiError,
   TuiIcon,
-  TuiInput,
   TuiLabel,
   TuiTextfield,
 } from '@taiga-ui/core';
-import {
-  TuiButtonLoading,
-  TuiChevron,
-  TuiDataListWrapper,
-  TuiSelect,
-} from '@taiga-ui/kit';
+import { TuiChevron, TuiDataListWrapper, TuiSelect } from '@taiga-ui/kit';
 import {
   ISSUE_RELATION_TYPES,
   type IssueRelation,
@@ -45,34 +35,52 @@ import { errorCode, errorMessage } from '../auth/error-message';
 import { IdempotentAttempt } from '../projects/projects.api';
 import { RELATION_LABEL, STATUS_ICON } from './issue-display';
 import { IssuesApi } from './issues.api';
+import { LinkPicker } from './link-picker';
 
 /**
  * The "Relations" block of an issue (VX-125): blocks / blocked by, relates, duplicates /
- * duplicated by, grouped by type. Members add one by the other issue's key (`R` on the page puts
- * focus there) and remove one at its version.
+ * duplicated by, grouped by type. Members add one by words of the other issue's title or its key (`R`
+ * on the page) and remove one at its version.
  */
 @Component({
   selector: 'vec-issue-relations',
   imports: [
+    LinkPicker,
     ReactiveFormsModule,
     RouterLink,
     TuiButton,
-    TuiButtonLoading,
     TuiChevron,
     TuiDataListWrapper,
     TuiDropdown,
-    TuiError,
     TuiIcon,
-    TuiInput,
     TuiLabel,
     TuiSelect,
     TuiTextfield,
   ],
   template: `
-    <section class="panel panel_padded" aria-labelledby="relations-title">
-      <h2 class="section-title" id="relations-title">
-        {{ t('relations.title') }}
-      </h2>
+    <section class="block" aria-labelledby="relations-title">
+      <div class="block-head">
+        <h2 class="block-title" id="relations-title">
+          {{ t('relations.title') }}
+        </h2>
+        @if (canEdit()) {
+          <button
+            appearance="flat-grayscale"
+            aria-keyshortcuts="r"
+            class="add-toggle"
+            iconStart="@tui.plus"
+            size="xs"
+            tuiIconButton
+            type="button"
+            [attr.aria-expanded]="open()"
+            [attr.aria-label]="t('relations.add')"
+            [attr.title]="
+              t('links.shortcut', { name: t('relations.add'), key: 'R' })
+            "
+            (click)="toggle()"
+          ></button>
+        }
+      </div>
       @if (loadError(); as message) {
         <p class="error" role="alert">{{ message }}</p>
       } @else if (groups().length === 0) {
@@ -118,12 +126,22 @@ import { IssuesApi } from './issues.api';
           </ul>
         }
       }
-      @if (canEdit()) {
-        <form class="add" novalidate [formGroup]="form" (ngSubmit)="add()">
-          <label class="field add-field" tuiLabel>
-            {{ t('relations.type') }}
+      @if (canEdit() && open()) {
+        <vec-link-picker
+          errorId="relation-error"
+          [busy]="adding()"
+          [label]="t('relations.issue')"
+          [placeholder]="t('links.findIssue', { key: projectKey() + '-12' })"
+          [search]="search"
+          [submitLabel]="t('common.add')"
+          (chosen)="add($event)"
+          (closed)="close()"
+        >
+          <label class="field add-field" tuiLabel [formGroup]="form">
+            <span class="picker-label">{{ t('relations.type') }}</span>
             <tui-textfield
               tuiChevron
+              tuiTextfieldSize="s"
               [stringify]="typeName"
               [tuiTextfieldCleaner]="false"
             >
@@ -131,33 +149,7 @@ import { IssuesApi } from './issues.api';
               <tui-data-list-wrapper *tuiDropdown [items]="types" />
             </tui-textfield>
           </label>
-          <label class="field add-field add-field_key" tuiLabel>
-            <span class="picker-label"
-              >{{ t('relations.issue') }} <kbd aria-hidden="true">R</kbd></span
-            >
-            <tui-textfield>
-              <input
-                aria-describedby="relation-error"
-                aria-keyshortcuts="r"
-                autocomplete="off"
-                formControlName="target"
-                tuiInput
-                [placeholder]="issueKey().split('-')[0] + '-12'"
-              />
-            </tui-textfield>
-            <tui-error formControlName="target" id="relation-error" />
-          </label>
-          <button
-            appearance="secondary"
-            class="add-button"
-            size="m"
-            tuiButton
-            type="submit"
-            [loading]="adding()"
-          >
-            {{ t('common.add') }}
-          </button>
-        </form>
+        </vec-link-picker>
       }
       <span class="visually-hidden" aria-live="polite">{{
         announcement()
@@ -175,6 +167,8 @@ export class IssueRelations {
   protected readonly t = inject(I18n).t;
   private readonly api = inject(IssuesApi);
   private readonly pending = inject(PendingTasks);
+  private readonly injector = inject(Injector);
+  private readonly picker = viewChild(LinkPicker);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly addAttempt = new IdempotentAttempt();
   private readonly removeAttempt = new IdempotentAttempt();
@@ -194,7 +188,7 @@ export class IssueRelations {
   protected readonly loadError = signal<string | null>(null);
   protected readonly adding = signal(false);
   protected readonly removing = signal<string | null>(null);
-  protected readonly addError = signal('');
+  protected readonly open = signal(false);
   protected readonly announcement = signal('');
 
   protected readonly groups = computed(() =>
@@ -206,10 +200,6 @@ export class IssueRelations {
 
   protected readonly form = new FormGroup({
     type: new FormControl<IssueRelationType>('relates', { nonNullable: true }),
-    target: new FormControl('', {
-      nonNullable: true,
-      validators: [Validators.required],
-    }),
   });
 
   constructor() {
@@ -219,10 +209,38 @@ export class IssueRelations {
     });
   }
 
-  /** `R` on the page: straight to the key field. */
+  protected readonly projectKey = computed(() => this.issueKey().split('-')[0]);
+
+  /** Issues to relate: not this one, nor one it already has a relation with. */
+  protected readonly search = async (text: string) => {
+    const { issues } = await this.api.listAll(
+      { project: [this.projectKey()] },
+      undefined,
+      text,
+    );
+    const taken = new Set(this.relations().map((r) => r.issue.id));
+    return issues.filter((i) => i.id !== this.issueId() && !taken.has(i.id));
+  };
+
+  /** `R` on the page: opens the form, at the field for the issue. */
   focusAdd(): void {
+    this.open.set(true);
+    afterNextRender(() => this.picker()?.focus(), { injector: this.injector });
+  }
+
+  protected toggle(): void {
+    if (this.open()) this.close();
+    else this.focusAdd();
+  }
+
+  protected close(): void {
+    this.open.set(false);
+    this.focusToggle();
+  }
+
+  private focusToggle(): void {
     this.host.nativeElement
-      .querySelector<HTMLInputElement>('input[formcontrolname="target"]')
+      .querySelector<HTMLButtonElement>('.add-toggle')
       ?.focus();
   }
 
@@ -239,20 +257,18 @@ export class IssueRelations {
     }
   }
 
-  protected add(): void {
-    this.pending.run(() => this.runAdd());
+  protected add(target: string): void {
+    this.pending.run(() => this.runAdd(target));
   }
 
-  private async runAdd(): Promise<void> {
+  private async runAdd(target: string): Promise<void> {
     if (this.adding()) return;
-    const target = this.form.controls.target.value.trim();
     if (!target) {
-      this.refuse(this.t('relations.enterKey'));
+      this.picker()?.refuse(this.t('relations.enterKey'));
       return;
     }
     const request = { type: this.form.controls.type.value, target };
     this.adding.set(true);
-    this.addError.set('');
     try {
       const added = await this.api.addRelation(
         this.issueId(),
@@ -260,7 +276,6 @@ export class IssueRelations {
         this.addAttempt.keyFor(request),
       );
       this.addAttempt.done();
-      this.form.controls.target.setValue('');
       this.announcement.set(
         this.t('relations.added', {
           relation: this.t(this.label[added.type]),
@@ -268,9 +283,9 @@ export class IssueRelations {
         }),
       );
       await this.load();
-      this.focusAdd();
+      this.picker()?.clear();
     } catch (error) {
-      this.refuse(
+      this.picker()?.refuse(
         error instanceof HttpErrorResponse && error.status === 404
           ? this.t('relations.noIssue', { key: target.toUpperCase() })
           : errorMessage(this.t, error, this.t('relations.addFailed')),
@@ -278,19 +293,6 @@ export class IssueRelations {
     } finally {
       this.adding.set(false);
     }
-  }
-
-  /**
-   * The field is marked invalid (Taiga sets `aria-invalid` from the control) until the next edit,
-   * and its message is read with it (`aria-describedby`).
-   */
-  private refuse(message: string): void {
-    const target = this.form.controls.target;
-    // tui-error shows the message of a TuiValidationError as it is.
-    target.setErrors({ refused: new TuiValidationError(message) });
-    target.markAsTouched();
-    this.addError.set(message);
-    this.focusAdd();
   }
 
   protected remove(relation: IssueRelation): void {
@@ -325,7 +327,7 @@ export class IssueRelations {
     } finally {
       this.removing.set(null);
       await this.load();
-      this.focusAdd();
+      this.focusToggle();
     }
   }
 }

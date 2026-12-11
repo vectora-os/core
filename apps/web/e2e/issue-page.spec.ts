@@ -133,7 +133,7 @@ test('status, priority and assignee change from the keyboard and stay after a re
     ['p', 'Priority', 'Urgent'],
     ['a', 'Assignee', ADMIN.email],
   ] as const) {
-    await page.locator('main h1').click();
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
     await page.keyboard.press(shortcut);
     await expect(picker(name)).toBeFocused();
     // The shortcut opens the list, a moment after it moves focus: a click on the field would close it.
@@ -160,7 +160,7 @@ test('E edits title and description; Escape cancels and focus returns', async ({
   await page.goto(`/issues/${key}`);
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Before');
 
-  await page.locator('main h1').click();
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
   await page.keyboard.press('e');
   const title = page.getByRole('textbox', { name: 'Title' });
   await expect(title).toBeFocused();
@@ -185,6 +185,25 @@ test('E edits title and description; Escape cancels and focus returns', async ({
     page.getByRole('heading', { level: 1, name: `${key} After` }),
   ).toBeVisible();
   await expect(edit).toBeFocused();
+});
+
+test('the text that is clicked is the text that is edited', async ({
+  page,
+}) => {
+  const key = await issueWith(page, { title: 'Click me' });
+  await page.goto(`/issues/${key}`);
+  await page.getByText('Click me', { exact: true }).click();
+  await expect(page.getByRole('textbox', { name: 'Title' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Add a description…' }).click();
+  await expect(
+    page.getByRole('textbox', { name: /^Description/ }),
+  ).toBeFocused();
+  await page.keyboard.type('Written at once');
+  await page.keyboard.press('Control+Enter');
+  await expect(page.getByRole('region', { name: 'Description' })).toContainText(
+    'Written at once',
+  );
 });
 
 test('a change made meanwhile by someone else is not overwritten silently', async ({

@@ -1,5 +1,23 @@
 // The "Relations" block of an issue (VX-125). Tokens only (docs/ux.md).
 
+// A section of a page: its heading, and what to add to it.
+.block {
+  padding: var(--space-3) var(--space-5);
+}
+
+.block-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-block-size: 2rem;
+}
+
+.block-title {
+  margin: 0;
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
+}
+
 .group-title {
   margin: var(--space-3) 0 var(--space-1);
   font-size: var(--font-size-xs);
@@ -66,10 +84,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: var(--space-3);
-  margin-block-start: var(--space-4);
-  padding-block-start: var(--space-4);
-  border-block-start: 1px solid var(--color-border);
+  gap: var(--space-2);
+  margin-block-start: var(--space-3);
 }
 
 .add-field {
@@ -107,4 +123,8 @@
 // Fields side by side: no stacking margin between them.
 .add .field {
   margin: 0;
+}
+
+.add-error {
+  flex: 1 1 100%;
 }

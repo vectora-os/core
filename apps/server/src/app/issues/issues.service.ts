@@ -93,6 +93,12 @@ function searchQuery(text: string): string {
     .join(' & ');
 }
 
+/** The issues with these words in the title or description; all of them without words. */
+const matches = (text: string | undefined): SQL | undefined =>
+  text === undefined
+    ? undefined
+    : sql`${issueSearchVector(issue)} @@ to_tsquery('simple', ${searchQuery(text)})`;
+
 /**
  * Issues module (VX-121): owns `issue` and `issue_status_history`; statuses are the project's own
  * (IssueStatusesService, VX-130). Issues are found by key
@@ -284,6 +290,7 @@ export class IssuesService {
         query.creator.length > 0
           ? inArray(issue.createdBy, query.creator.map(person))
           : undefined,
+        matches(query.text),
         query.before !== undefined
           ? lt(issue.id, query.before.toLowerCase())
           : undefined,
@@ -308,9 +315,7 @@ export class IssuesService {
     return this.newest(
       and(
         projectIds ? inArray(issue.projectId, projectIds) : undefined,
-        query.text === undefined
-          ? undefined
-          : sql`${issueSearchVector(issue)} @@ to_tsquery('simple', ${searchQuery(query.text)})`,
+        matches(query.text),
         query.status.length > 0
           ? inArray(
               sql`lower(${issueStatus.name})`,

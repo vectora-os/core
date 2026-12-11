@@ -150,11 +150,13 @@ export class DocumentsApi {
   async listAll(
     filters: DocumentFilters,
     before?: string,
+    text?: string,
   ): Promise<AllDocumentsResponse> {
     let params = new HttpParams();
     if (filters.project.length > 0) {
       params = params.set('project', filters.project.join(','));
     }
+    if (text) params = params.set('text', text);
     if (filters.deleted) params = params.set('deleted', 'true');
     if (before !== undefined) params = params.set('before', before);
     const reply = (await firstValueFrom(

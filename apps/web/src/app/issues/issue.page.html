@@ -37,7 +37,9 @@
     </p>
     @if (!editing()) {
     <h1 class="title">
-      <span class="key key_chip">{{ i.key }}</span>&ngsp;{{ i.title }}
+      <span class="key key_chip">{{ i.key }}</span>&ngsp;<span data-edit="title"
+        >{{ i.title }}</span
+      >
     </h1>
     } @else {
     <h1 class="title">
@@ -51,7 +53,7 @@
     aria-keyshortcuts="e"
     class="edit-button"
     iconStart="@tui.pencil"
-    size="m"
+    size="s"
     [attr.title]="t('issue.editShortcut')"
     tuiButton
     type="button"
@@ -69,10 +71,10 @@
 }
 
 <div class="project-layout">
-  <div class="project-main">
+  <div class="panel blocks">
     @if (editing()) {
-    <section class="panel panel_padded" aria-labelledby="edit-title">
-      <h2 class="section-title" id="edit-title">
+    <section class="block" aria-labelledby="edit-title">
+      <h2 class="visually-hidden" id="edit-title">
         {{ t('issue.textSection') }}
       </h2>
       <form
@@ -135,12 +137,20 @@
       </form>
     </section>
     } @else {
-    <section class="panel panel_padded" aria-labelledby="description-title">
-      <h2 class="section-title" id="description-title">
+    <section class="block description" aria-labelledby="description-title">
+      <h2 class="visually-hidden" id="description-title">
         {{ t('issue.description') }}
       </h2>
       @if (i.description) {
-      <vec-markdown [source]="i.description" />
+      <vec-markdown data-edit="description" [source]="i.description" />
+      } @else if (canEdit()) {
+      <button
+        class="add-description"
+        type="button"
+        (click)="edit('description')"
+      >
+        {{ t('issue.addDescription') }}
+      </button>
       } @else {
       <p class="text">{{ t('issue.noDescription') }}</p>
       }
@@ -160,8 +170,10 @@
       [subjectId]="i.id"
     />
 
-    <section class="panel panel_padded" aria-labelledby="history-title">
-      <h2 class="section-title" id="history-title">{{ t('issue.history') }}</h2>
+    <section class="block" aria-labelledby="history-title">
+      <h2 class="block-title block-title_alone" id="history-title">
+        {{ t('issue.history') }}
+      </h2>
       <ol class="history">
         @for (entry of history(); track $index) {
         <li class="history-entry">
@@ -202,6 +214,7 @@
         >
         <tui-textfield
           tuiChevron
+          tuiTextfieldSize="s"
           [content]="statusOption"
           [stringify]="statusName"
           [tuiTextfieldCleaner]="false"
@@ -232,6 +245,7 @@
         >
         <tui-textfield
           tuiChevron
+          tuiTextfieldSize="s"
           [stringify]="priorityName"
           [tuiTextfieldCleaner]="false"
           [open]="openPicker() === 'priority'"
@@ -252,6 +266,7 @@
         >
         <tui-textfield
           tuiChevron
+          tuiTextfieldSize="s"
           [stringify]="assigneeName"
           [tuiTextfieldCleaner]="false"
           [open]="openPicker() === 'assignee'"

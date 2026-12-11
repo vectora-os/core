@@ -21,7 +21,7 @@ A deleted document answers like one that does not exist, but nothing of it is lo
 
 ## Links to issues
 
-A document can be linked to the issues it is about, in the same project (`422 LINK_OTHER_PROJECT` otherwise). The link shows on both pages, and members make and remove it on either: by key, with `L`. While a document is deleted its links are out of sight; they come back with it.
+A document can be linked to the issues it is about, in the same project (`422 LINK_OTHER_PROJECT` otherwise). The link shows on both pages, and members make and remove it on either: by words of the title or by key, with **+** or `L`. While a document is deleted its links are out of sight; they come back with it.
 
 ## On screen
 
@@ -45,7 +45,7 @@ Schemas: `packages/contracts` (`documents.ts`). All endpoints need a session; ch
 | --- | --- |
 | `GET /api/projects/:projectId/documents` | `?limit=50&before=<number>` → `{ documents, nextBefore }`, newest first, without texts |
 | `POST /api/projects/:projectId/documents` | `{ title, body? }` → `201 { document }` (member) |
-| `GET /api/documents` | `?project=VX,CORE&deleted=true&limit=50&before=<document id>` → `{ documents, nextBefore, people }`: every project with a role, or the deleted ones of the projects where you may write; `people` is everyone with a role in those projects |
+| `GET /api/documents` | `?project=VX,CORE&deleted=true&text=plan&limit=50&before=<document id>` → `{ documents, nextBefore, people }`: every project with a role, or the deleted ones of the projects where you may write; `text` looks for beginnings of words in titles; `people` is everyone with a role in those projects |
 | `GET /api/documents/:ref` | `{ document }` with its text |
 | `PATCH /api/documents/:ref` | `{ title?, body?, expectedVersion }` → `{ document }` (member) |
 | `DELETE /api/documents/:ref?expectedVersion=1` | `204` (member) |

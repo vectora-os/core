@@ -45,7 +45,7 @@ import { Workspace } from './workspace';
           aria-keyshortcuts="c"
           iconStart="@tui.plus"
           routerLink="new"
-          size="m"
+          size="s"
           tuiButton
           [attr.title]="t('departments.newShortcut')"
         >

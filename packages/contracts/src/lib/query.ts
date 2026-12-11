@@ -12,5 +12,8 @@ export function commaList<T extends z.ZodType<unknown, string>>(item: T) {
     .pipe(z.array(item));
 }
 
+/** Words to look for; all of them have to be there, each as the beginning of a word. */
+export const SearchText = z.string().trim().min(1).max(200).optional();
+
 /** A project or department by its key, in any case, or its UUID. */
 export const KeyOrId = z.string().regex(/^[0-9a-z-]{1,36}$/i);

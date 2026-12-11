@@ -55,12 +55,12 @@ test('relations are added by key from the keyboard, shown from both issues and r
   await expect(relations(page)).toContainText('No relations.');
 
   // R goes to the key field; the type is picked from the list.
-  await page.locator('main h1').click();
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
   await page.keyboard.press('r');
-  const target = relations(page).getByRole('textbox', { name: /^Issue/ });
+  const target = relations(page).getByRole('combobox', { name: /^Issue/ });
   await expect(target).toBeFocused();
   await choose(
-    relations(page).getByRole('combobox', { name: 'Relation' }),
+    relations(page).getByRole('combobox', { name: /^Relation/ }),
     'Blocks',
   );
   await target.fill(`${key.toLowerCase()}-2`);
@@ -78,11 +78,12 @@ test('relations are added by key from the keyboard, shown from both issues and r
   await expect(
     relations(page).getByRole('heading', { name: 'Blocked by' }),
   ).toBeVisible();
+  await relations(page).getByRole('button', { name: 'Add a relation' }).click();
   await choose(
-    relations(page).getByRole('combobox', { name: 'Relation' }),
+    relations(page).getByRole('combobox', { name: /^Relation/ }),
     'Blocks',
   );
-  const back = relations(page).getByRole('textbox', { name: /^Issue/ });
+  const back = relations(page).getByRole('combobox', { name: /^Issue/ });
   await back.fill(`${key}-1`);
   await back.press('Enter');
   await expect(back).toHaveAccessibleDescription(/block each other/);
@@ -108,6 +109,46 @@ test('relations are added by key from the keyboard, shown from both issues and r
   await expect(relations(page)).toContainText('No relations.');
 });
 
+test('an issue to relate is found by words of its title', async ({ page }) => {
+  const key = await projectWith(page, ['Login', 'Session cookies', 'Other']);
+  await page.goto(`/issues/${key}-1`);
+  await expect(relations(page)).toContainText('No relations.');
+  await expect(relations(page).getByRole('combobox')).toHaveCount(0);
+  await page.keyboard.press('r');
+  const target = relations(page).getByRole('combobox', { name: /^Issue/ });
+  await expect(target).toBeFocused();
+  await target.pressSequentially('cook');
+  await expect(page.getByRole('option')).toHaveCount(1);
+  // From the keyboard: down to the list, Enter takes it.
+  await page.keyboard.press('ArrowDown');
+  await expect(
+    page.getByRole('option', { name: `${key}-2 Session cookies` }),
+  ).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(
+    relations(page).getByRole('link', { name: `${key}-2 Session cookies` }),
+  ).toBeVisible();
+  await expect(target).toHaveValue('');
+
+  // Enter links what is typed, not what the list happens to offer.
+  await target.fill('ot');
+  await expect(page.getByRole('option')).toHaveCount(1);
+  await target.press('Enter');
+  await expect(target).toHaveAccessibleDescription(
+    'No issue OT in this project.',
+  );
+  await expect(relations(page).getByRole('link')).toHaveCount(1);
+  await target.fill('');
+
+  // Escape puts the form away and leaves focus where it was opened from.
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(target).toHaveCount(0);
+  await expect(
+    relations(page).getByRole('button', { name: 'Add a relation' }),
+  ).toBeFocused();
+});
+
 test('the palette offers "Add a relation" on an issue', async ({ page }) => {
   const key = await projectWith(page, ['One']);
   await page.goto(`/issues/${key}-1`);
@@ -120,7 +161,7 @@ test('the palette offers "Add a relation" on an issue', async ({ page }) => {
   );
   await page.keyboard.press('Enter');
   await expect(
-    relations(page).getByRole('textbox', { name: /^Issue/ }),
+    relations(page).getByRole('combobox', { name: /^Issue/ }),
   ).toBeFocused();
 });
 
@@ -139,6 +180,7 @@ for (const mode of ['light', 'dark'] as const) {
     await page.goto(`/issues/${key}-1`);
     const block = relations(page);
     await expect(block.getByRole('link')).toBeVisible();
+    await page.keyboard.press('r');
     await page.mouse.move(5, 600);
     await settle(page);
     for (const [what, target] of [
@@ -146,7 +188,7 @@ for (const mode of ['light', 'dark'] as const) {
       ['key', block.locator('.relation .key')],
       ['title', block.locator('.relation-title')],
       ['label', block.locator('.picker-label').first()],
-      ['field', block.getByRole('textbox')],
+      ['field', block.getByRole('combobox', { name: /^Issue/ })],
     ] as const) {
       const ratio = await target.evaluate(measureContrast);
       expect(ratio, what).toBeGreaterThanOrEqual(4.5);

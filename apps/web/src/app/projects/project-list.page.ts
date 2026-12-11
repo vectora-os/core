@@ -67,7 +67,7 @@ export function createdElsewhere(state: unknown): CreatedElsewhere | null {
           appearance="primary"
           iconStart="@tui.plus"
           routerLink="new"
-          size="m"
+          size="s"
           tuiButton
           >{{ t('projects.new') }}</a
         >

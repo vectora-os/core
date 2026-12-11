@@ -3,8 +3,9 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { provideTaiga } from '@taiga-ui/core';
+import { provideTaiga, TuiRoot } from '@taiga-ui/core';
 import type { DocumentLink } from '@vectora-os/contracts';
+import { IssuesApi } from '../issues/issues.api';
 import { ref } from '../issues/statuses.testing';
 import { DocumentLinks } from './document-links';
 import { DocumentsApi } from './documents.api';
@@ -19,13 +20,15 @@ const LINK: DocumentLink = {
 };
 
 @Component({
-  imports: [DocumentLinks],
-  template: `<vec-document-links
-    projectKey="VX"
-    [canEdit]="canEdit()"
-    [on]="on()"
-    [subjectId]="on() === 'document' ? 'doc' : 'iss'"
-  />`,
+  imports: [DocumentLinks, TuiRoot],
+  // The list of the picker opens in the portal of tui-root.
+  template: `<tui-root
+    ><vec-document-links
+      projectKey="VX"
+      [canEdit]="canEdit()"
+      [on]="on()"
+      [subjectId]="on() === 'document' ? 'doc' : 'iss'"
+  /></tui-root>`,
 })
 class Host {
   readonly on = signal<'document' | 'issue'>('document');
@@ -41,16 +44,29 @@ async function setup(
   canEdit = true,
 ) {
   const api = {
+    listAll: vi.fn(async () => ({
+      documents: [LINK.document],
+      nextBefore: null,
+      people: [],
+    })),
     issuesOf: vi.fn(async () => links),
     documentsOf: vi.fn(async () => links),
     link: vi.fn(async () => LINK),
     unlink: vi.fn(async () => undefined),
+  };
+  const issues = {
+    listAll: vi.fn(async () => ({
+      issues: [LINK.issue],
+      nextBefore: null,
+      people: [],
+    })),
   };
   TestBed.configureTestingModule({
     providers: [
       provideTaiga(),
       provideRouter([]),
       { provide: DocumentsApi, useValue: api },
+      { provide: IssuesApi, useValue: issues },
     ],
   });
   const fixture = TestBed.createComponent(Host);
@@ -60,8 +76,14 @@ async function setup(
   const root = fixture.nativeElement as HTMLElement;
   return {
     api,
+    issues,
     root,
+    async open() {
+      root.querySelector<HTMLButtonElement>('.add-toggle')?.click();
+      await fixture.whenStable();
+    },
     async add(key: string) {
+      if (!root.querySelector('form')) await this.open();
       const input = root.querySelector('input') as HTMLInputElement;
       input.value = key;
       input.dispatchEvent(new Event('input'));
@@ -119,9 +141,10 @@ describe('DocumentLinks', () => {
   });
 
   it('says in the field why it could not', async () => {
-    const { api, root, add } = await setup('issue');
+    const page = await setup('issue');
+    const { api, root } = page;
     const error = () => text(root.querySelector('#link-error'));
-    await add('  ');
+    await page.add('  ');
     expect(error()).toContain('Enter the key of a document');
     for (const [status, code, message] of [
       [404, 'DOCUMENT_NOT_FOUND', 'No document VX-DOC-9 in this project.'],
@@ -131,9 +154,43 @@ describe('DocumentLinks', () => {
       api.link.mockRejectedValueOnce(
         new HttpErrorResponse({ status, error: { code } }),
       );
-      await add('vx-doc-9');
-      expect(error()).toContain(message);
+      await page.add('vx-doc-9');
+      await vi.waitFor(() => expect(error()).toContain(message));
     }
+  });
+
+  it('keeps the form out of the way until it is asked for', async () => {
+    const page = await setup('issue');
+    const toggle = page.root.querySelector('.add-toggle');
+    expect(toggle?.getAttribute('aria-label')).toBe('Link a document');
+    expect(toggle?.getAttribute('aria-expanded')).toBe('false');
+    expect(page.root.querySelector('form')).toBeNull();
+    await page.open();
+    expect(toggle?.getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(page.root.querySelector('input'));
+    expect(page.api.listAll).toHaveBeenCalledWith(
+      { project: ['VX'], deleted: false },
+      undefined,
+      '',
+    );
+    await page.open();
+    expect(page.root.querySelector('form')).toBeNull();
+    expect(document.activeElement).toBe(toggle);
+  });
+
+  it('looks for issues by words on a document', async () => {
+    const page = await setup('document');
+    await page.open();
+    const input = page.root.querySelector('input') as HTMLInputElement;
+    input.value = 'log';
+    input.dispatchEvent(new Event('input'));
+    await vi.waitFor(() =>
+      expect(page.issues.listAll).toHaveBeenLastCalledWith(
+        { project: ['VX'] },
+        undefined,
+        'log',
+      ),
+    );
   });
 
   it('unlinks at the version seen; one already gone only refreshes the list', async () => {
