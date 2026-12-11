@@ -17,23 +17,18 @@ test('the shell loads nothing from outside the instance', async ({
     }
   });
 
+  // Watched on the network, not in the page's resource timing: Chromium sometimes leaves images a
+  // stylesheet loads out of it, though they did load.
+  const mark = page.waitForResponse((response) =>
+    response.url().endsWith('/assets/brand/vectora-mark.svg'),
+  );
   await page.goto('/');
   await expect(page.locator('tui-root')).toBeAttached();
   await pickTheme(page, { mode: 'Dark' });
   // Fonts are requested when text renders and images when they enter the page: wait for both.
   await page.evaluate(() => document.fonts.ready);
-  // The sidebar mark (a CSS mask) loads too; wait until its request is done.
-  await expect
-    .poll(() =>
-      page.evaluate(() =>
-        performance
-          .getEntriesByType('resource')
-          .some((entry) =>
-            entry.name.endsWith('/assets/brand/vectora-mark.svg'),
-          ),
-      ),
-    )
-    .toBe(true);
+  // The sidebar mark (a CSS mask) loads too; wait until it has.
+  expect((await mark).ok()).toBe(true);
 
   expect(foreign).toEqual([]);
 });
