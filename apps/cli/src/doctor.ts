@@ -5,13 +5,15 @@ import {
   formatBytes,
   MIGRATIONS_FOLDER,
   MigrationError,
+  PgToolError,
+  pgToolMajor,
+  runPgTool,
 } from '@vectora-os/db';
 import { hasAdmin } from '@vectora-os/identity';
 import { constants } from 'node:fs';
 import { access, statfs } from 'node:fs/promises';
-import { resolve } from 'node:path';
 import type pg from 'pg';
-import { type Cli, errorCode, openPool } from './cli.js';
+import { type Cli, dataDir, errorCode, openPool } from './cli.js';
 
 /** `fail`: Vectora does not work. `warn`: it works, but something needs a look. */
 type Status = 'ok' | 'warn' | 'fail';
@@ -77,7 +79,7 @@ async function checkDatabase(cli: Cli, add: Add): Promise<number | null> {
     if (info.vector === null) add('fail', t('doctor.vectorMissing'));
     else add('ok', t('doctor.vectorOk', { version: info.vector }));
 
-    const dump = await cli.pgDumpMajor();
+    const dump = await pgDumpMajor(cli, url);
     if (dump === null) add('fail', t('doctor.pgDumpMissing'));
     else if (dump < info.major) {
       add('fail', t('doctor.pgDumpOld', { dump, server: info.major }));
@@ -90,6 +92,16 @@ async function checkDatabase(cli: Cli, add: Add): Promise<number | null> {
     return null;
   } finally {
     await pool?.end();
+  }
+}
+
+/** The major version of `pg_dump` here, or `null` without one. */
+async function pgDumpMajor(cli: Cli, url: string): Promise<number | null> {
+  try {
+    return pgToolMajor(await runPgTool(cli.pgDump, ['--version'], url));
+  } catch (error) {
+    if (error instanceof PgToolError) return null;
+    throw error;
   }
 }
 
@@ -121,7 +133,7 @@ async function checkDataDir(
   databaseBytes: number | null,
 ): Promise<void> {
   const { t } = cli;
-  const dir = resolve(cli.env['VECTORA_DATA_DIR'] ?? '.vectora-data');
+  const dir = dataDir(cli.env);
   try {
     await access(dir, constants.R_OK | constants.W_OK | constants.X_OK);
     const fs = await statfs(dir);

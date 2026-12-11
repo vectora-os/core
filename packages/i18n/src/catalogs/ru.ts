@@ -340,7 +340,33 @@ export const ru: Catalog = {
   'taiga.showPassword': 'Показать пароль',
   'taiga.hidePassword': 'Скрыть пароль',
   'cli.usage':
-    'Использование: vectora <команда>\n\n  create-admin <email>    создать администратора; спросит пароль\n  reset-password <email>  задать новый пароль и завершить все сеансы человека\n  doctor                  проверить экземпляр\n  backup, restore         пока недоступны',
+    'Использование: vectora <команда>\n\n  create-admin <email>    создать администратора; спросит пароль\n  reset-password <email>  задать новый пароль и завершить все сеансы человека\n  doctor                  проверить экземпляр\n  backup                  сохранить базу и файлы; напечатает, куда\n  restore <backup>        вернуться к копии (сначала остановите сервер)',
+  'backup.done': 'Копия готова, база занимает {size}:',
+  'backup.noSpace':
+    'Мало места в {dir}: свободно {free}, нужно до {need}. Ничего не изменено.',
+  'backup.toolFailed': 'Не получилось: {detail}',
+  'restore.confirm':
+    'Данные этого экземпляра будут заменены копией {backup}. Чтобы продолжить, введите yes: ',
+  'restore.cancelled':
+    'Ничего не изменено. Чтобы восстановить без вопроса, добавьте --yes.',
+  'restore.savingCurrent': 'Сначала сохраняю текущие данные…',
+  'restore.savedCurrent': 'Сохранено в {path}',
+  'restore.loading': 'Загружаю копию…',
+  'restore.inUse':
+    'База используется, поэтому ничего не изменено. Сначала остановите сервер: docker compose stop vectora',
+  'restore.oldLeft':
+    'Прежняя база осталась под именем {name}, удалите её вручную.',
+  'restore.notFound': 'Нет копии {backup}',
+  'restore.unreadable': 'Не удаётся прочитать {backup} ({code})',
+  'restore.otherFormat':
+    'Копия {backup} сделана другой версией Vectora. Ничего не изменено.',
+  'restore.damaged':
+    '{backup} — не копия, или она повреждена. Ничего не изменено.',
+  'restore.notVectora': 'Это не копия Vectora. Ничего не изменено.',
+  'restore.fileFailed':
+    'База восстановлена, но не удалось записать {path} ({code}). Скопируйте файл из копии вручную.',
+  'restore.done':
+    'Восстановлено. Запустите сервер: docker compose up -d. Всем нужно войти заново.',
   'cli.noDatabase': 'Не задана переменная DATABASE_URL',
   'cli.databaseFailed': 'База данных не выполнила запрос ({code})',
   'cli.newPassword': 'Новый пароль: ',
@@ -376,7 +402,6 @@ export const ru: Catalog = {
   'doctor.healthy': 'Всё в порядке.',
   'doctor.warnings': 'Работает, но проверьте строки с !',
   'doctor.broken': 'Что-то сломано: смотрите строки с ✗',
-  'cli.notImplemented': 'vectora {command}: ещё не реализовано',
   'cli.tokensUsage':
     'Использование: tokens create, list или revoke (см. docs/mcp.md)',
   'cli.tokenRevokeUsage': 'Использование: tokens revoke <token-id>',

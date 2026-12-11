@@ -59,3 +59,21 @@ export async function typedPassword(
     lines.close();
   }
 }
+
+/** A question whose answer must be the word `yes`; anything else is a no. */
+export async function askYes(
+  input: Readable,
+  prompts: Writable,
+  question: string,
+): Promise<boolean> {
+  const lines = createInterface({ input, output: prompts });
+  const closed = new Promise<string>((resolve) =>
+    lines.once('close', () => resolve('')),
+  );
+  try {
+    const answer = await Promise.race([lines.question(question), closed]);
+    return answer.trim().toLowerCase() === 'yes';
+  } finally {
+    lines.close();
+  }
+}

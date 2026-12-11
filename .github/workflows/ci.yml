@@ -180,6 +180,25 @@ jobs:
             done
             echo "pre-migration backups: $count (expected: $EXPECTED or more)"
             test "$count" -ge "$EXPECTED"'
+      # VX-11: what changed after the backup is gone after the restore, what was there is back.
+      - name: Backup and restore
+        working-directory: deploy
+        run: |
+          psql() { docker compose exec -T postgres psql -U vectora -d vectora -v ON_ERROR_STOP=1 "$@"; }
+          psql -c "CREATE TABLE restore_marker (id int); INSERT INTO restore_marker VALUES (1);"
+          users=$(psql -tAc "SELECT count(*) FROM app_user")
+          backup=$(docker compose exec -T vectora vectora backup)
+          psql -c "UPDATE restore_marker SET id = 2; CREATE TABLE made_later (id int);"
+          # Refused while the server runs.
+          if docker compose exec -T vectora vectora restore "$backup" --yes; then exit 1; fi
+          test "$(psql -tAc 'SELECT id FROM restore_marker')" = 2
+          docker compose stop vectora
+          docker compose run --rm -T vectora vectora restore "$backup" --yes
+          test "$(psql -tAc 'SELECT id FROM restore_marker')" = 1
+          test "$(psql -tAc "SELECT to_regclass('made_later') IS NULL")" = t
+          test "$(psql -tAc 'SELECT count(*) FROM app_user')" = "$users"
+          docker compose up -d --no-build --wait --wait-timeout 300
+          docker compose exec -T vectora vectora doctor
       # VX-58: a pre-migration dump that runs longer than the old healthcheck allowed (~90 s).
       # A database with a user table and no Vectora schema always gets a dump; a lock held on that
       # table stalls pg_dump for 150 s. `up --wait` must still succeed and the logs show progress.

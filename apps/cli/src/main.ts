@@ -2,14 +2,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { terminalLocale, translator } from '@vectora-os/i18n';
 import { CATALOGS } from '@vectora-os/i18n/catalogs';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import { CliError, run } from './cli.js';
 import {
+  askYes,
   PasswordsDiffer,
   pipedPassword,
   typedPassword,
-} from './password-input.js';
+} from './prompts.js';
 
 const locale = terminalLocale(process.env);
 const t = translator(locale, CATALOGS[locale]);
@@ -30,14 +29,12 @@ process.exitCode = await run(process.argv.slice(2), {
       throw error;
     }
   },
-  pgDumpMajor: async () => {
-    try {
-      const { stdout } = await promisify(execFile)('pg_dump', ['--version']);
-      return Number(/\(PostgreSQL\) (\d+)/.exec(stdout)?.[1] ?? NaN) || null;
-    } catch {
-      return null;
-    }
-  },
+  confirm: async (question) =>
+    process.stdin.isTTY
+      ? askYes(process.stdin, process.stderr, question)
+      : false,
+  pgDump: { command: 'pg_dump' },
+  pgRestore: { command: 'pg_restore' },
   serverHealthy: async () => {
     try {
       const port = process.env['PORT'] || '8080';

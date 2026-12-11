@@ -69,23 +69,55 @@ services:
 | --- | --- |
 | `Not enough free space for the pre-migration backup` | Free the space it names (old dumps live in `/data/backups`) and start again. Or, knowingly, set `VECTORA_MIGRATE_BACKUP=off`. |
 | `pg_dump failed …` | Read the pg_dump error; nothing was migrated. |
-| `The database schema is newer than this Vectora build` | You started an older image on a newer database. Downgrading is not supported: start the newer image again, or restore the pre-upgrade backup (below). |
+| `The database schema is newer than this Vectora build` | You started an older image on a newer database. Downgrading is not supported: start the newer image again, or restore the pre-upgrade backup with its image (below). |
 | `Migration … was changed after it had been applied` | The image does not match the database's history. Use the image the database was migrated by. |
 | `Another Vectora process has been migrating …` | Another container holds the lock. Check its logs; the lock is released when its connection closes. |
 
-## Restoring a pre-upgrade backup
+## Backup and restore
 
-Restore into an **empty** database with the previous image's version, then start that image:
+```bash
+docker compose exec vectora vectora backup
+# /data/backups/backup-20261211T153000Z
+```
+
+A backup is a folder in the data volume: the database as `pg_dump` writes it, the API tokens (`api-tokens.json`) and a manifest. The server keeps running meanwhile. It holds every row of the instance and the hashes of passwords and tokens, so only its owner may read it. **A backup in the same volume is lost with the volume**: copy it elsewhere, and delete old ones yourself.
+
+```bash
+docker compose cp vectora:/data/backups/backup-20261211T153000Z ./
+```
+
+To go back to a backup, stop the server and restore:
 
 ```bash
 docker compose stop vectora
-docker compose cp vectora:/data/backups/pre-migrate-….dump ./pre-upgrade.dump   # or read it from the volume
-docker compose exec -T postgres dropdb -U vectora vectora
-docker compose exec -T postgres createdb -U vectora vectora
-docker compose exec -T postgres pg_restore -U vectora -d vectora --no-owner < ./pre-upgrade.dump
+docker compose run --rm vectora vectora restore backup-20261211T153000Z
+docker compose up -d
 ```
 
-The dump holds every row of the instance, including token hashes. Keep copies of it as carefully as the database volume.
+- The backup is loaded into a new database next to the current one and checked there. Only then do the two change places, so a backup that is damaged, newer than the image or not of Vectora changes nothing.
+- The current data is saved first, as `pre-restore-…`. `--no-backup` skips that, for a database that can no longer be dumped.
+- It asks before it replaces anything; `--yes` is for scripts.
+- Everyone signs in again. Passwords and API tokens are those of the backup: **a token revoked or a password changed since then works again as it did**, so repeat what you did for security.
+- A backup of an older version is fine: the server migrates it when it starts.
+
+On a new machine, start only Postgres and give the restore the folder you copied:
+
+```bash
+docker compose up -d --wait postgres
+docker compose run --rm -v ./backup-20261211T153000Z:/backup:ro vectora vectora restore /backup
+docker compose up -d
+```
+
+The folder must be readable by the container's user (uid 1000). The database user needs the right to create databases, as the one in the compose file has.
+
+### The backup made before an upgrade
+
+It is a bare dump, and `restore` takes it as well. Use the image of the version you go back to:
+
+```bash
+docker compose stop vectora
+docker compose run --rm vectora vectora restore pre-migrate-….dump
+```
 
 ## Running migrations by hand
 

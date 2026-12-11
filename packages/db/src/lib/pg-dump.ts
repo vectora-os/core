@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { spawn } from 'node:child_process';
 import {
   chmod,
   mkdir,
@@ -8,12 +7,19 @@ import {
   rename,
   rm,
   stat,
-  statfs,
 } from 'node:fs/promises';
 import { join } from 'node:path';
 import type pg from 'pg';
 import { BackupError } from './errors.js';
-import { pgEnvFromUrl } from './pg-env.js';
+import {
+  fileTimestamp,
+  formatBytes,
+  freeBytes,
+  PgToolError,
+  pgToolMajor,
+  runPgTool,
+  type PgTool,
+} from './pg-tool.js';
 import { consoleLogger, type MigrationLogger } from './steps.js';
 
 export interface BackupResult {
@@ -42,7 +48,7 @@ export interface PgDumpBackupOptions {
   /** How many `pre-migrate-*.dump` files to keep, the new one included. Default 3. */
   keep?: number;
   /** The pg_dump executable. Default `pg_dump` from PATH. */
-  pgDump?: { command: string; args?: string[] };
+  pgDump?: PgTool;
   /** Free bytes in `dir`; replaceable in tests. */
   freeSpace?: (dir: string) => Promise<number>;
   /**
@@ -56,33 +62,6 @@ export interface PgDumpBackupOptions {
 export const PRE_MIGRATE_PREFIX = 'pre-migrate-';
 
 const DUMP_FILE = /^pre-migrate-.+\.dump$/;
-const STDERR_LIMIT = 2_000;
-/** Client certificate settings pass through; mode and root cert go through pgEnvFromUrl. */
-const INHERITED_TLS = new Set(['PGSSLCERT', 'PGSSLKEY']);
-
-async function freeBytes(dir: string): Promise<number> {
-  const fs = await statfs(dir);
-  return fs.bavail * fs.bsize;
-}
-
-export function formatBytes(bytes: number): string {
-  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-  let value = bytes;
-  let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
-    unit++;
-  }
-  return `${value.toFixed(unit === 0 ? 0 : 1)} ${units[unit]}`;
-}
-
-function timestamp(date = new Date()): string {
-  return date
-    .toISOString()
-    .replace(/[-:]/g, '')
-    .replace(/\.\d+Z$/, 'Z');
-}
-
 /**
  * Pre-migration backup with pg_dump in custom format (VX-ADR-25): one file per upgrade in the
  * data volume, readable by `pg_restore`. The dump holds every row of the instance, so the folder
@@ -145,7 +124,7 @@ export class PgDumpBackup implements Backup {
     const safeLabel = label.replace(/[^A-Za-z0-9_.+-]/g, '_').slice(0, 120);
     const file = join(
       dir,
-      `${PRE_MIGRATE_PREFIX}${safeLabel}-${timestamp()}.dump`,
+      `${PRE_MIGRATE_PREFIX}${safeLabel}-${fileTimestamp()}.dump`,
     );
     const partial = `${file}.partial`;
     // Created 0600 before pg_dump opens it: pg_dump truncates an existing file and keeps its mode.
@@ -208,67 +187,28 @@ export class PgDumpBackup implements Backup {
 
   private async pgDumpMajor(): Promise<number> {
     const output = await this.run(['--version']);
-    const match = /(\d+)(?:\.\d+)?/.exec(output.replace(/^[^)]*\)/, ''));
-    if (!match) {
+    const major = pgToolMajor(output);
+    if (major === null) {
       throw new BackupError(
         `cannot read the pg_dump version from "${output.trim()}"`,
       );
     }
-    return Number(match[1]);
+    return major;
   }
 
   /** Runs pg_dump with the connection in its environment; resolves with stdout. */
-  private run(args: string[]): Promise<string> {
-    const { command, args: baseArgs = [] } = this.options.pgDump ?? {
-      command: 'pg_dump',
-    };
-    const env: NodeJS.ProcessEnv = { ...process.env };
-    // The connection comes from DATABASE_URL only: no DATABASE_URL itself and no stray PG*
-    // settings reach pg_dump, except a client certificate. The inherited PGSSLMODE and
-    // PGSSLROOTCERT, which node-pg honours too, are mapped to libpq by pgEnvFromUrl.
-    delete env['DATABASE_URL'];
-    for (const key of Object.keys(env)) {
-      if (key.startsWith('PG') && !INHERITED_TLS.has(key)) delete env[key];
-    }
-    Object.assign(
-      env,
-      pgEnvFromUrl(this.options.databaseUrl, {
-        PGSSLMODE: process.env['PGSSLMODE'],
-        PGSSLROOTCERT: process.env['PGSSLROOTCERT'],
-      }),
-    );
-
-    return new Promise((resolve, reject) => {
-      const child = spawn(command, [...baseArgs, ...args], {
-        env,
-        stdio: ['ignore', 'pipe', 'pipe'],
-        windowsHide: true,
-      });
-      let stdout = '';
-      let stderr = '';
-      child.stdout.on('data', (chunk: Buffer) => {
-        if (stdout.length < STDERR_LIMIT) stdout += chunk.toString();
-      });
-      child.stderr.on('data', (chunk: Buffer) => {
-        if (stderr.length < STDERR_LIMIT) stderr += chunk.toString();
-      });
-      child.on('error', (error) =>
-        reject(
-          new BackupError(
-            `cannot run pg_dump (${command}): ${error.message}. Nothing was migrated.`,
-          ),
-        ),
+  private async run(args: string[]): Promise<string> {
+    const tool = this.options.pgDump ?? { command: 'pg_dump' };
+    try {
+      return await runPgTool(tool, args, this.options.databaseUrl);
+    } catch (error) {
+      if (!(error instanceof PgToolError)) throw error;
+      throw new BackupError(
+        error.exitCode === null
+          ? `cannot run pg_dump (${tool.command}): ${error.message}. Nothing was migrated.`
+          : `pg_dump failed with exit code ${error.exitCode}: ${error.stderr}. Nothing was migrated.`,
       );
-      child.on('close', (code) => {
-        if (code === 0) resolve(stdout);
-        else
-          reject(
-            new BackupError(
-              `pg_dump failed with exit code ${code}: ${stderr.trim().slice(0, STDERR_LIMIT)}. Nothing was migrated.`,
-            ),
-          );
-      });
-    });
+    }
   }
 
   /** Leftovers of a run that died mid-dump. */

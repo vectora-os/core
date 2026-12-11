@@ -3,11 +3,12 @@ import { en, translator } from '@vectora-os/i18n';
 import { PassThrough } from 'node:stream';
 import { errorCode, run } from './cli.js';
 import {
+  askYes,
   PasswordsDiffer,
   pipedPassword,
   PromptCancelled,
   typedPassword,
-} from './password-input.js';
+} from './prompts.js';
 
 const t = translator('en', en);
 
@@ -20,7 +21,9 @@ async function vectora(...args: string[]) {
     out: (line) => out.push(line),
     err: (line) => err.push(line),
     newPassword: () => Promise.reject(new Error('asked for a password')),
-    pgDumpMajor: async () => null,
+    confirm: () => Promise.reject(new Error('asked')),
+    pgDump: { command: 'pg_dump' },
+    pgRestore: { command: 'pg_restore' },
     serverHealthy: async () => false,
   });
   return { code, out: out.join('\n'), err: err.join('\n') };
@@ -36,6 +39,10 @@ describe('vectora', () => {
       ['create-admin'],
       ['reset-password', 'a@example.test', 'a password'],
       ['doctor', 'x'],
+      ['backup', 'x'],
+      ['restore'],
+      ['restore', 'a', 'b'],
+      ['restore', 'a', '--force'],
     ]) {
       const { code, out, err } = await vectora(...args);
       expect({ code, out }).toEqual({ code: 1, out: '' });
@@ -117,5 +124,20 @@ describe('a password typed in', () => {
     const { answer, type } = terminal();
     await type('half a pass\u0003');
     await expect(answer).rejects.toBeInstanceOf(PromptCancelled);
+  });
+});
+
+describe('a question before something that cannot be taken back', () => {
+  it.each([
+    ['yes\n', true],
+    [' YES \n', true],
+    ['y\n', false],
+    ['\n', false],
+    ['', false],
+  ])('%j → %s', async (typed, expected) => {
+    const input = new PassThrough();
+    const answer = askYes(input, new PassThrough(), 'Sure? ');
+    input.end(typed);
+    expect(await answer).toBe(expected);
   });
 });

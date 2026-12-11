@@ -341,7 +341,33 @@ export const uk: Catalog = {
   'taiga.showPassword': 'Показати пароль',
   'taiga.hidePassword': 'Приховати пароль',
   'cli.usage':
-    'Використання: vectora <команда>\n\n  create-admin <email>    створити адміністратора; запитає пароль\n  reset-password <email>  задати новий пароль і завершити всі сеанси людини\n  doctor                  перевірити екземпляр\n  backup, restore         поки недоступні',
+    'Використання: vectora <команда>\n\n  create-admin <email>    створити адміністратора; запитає пароль\n  reset-password <email>  задати новий пароль і завершити всі сеанси людини\n  doctor                  перевірити екземпляр\n  backup                  зберегти базу й файли; надрукує, куди\n  restore <backup>        повернутися до копії (спочатку зупиніть сервер)',
+  'backup.done': 'Копія готова, база займає {size}:',
+  'backup.noSpace':
+    'Мало місця в {dir}: вільно {free}, потрібно до {need}. Нічого не змінено.',
+  'backup.toolFailed': 'Не вийшло: {detail}',
+  'restore.confirm':
+    'Дані цього екземпляра буде замінено копією {backup}. Щоб продовжити, введіть yes: ',
+  'restore.cancelled':
+    'Нічого не змінено. Щоб відновити без запитання, додайте --yes.',
+  'restore.savingCurrent': 'Спочатку зберігаю поточні дані…',
+  'restore.savedCurrent': 'Збережено в {path}',
+  'restore.loading': 'Завантажую копію…',
+  'restore.inUse':
+    'База використовується, тому нічого не змінено. Спочатку зупиніть сервер: docker compose stop vectora',
+  'restore.oldLeft':
+    'Попередня база залишилася під назвою {name}, видаліть її вручну.',
+  'restore.notFound': 'Немає копії {backup}',
+  'restore.unreadable': 'Не вдається прочитати {backup} ({code})',
+  'restore.otherFormat':
+    'Копію {backup} зроблено іншою версією Vectora. Нічого не змінено.',
+  'restore.damaged':
+    '{backup} — не копія, або її пошкоджено. Нічого не змінено.',
+  'restore.notVectora': 'Це не копія Vectora. Нічого не змінено.',
+  'restore.fileFailed':
+    'Базу відновлено, але не вдалося записати {path} ({code}). Скопіюйте файл із копії вручну.',
+  'restore.done':
+    'Відновлено. Запустіть сервер: docker compose up -d. Усім потрібно увійти знову.',
   'cli.noDatabase': 'Не задано змінну DATABASE_URL',
   'cli.databaseFailed': 'База даних не виконала запит ({code})',
   'cli.newPassword': 'Новий пароль: ',
@@ -378,7 +404,6 @@ export const uk: Catalog = {
   'doctor.healthy': 'Усе гаразд.',
   'doctor.warnings': 'Працює, але перевірте рядки з !',
   'doctor.broken': 'Щось зламано: дивіться рядки з ✗',
-  'cli.notImplemented': 'vectora {command}: ще не реалізовано',
   'cli.tokensUsage':
     'Використання: tokens create, list або revoke (див. docs/mcp.md)',
   'cli.tokenRevokeUsage': 'Використання: tokens revoke <token-id>',
