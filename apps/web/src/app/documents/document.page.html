@@ -129,47 +129,58 @@
     }
   </article>
 
-  <section class="panel panel_padded versions" aria-labelledby="versions-title">
-    <h2 class="section-title" id="versions-title">
-      {{ t('document.history') }}
-    </h2>
-    <ol class="version-list">
-      @for (v of versions(); track v.version) {
-      <li>
-        <a
-          class="version"
-          queryParamsHandling="merge"
-          [attr.aria-current]="v.version === (old()?.version ?? d.version) ? 'true' : null"
-          [class.version_shown]="v.version === (old()?.version ?? d.version)"
-          [queryParams]="{ version: v.version === d.version ? null : v.version }"
-          [routerLink]="[]"
-        >
-          <span class="version-name"
-            >{{ t('document.version', { version: v.version }) }} @if (v.version
-            === d.version) { · {{ t('document.current') }} } @if
-            (v.restoredFrom; as from) { · {{ t('document.restoredFrom', {
-            version: from }) }} }</span
-          >
-          <span class="version-meta"
-            >{{ person(v.createdBy) }} ·
-            <time [attr.datetime]="v.createdAt">{{ ago(v.createdAt) }}</time>
-          </span>
-        </a>
-      </li>
-      }
-    </ol>
-    @if (nextVersion() !== null) {
-    <button
-      appearance="secondary"
-      size="s"
-      tuiButton
-      type="button"
-      (click)="moreVersions()"
+  <div class="side">
+    <section
+      class="panel panel_padded versions"
+      aria-labelledby="versions-title"
     >
-      {{ t('common.showMore') }}
-    </button>
-    }
-  </section>
+      <h2 class="section-title" id="versions-title">
+        {{ t('document.history') }}
+      </h2>
+      <ol class="version-list">
+        @for (v of versions(); track v.version) {
+        <li>
+          <a
+            class="version"
+            queryParamsHandling="merge"
+            [attr.aria-current]="v.version === (old()?.version ?? d.version) ? 'true' : null"
+            [class.version_shown]="v.version === (old()?.version ?? d.version)"
+            [queryParams]="{ version: v.version === d.version ? null : v.version }"
+            [routerLink]="[]"
+          >
+            <span class="version-name"
+              >{{ t('document.version', { version: v.version }) }} @if
+              (v.version === d.version) { · {{ t('document.current') }} } @if
+              (v.restoredFrom; as from) { · {{ t('document.restoredFrom', {
+              version: from }) }} }</span
+            >
+            <span class="version-meta"
+              >{{ person(v.createdBy) }} ·
+              <time [attr.datetime]="v.createdAt">{{ ago(v.createdAt) }}</time>
+            </span>
+          </a>
+        </li>
+        }
+      </ol>
+      @if (nextVersion() !== null) {
+      <button
+        appearance="secondary"
+        size="s"
+        tuiButton
+        type="button"
+        (click)="moreVersions()"
+      >
+        {{ t('common.showMore') }}
+      </button>
+      }
+    </section>
+    <vec-document-links
+      on="document"
+      [canEdit]="canEdit()"
+      [projectKey]="d.projectKey"
+      [subjectId]="d.id"
+    />
+  </div>
 </div>
 }
 

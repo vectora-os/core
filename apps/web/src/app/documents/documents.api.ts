@@ -3,8 +3,10 @@ import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import {
   type AllDocumentsResponse,
+  type CreateDocumentLinkRequest,
   type CreateDocumentRequest,
   type Document,
+  type DocumentLink,
   type DocumentSummary,
   type DocumentVersion,
   type DocumentVersionListResponse,
@@ -15,6 +17,7 @@ import {
   type UpdateDocumentRequest,
 } from '@vectora-os/contracts';
 import { firstValueFrom } from 'rxjs';
+import { statusRef } from '../issues/issues.api';
 
 const API = '/api/documents';
 
@@ -94,6 +97,34 @@ function versionSummary(value: unknown): DocumentVersionSummary {
     restoredFrom: v.restoredFrom,
     createdBy: v.createdBy,
     createdAt: v.createdAt,
+  };
+}
+
+function linked(value: unknown): { id: string; key: string; title: string } {
+  const v = value as { id?: unknown; key?: unknown; title?: unknown } | null;
+  if (!isString(v?.id) || !isString(v.key) || !isString(v.title)) {
+    throw unexpected();
+  }
+  return { id: v.id, key: v.key, title: v.title };
+}
+
+function documentLink(value: unknown): DocumentLink {
+  const l = value as Partial<DocumentLink> | null;
+  if (
+    !isString(l?.id) ||
+    !isPositive(l.version) ||
+    !isNullableString(l.createdBy) ||
+    !isString(l.createdAt)
+  ) {
+    throw unexpected();
+  }
+  return {
+    id: l.id,
+    document: linked(l.document),
+    issue: { ...linked(l.issue), status: statusRef(l.issue?.status) },
+    version: l.version,
+    createdBy: l.createdBy,
+    createdAt: l.createdAt,
   };
 }
 
@@ -238,6 +269,56 @@ export class DocumentsApi {
       this.http.get(`${this.url(ref)}/versions/${version}`),
     )) as { version?: unknown } | null;
     return { ...versionSummary(reply?.version), body: body(reply?.version) };
+  }
+
+  /** The issues a document is linked to. */
+  issuesOf(documentRef: string): Promise<DocumentLink[]> {
+    return this.links(`${this.url(documentRef)}/issues`);
+  }
+
+  /** The documents an issue is linked to. */
+  documentsOf(issueRef: string): Promise<DocumentLink[]> {
+    return this.links(`/api/issues/${encodeURIComponent(issueRef)}/documents`);
+  }
+
+  async link(
+    documentRef: string,
+    request: CreateDocumentLinkRequest,
+    key: string,
+  ): Promise<DocumentLink> {
+    const reply = (await firstValueFrom(
+      this.http.post(
+        `${this.url(documentRef)}/issues`,
+        request,
+        this.keyed(key),
+      ),
+    )) as { link?: unknown } | null;
+    return documentLink(reply?.link);
+  }
+
+  async unlink(
+    documentRef: string,
+    linkId: string,
+    expectedVersion: number,
+    key: string,
+  ): Promise<void> {
+    await firstValueFrom(
+      this.http.delete(
+        `${this.url(documentRef)}/issues/${encodeURIComponent(linkId)}`,
+        {
+          ...this.keyed(key),
+          params: new HttpParams().set('expectedVersion', expectedVersion),
+        },
+      ),
+    );
+  }
+
+  private async links(url: string): Promise<DocumentLink[]> {
+    const reply = (await firstValueFrom(this.http.get(url))) as {
+      links?: unknown;
+    } | null;
+    if (!Array.isArray(reply?.links)) throw unexpected();
+    return reply.links.map(documentLink);
   }
 
   private async post(

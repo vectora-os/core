@@ -2,6 +2,7 @@
 import { sql } from 'drizzle-orm';
 import {
   check,
+  index,
   integer,
   pgTable,
   primaryKey,
@@ -11,6 +12,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 import { appUser } from './identity.js';
+import { issue } from './issues.js';
 import { project } from './projects.js';
 
 /** Documents module tables (spec §5; VX-16). Only the Documents module writes to them. */
@@ -82,5 +84,36 @@ export const documentVersion = pgTable(
       'document_version_restored_from',
       sql`${t.restoredFrom} > 0 and ${t.restoredFrom} < ${t.version}`,
     ),
+  ],
+);
+
+/** A document and an issue of one project that have to do with each other. */
+export const documentIssue = pgTable(
+  'document_issue',
+  {
+    id: uuid('id')
+      .primaryKey()
+      .default(sql`uuidv7()`),
+    documentId: uuid('document_id')
+      .notNull()
+      .references(() => document.id, { onDelete: 'cascade' }),
+    issueId: uuid('issue_id')
+      .notNull()
+      .references(() => issue.id, { onDelete: 'cascade' }),
+    /** Links do not change; the version guards removal (VX-ADR-33). */
+    version: integer('version').notNull().default(1),
+    createdBy: uuid('created_by').references(() => appUser.id, {
+      onDelete: 'set null',
+    }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('document_issue_document_id_issue_id_key').on(
+      t.documentId,
+      t.issueId,
+    ),
+    index('document_issue_issue_id_idx').on(t.issueId),
   ],
 );

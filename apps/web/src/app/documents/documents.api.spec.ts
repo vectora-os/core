@@ -95,6 +95,42 @@ describe('DocumentsApi', () => {
     await deletion;
   });
 
+  it('reads, adds and removes links to issues', async () => {
+    const link = {
+      id: 'l',
+      document: { id: 'd', key: 'VX-DOC-7', title: 'Plan' },
+      issue: {
+        id: 'i',
+        key: 'VX-3',
+        title: 'Login',
+        status: { id: 's', name: 'Todo', type: 'unstarted', color: 'neutral' },
+      },
+      version: 1,
+      createdBy: null,
+      createdAt: DOCUMENT.createdAt,
+    };
+    for (const [call, url] of [
+      [api.issuesOf('VX-DOC-7'), '/api/documents/VX-DOC-7/issues'],
+      [api.documentsOf('VX-3'), '/api/issues/VX-3/documents'],
+    ] as const) {
+      http.expectOne(url).flush({ links: [link] });
+      expect(await call).toEqual([link]);
+    }
+    const added = api.link('VX-DOC-7', { issue: 'VX-3' }, 'k');
+    const post = http.expectOne('/api/documents/VX-DOC-7/issues');
+    expect(post.request.headers.get(IDEMPOTENCY_KEY_HEADER)).toBe('k');
+    post.flush({ link });
+    expect(await added).toEqual(link);
+
+    const removed = api.unlink('VX-DOC-7', 'l', 1, 'k');
+    const del = http.expectOne(
+      '/api/documents/VX-DOC-7/issues/l?expectedVersion=1',
+    );
+    expect(del.request.method).toBe('DELETE');
+    del.flush(null);
+    await removed;
+  });
+
   it('reads versions', async () => {
     const version = {
       version: 1,

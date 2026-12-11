@@ -42,6 +42,7 @@ import {
 } from './document-dialogs';
 import { DocumentForm } from './document-form';
 import type { DocumentText } from './documents.api';
+import { DocumentLinks } from './document-links';
 import { DocumentsApi } from './documents.api';
 import type { JustDeleted } from './documents.page';
 import type { MayLeave } from './documents.routes';
@@ -60,6 +61,7 @@ type State = 'loading' | 'not-found' | 'error' | 'ready';
     DocumentConflictDialog,
     DocumentDeleteDialog,
     DocumentForm,
+    DocumentLinks,
     RouterLink,
     TuiButton,
     TuiButtonLoading,
@@ -94,6 +96,8 @@ export class DocumentPage implements MayLeave {
   private readonly attempt = new IdempotentAttempt();
   // By its name in the template: the class itself would put the editor in this page's bundle.
   private readonly form = viewChild<MayLeave>('form');
+
+  private readonly links = viewChild(DocumentLinks);
 
   /** Bound from the route parameter (withComponentInputBinding). */
   readonly documentRef = input.required<string>();
@@ -175,6 +179,13 @@ export class DocumentPage implements MayLeave {
             icon: '@tui.pencil',
             shortcut: 'E',
             run: () => this.afterPalette(() => this.edit()),
+          },
+          {
+            id: 'document:link',
+            label: this.t('links.command.issue', { key }),
+            icon: '@tui.link',
+            shortcut: 'L',
+            run: () => this.afterPalette(() => this.links()?.focusAdd()),
           },
           {
             id: 'document:delete',
@@ -457,10 +468,9 @@ export class DocumentPage implements MayLeave {
     );
   }
 
-  /** `E` edits (docs/ux.md §1). */
+  /** `E` edits, `L` goes to linking an issue (docs/ux.md §1). */
   protected onDocumentKeydown(event: KeyboardEvent): void {
     if (
-      event.code !== 'KeyE' ||
       event.ctrlKey ||
       event.metaKey ||
       event.altKey ||
@@ -474,7 +484,12 @@ export class DocumentPage implements MayLeave {
     ) {
       return;
     }
+    const action = {
+      KeyE: () => this.edit(),
+      KeyL: () => this.links()?.focusAdd(),
+    }[event.code];
+    if (!action) return;
     event.preventDefault();
-    this.edit();
+    action();
   }
 }

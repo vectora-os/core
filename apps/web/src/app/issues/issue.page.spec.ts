@@ -22,6 +22,7 @@ import {
   type UpdateIssueRequest,
 } from '@vectora-os/contracts';
 import { AuthService } from '../auth/auth.service';
+import { DocumentsApi } from '../documents/documents.api';
 import { PageCommands } from '../command-palette/page-commands';
 import { ProjectsApi } from '../projects/projects.api';
 import { IssueConflictDialog } from './conflict-dialog';
@@ -138,6 +139,7 @@ function setup(role: ProjectPerson['role'] = 'member') {
       ),
       { provide: IssuesApi, useValue: issues },
       { provide: ProjectsApi, useValue: projects },
+      { provide: DocumentsApi, useValue: { documentsOf: async () => [] } },
       { provide: AuthService, useValue: { user: signal(ME) } },
     ],
   });
@@ -338,7 +340,7 @@ describe('IssuePage', () => {
     expect(shown(root, 'priority')).toBe('Urgent');
   });
 
-  it('goes to status, priority, assignee and a new relation with S, P, A and R, and offers them in the palette', async () => {
+  it('goes to status, priority, assignee, a new relation and a document with S, P, A, R and L, and offers them in the palette', async () => {
     setup();
     const { root } = await open();
     for (const [code, field] of [
@@ -361,6 +363,13 @@ describe('IssuePage', () => {
     expect(document.activeElement).toBe(
       root.querySelector('input[formcontrolname="target"]'),
     );
+    (document.activeElement as HTMLElement | null)?.blur();
+    document.body.dispatchEvent(
+      new KeyboardEvent('keydown', { code: 'KeyL', bubbles: true }),
+    );
+    expect(document.activeElement).toBe(
+      root.querySelector('input[formcontrolname="link"]'),
+    );
     expect(
       TestBed.inject(PageCommands)
         .commands()
@@ -370,6 +379,7 @@ describe('IssuePage', () => {
       ['Change status of VX-12', 'S'],
       ['Change priority of VX-12', 'P'],
       ['Add a relation to VX-12', 'R'],
+      ['Link a document to VX-12', 'L'],
       ['Assign VX-12', 'A'],
     ]);
   });

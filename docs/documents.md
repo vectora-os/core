@@ -1,6 +1,6 @@
 # Documents
 
-> Status: VX-16, parts 1 and 2 of 3: documents, their versions, the REST API and the screens. Links to issues come next.
+> Status: VX-16: documents, their versions, links to issues, the REST API and the screens.
 
 A document is Markdown that belongs to a project. Each change makes a new version, and no version is ever changed or lost. Decisions: VX-ADR-10 (Markdown as the format), VX-ADR-34 (keys).
 
@@ -18,6 +18,10 @@ A document has a key such as `VX-DOC-7`: the project's key and a number that cou
 ## Deleting
 
 A deleted document answers like one that does not exist, but nothing of it is lost: **Deleted** in the list of documents shows it to those who may bring it back, with its key and every version. Its key is never given to another document. Deleting for good is not possible yet.
+
+## Links to issues
+
+A document can be linked to the issues it is about, in the same project (`422 LINK_OTHER_PROJECT` otherwise). The link shows on both pages, and members make and remove it on either: by key, with `L`. While a document is deleted its links are out of sight; they come back with it.
 
 ## On screen
 
@@ -49,8 +53,11 @@ Schemas: `packages/contracts` (`documents.ts`). All endpoints need a session; ch
 | `GET /api/documents/:ref/versions` | `?limit=50&before=<version>` → `{ versions, nextBefore }`, newest first, without texts |
 | `GET /api/documents/:ref/versions/:version` | `{ version }` with its text |
 | `POST /api/documents/:ref/restore` | `{ version, expectedVersion }` → `{ document }` (member) |
+| `GET /api/documents/:ref/issues`, `GET /api/issues/:issueRef/documents` | `{ links: [{ id, document, issue, version, createdBy, createdAt }] }` |
+| `POST /api/documents/:ref/issues` | `{ issue }`, a key or UUID → `201 { link }` (member) |
+| `DELETE /api/documents/:ref/issues/:linkId?expectedVersion=1` | `204` (member) |
 
-Error codes: `DOCUMENT_NOT_FOUND`, `DOCUMENT_VERSION_NOT_FOUND`, `VERSION_CONFLICT` (with `currentVersion`) and those of every change. Logs name documents by id only.
+Error codes: `LINK_NOT_FOUND`, `LINK_EXISTS`, `LINK_OTHER_PROJECT`, `DOCUMENT_NOT_FOUND`, `DOCUMENT_VERSION_NOT_FOUND`, `VERSION_CONFLICT` (with `currentVersion`) and those of every change. Logs name documents by id only.
 
 ## Not yet
 

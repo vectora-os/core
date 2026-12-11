@@ -10,6 +10,7 @@ import {
   CSRF_COOKIE,
   type Document,
   DOCUMENT_BODY_MAX_LENGTH,
+  type DocumentLink,
   type DocumentSummary,
   type DocumentVersion,
   SESSION_COOKIE,
@@ -27,6 +28,7 @@ import {
 import { IdempotencyModule } from '../idempotency/idempotency.module.js';
 import { identityConfigFromEnv } from '../identity/identity.config.js';
 import { IdentityModule } from '../identity/identity.module.js';
+import { IssuesModule } from '../issues/issues.module.js';
 import { ObjectKeysModule } from '../object-keys/object-keys.module.js';
 import { ProjectsModule } from '../projects/projects.module.js';
 import { POSTGRES_IMAGE } from '../queue/queue.testing.js';
@@ -45,6 +47,9 @@ interface Body {
   code?: string;
   currentVersion?: number;
   document: Document;
+  issue: { id: string; key: string };
+  link: DocumentLink;
+  links: DocumentLink[];
   documents: DocumentSummary[];
   version: DocumentVersion;
   versions: DocumentVersion[];
@@ -147,6 +152,7 @@ beforeAll(async () => {
       IdempotencyModule.forRoot(true),
       ObjectKeysModule.forRoot(true),
       ProjectsModule.forRoot(true),
+      IssuesModule.forRoot(true),
       DocumentsModule.forRoot(true),
     ],
   }).compile();
@@ -553,8 +559,143 @@ describe('documents (VX-16)', () => {
     );
   });
 
+  describe('links to issues', () => {
+    const addIssue = async (project: string, title: string) =>
+      (
+        await ok(
+          call(owner, 'POST', `/projects/${project}/issues`, { title }),
+          201,
+        )
+      ).issue;
+
+    it('are made and seen from both sides, and removed', async () => {
+      const { key, id } = await create({ title: 'Linked' });
+      const issue = await addIssue('VX', 'About it');
+      const path = `/documents/${key}/issues`;
+      const idempotencyKey = randomUUID();
+      const add = () =>
+        call(
+          member,
+          'POST',
+          path,
+          { issue: issue.key.toLowerCase() },
+          idempotencyKey,
+        );
+      const { link } = await ok(add(), 201);
+      expect((await ok(add(), 201)).link).toEqual(link);
+      expect(link).toMatchObject({
+        document: { id, key, title: 'Linked' },
+        issue: { id: issue.id, key: issue.key, title: 'About it' },
+        version: 1,
+        createdBy: ids['member'],
+      });
+      expect((await ok(call(viewer, 'GET', path))).links).toEqual([link]);
+      const fromIssue = `/issues/${issue.key}/documents`;
+      expect((await ok(call(viewer, 'GET', fromIssue))).links).toEqual([link]);
+
+      const again = await call(member, 'POST', path, { issue: issue.id });
+      expect(again.status).toBe(409);
+      expect(again.body.code).toBe('LINK_EXISTS');
+
+      // With the title of the current version.
+      await ok(
+        call(member, 'PATCH', `/documents/${key}`, {
+          title: 'Renamed',
+          expectedVersion: 1,
+        }),
+      );
+      const { links } = await ok(call(viewer, 'GET', fromIssue));
+      expect(links[0]?.document.title).toBe('Renamed');
+
+      const stale = await call(
+        member,
+        'DELETE',
+        `${path}/${link.id}?expectedVersion=2`,
+      );
+      expect(stale.body.code).toBe('VERSION_CONFLICT');
+      await ok(
+        call(member, 'DELETE', `${path}/${link.id}?expectedVersion=1`),
+        204,
+      );
+      expect((await ok(call(viewer, 'GET', fromIssue))).links).toEqual([]);
+      const gone = await call(
+        member,
+        'DELETE',
+        `${path}/${link.id}?expectedVersion=1`,
+      );
+      expect(gone.body.code).toBe('LINK_NOT_FOUND');
+    });
+
+    it('stay in one project, whatever the person may see', async () => {
+      const { key } = await create({ title: 'Here' });
+      const elsewhere = await addIssue('CORE', 'There');
+      const link = (who: Browser, issue: string) =>
+        call(who, 'POST', `/documents/${key}/issues`, { issue });
+      // The owner has a role in both projects.
+      const other = await link(owner, elsewhere.key);
+      expect(other.status).toBe(422);
+      expect(other.body.code).toBe('LINK_OTHER_PROJECT');
+      // The member has none in CORE: it is not told that the issue exists.
+      const hidden = await link(member, elsewhere.key);
+      const missing = await link(member, 'CORE-999');
+      expect(hidden.status).toBe(404);
+      expect(hidden.body).toEqual(missing.body);
+      expect(
+        (await call(member, 'GET', `/issues/${elsewhere.key}/documents`))
+          .status,
+      ).toBe(404);
+    });
+
+    it('one document cannot remove the link of another', async () => {
+      const first = await create({ title: 'First' });
+      const second = await create({ title: 'Second' });
+      const issue = await addIssue('VX', 'x');
+      const { link } = await ok(
+        call(member, 'POST', `/documents/${first.key}/issues`, {
+          issue: issue.key,
+        }),
+        201,
+      );
+      const reply = await call(
+        member,
+        'DELETE',
+        `/documents/${second.key}/issues/${link.id}?expectedVersion=1`,
+      );
+      expect(reply.status).toBe(404);
+    });
+
+    it('are out of sight while the document is deleted, and come back with it', async () => {
+      const { key } = await create({ title: 'Away' });
+      const issue = await addIssue('VX', 'x');
+      await ok(
+        call(member, 'POST', `/documents/${key}/issues`, { issue: issue.key }),
+        201,
+      );
+      const ofIssue = async () =>
+        (await ok(call(viewer, 'GET', `/issues/${issue.key}/documents`))).links
+          .length;
+      await ok(
+        call(member, 'DELETE', `/documents/${key}?expectedVersion=1`),
+        204,
+      );
+      expect(await ofIssue()).toBe(0);
+      await ok(
+        call(member, 'POST', `/documents/${key}/undelete`, {
+          expectedVersion: 1,
+        }),
+      );
+      expect(await ofIssue()).toBe(1);
+      await pool.query('delete from issue where id = $1', [issue.id]);
+      const { links } = await ok(
+        call(viewer, 'GET', `/documents/${key}/issues`),
+      );
+      expect(links).toEqual([]);
+    });
+  });
+
   it('roles: a viewer reads; without a role nothing can be told from what does not exist', async () => {
     const { key, id } = await create({ title: 'Private' });
+    const LINK = randomUUID();
     const requests = (ref: string, project: string) =>
       [
         ['GET', `/projects/${project}/documents`],
@@ -566,6 +707,10 @@ describe('documents (VX-16)', () => {
         ['GET', `/documents/${ref}/versions`],
         ['GET', `/documents/${ref}/versions/1`],
         ['GET', `/documents/${ref}/versions/zero`],
+        ['GET', `/documents/${ref}/issues`],
+        ['POST', `/documents/${ref}/issues`, { issue: 'VX-1' }],
+        ['DELETE', `/documents/${ref}/issues/${LINK}?expectedVersion=1`],
+        ['DELETE', `/documents/${ref}/issues/zero?expectedVersion=1`],
         [
           'POST',
           `/documents/${ref}/restore`,
@@ -578,7 +723,9 @@ describe('documents (VX-16)', () => {
       answers.push((await call(viewer, method, path, body)).status);
     }
     // Not deleted, so there is nothing to bring back: 404.
-    expect(answers).toEqual([200, 403, 200, 403, 403, 404, 200, 200, 404, 403]);
+    expect(answers).toEqual([
+      200, 403, 200, 403, 403, 404, 200, 200, 404, 200, 403, 403, 404, 403,
+    ]);
 
     for (const who of [outsider, admin]) {
       for (const ref of [key, id]) {

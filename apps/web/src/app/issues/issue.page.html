@@ -153,6 +153,13 @@
       [issueKey]="i.key"
     />
 
+    <vec-document-links
+      on="issue"
+      [canEdit]="canEdit()"
+      [projectKey]="i.projectKey"
+      [subjectId]="i.id"
+    />
+
     <section class="panel panel_padded" aria-labelledby="history-title">
       <h2 class="section-title" id="history-title">{{ t('issue.history') }}</h2>
       <ol class="history">
