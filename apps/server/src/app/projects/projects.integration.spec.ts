@@ -23,7 +23,7 @@ import { DATABASE } from '../database/database.module.js';
 import { IdempotencyModule } from '../idempotency/idempotency.module.js';
 import { identityConfigFromEnv } from '../identity/identity.config.js';
 import { IdentityModule } from '../identity/identity.module.js';
-import { hashPassword } from '../identity/password.js';
+import { hashPassword } from '@vectora-os/identity';
 import { McpModule } from '../mcp/mcp.module.js';
 import {
   PROJECTS_READER,

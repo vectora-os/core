@@ -1,0 +1,33 @@
+{
+  "name": "@vectora-os/identity",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "@vectora-os/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "!**/*.tsbuildinfo"
+  ],
+  "nx": {
+    "name": "identity",
+    "tags": [
+      "type:lib",
+      "platform:node"
+    ]
+  },
+  "dependencies": {
+    "@vectora-os/db": "workspace:*",
+    "drizzle-orm": "0.45.4"
+  }
+}

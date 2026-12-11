@@ -4,7 +4,9 @@
     "outDir": "dist",
     "types": ["node"],
     "rootDir": "src",
-    "tsBuildInfoFile": "dist/tsconfig.app.tsbuildinfo"
+    "tsBuildInfoFile": "dist/tsconfig.app.tsbuildinfo",
+    "emitDeclarationOnly": false,
+    "sourceMap": true
   },
   "include": ["src/**/*.ts"],
   "exclude": [
@@ -28,7 +30,16 @@
   ],
   "references": [
     {
+      "path": "../../packages/identity/tsconfig.lib.json"
+    },
+    {
       "path": "../../packages/i18n/tsconfig.lib.json"
+    },
+    {
+      "path": "../../packages/db/tsconfig.lib.json"
+    },
+    {
+      "path": "../../packages/contracts/tsconfig.lib.json"
     }
   ]
 }

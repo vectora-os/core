@@ -434,9 +434,28 @@ importers:
 
   apps/cli:
     dependencies:
+      '@vectora-os/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@vectora-os/db':
+        specifier: workspace:*
+        version: link:../../packages/db
       '@vectora-os/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
+      '@vectora-os/identity':
+        specifier: workspace:*
+        version: link:../../packages/identity
+      pg:
+        specifier: 8.23.1
+        version: 8.23.1
+    devDependencies:
+      '@testcontainers/postgresql':
+        specifier: 12.2.2
+        version: 12.2.2(bare-buffer@3.7.4)(supports-color@8.1.1)
+      '@types/pg':
+        specifier: 8.23.1
+        version: 8.23.1
 
   apps/server:
     dependencies:
@@ -467,6 +486,9 @@ importers:
       '@vectora-os/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
+      '@vectora-os/identity':
+        specifier: workspace:*
+        version: link:../../packages/identity
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(pg@8.23.1)
@@ -530,6 +552,15 @@ importers:
         version: 0.31.11
 
   packages/i18n: {}
+
+  packages/identity:
+    dependencies:
+      '@vectora-os/db':
+        specifier: workspace:*
+        version: link:../db
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(pg@8.23.1)
 
   packages/knowledge:
     devDependencies:

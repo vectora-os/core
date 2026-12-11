@@ -339,7 +339,43 @@ export const ru: Catalog = {
   'taiga.invalid': 'Неверное значение',
   'taiga.showPassword': 'Показать пароль',
   'taiga.hidePassword': 'Скрыть пароль',
-  'cli.usage': 'Использование: vectora <{commands}>',
+  'cli.usage':
+    'Использование: vectora <команда>\n\n  create-admin <email>    создать администратора; спросит пароль\n  reset-password <email>  задать новый пароль и завершить все сеансы человека\n  doctor                  проверить экземпляр\n  backup, restore         пока недоступны',
+  'cli.noDatabase': 'Не задана переменная DATABASE_URL',
+  'cli.databaseFailed': 'База данных не выполнила запрос ({code})',
+  'cli.newPassword': 'Новый пароль: ',
+  'cli.repeatPassword': 'Повторите пароль: ',
+  'cli.passwordsDiffer': 'Пароли не совпадают. Ничего не изменено.',
+  'cli.passwordLength':
+    'В пароле должно быть от {min} до {max} символов. Ничего не изменено.',
+  'cli.accountExists': 'У {email} уже есть учётная запись. Ничего не изменено.',
+  'cli.adminCreated': 'Администратор {email} создан.',
+  'cli.passwordReset': 'Пароль {email} изменён, все сеансы завершены.',
+  'doctor.databaseOk': 'PostgreSQL {version} отвечает',
+  'doctor.vectorOk': 'pgvector {version}',
+  'doctor.vectorMissing':
+    'Не установлено расширение pgvector. Vectora ставит его при запуске; базе нужен образ с pgvector.',
+  'doctor.pgDumpOk': 'pg_dump {version} подходит для резервных копий этой базы',
+  'doctor.pgDumpOld':
+    'pg_dump {dump} не может копировать PostgreSQL {server}: нужен образ Vectora под эту базу',
+  'doctor.pgDumpMissing':
+    'Нет pg_dump, резервные копии невозможны. Запустите команду внутри контейнера Vectora.',
+  'doctor.schemaOk': 'Схема базы данных актуальна',
+  'doctor.schemaPending':
+    'Схема базы данных устарела. Перезапустите Vectora: миграции выполнятся при запуске.',
+  'doctor.adminOk': 'Администратор есть',
+  'doctor.adminMissing':
+    'Администратора ещё нет. Откройте Vectora в браузере или выполните: vectora create-admin <email>',
+  'doctor.diskOk': 'В {dir} можно писать, свободно {free}',
+  'doctor.diskLow':
+    'В {dir} свободно {free}. Копия перед обновлением может занять {need}.',
+  'doctor.dataDirFailed': 'В {dir} нельзя писать ({code})',
+  'doctor.serverOk': 'Сервер отвечает',
+  'doctor.serverDown':
+    'Сервер не отвечает. Возможно, ещё запускается: смотрите docker compose logs vectora',
+  'doctor.healthy': 'Всё в порядке.',
+  'doctor.warnings': 'Работает, но проверьте строки с !',
+  'doctor.broken': 'Что-то сломано: смотрите строки с ✗',
   'cli.notImplemented': 'vectora {command}: ещё не реализовано',
   'cli.tokensUsage':
     'Использование: tokens create, list или revoke (см. docs/mcp.md)',

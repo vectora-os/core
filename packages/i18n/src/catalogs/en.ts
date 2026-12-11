@@ -328,7 +328,44 @@ export const en = {
   'taiga.invalid': 'Value is invalid',
   'taiga.showPassword': 'Show password',
   'taiga.hidePassword': 'Hide password',
-  'cli.usage': 'Usage: vectora <{commands}>',
+  'cli.usage':
+    'Usage: vectora <command>\n\n  create-admin <email>    create an instance admin; asks for the password\n  reset-password <email>  set a new password and sign the person out everywhere\n  doctor                  check the instance\n  backup, restore         not available yet',
+  'cli.noDatabase': 'DATABASE_URL is not set',
+  'cli.databaseFailed': 'The database did not do what was asked ({code})',
+  'cli.newPassword': 'New password: ',
+  'cli.repeatPassword': 'Repeat the password: ',
+  'cli.passwordsDiffer': 'The passwords differ. Nothing was changed.',
+  'cli.passwordLength':
+    'The password must have {min} to {max} characters. Nothing was changed.',
+  'cli.accountExists': '{email} already has an account. Nothing was changed.',
+  'cli.adminCreated': 'Admin {email} created.',
+  'cli.passwordReset':
+    'The password of {email} is changed, and they are signed out everywhere.',
+  'doctor.databaseOk': 'PostgreSQL {version} answers',
+  'doctor.vectorOk': 'pgvector {version}',
+  'doctor.vectorMissing':
+    'The pgvector extension is not installed. Vectora installs it when it starts; the database needs the pgvector image.',
+  'doctor.pgDumpOk': 'pg_dump {version} can back up this database',
+  'doctor.pgDumpOld':
+    'pg_dump {dump} cannot back up PostgreSQL {server}: use the Vectora image that matches the database',
+  'doctor.pgDumpMissing':
+    'pg_dump is missing, so backups are impossible. Run this inside the Vectora container.',
+  'doctor.schemaOk': 'The database schema is up to date',
+  'doctor.schemaPending':
+    'The database schema is not up to date. Restart Vectora: it migrates when it starts.',
+  'doctor.adminOk': 'There is an instance admin',
+  'doctor.adminMissing':
+    'No instance admin yet. Open Vectora in a browser, or run: vectora create-admin <email>',
+  'doctor.diskOk': '{dir} is writable, {free} free',
+  'doctor.diskLow':
+    '{dir} has {free} free. The backup before an upgrade may need {need}.',
+  'doctor.dataDirFailed': '{dir} is not writable ({code})',
+  'doctor.serverOk': 'The server answers',
+  'doctor.serverDown':
+    'The server does not answer. It may still be starting: see docker compose logs vectora',
+  'doctor.healthy': 'Everything is fine.',
+  'doctor.warnings': 'It works, but the lines marked ! need a look.',
+  'doctor.broken': 'Something is broken: see the lines marked ✗.',
   'cli.notImplemented': 'vectora {command}: not implemented yet',
   'cli.tokensUsage': 'Usage: tokens create, list or revoke (see docs/mcp.md)',
   'cli.tokenRevokeUsage': 'Usage: tokens revoke <token-id>',

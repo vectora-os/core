@@ -16,8 +16,8 @@ RUN npm install -g pnpm@${PNPM_VERSION}
 WORKDIR /repo
 COPY . .
 RUN pnpm install --frozen-lockfile
-RUN pnpm nx run-many -t build -p server web --configuration=production \
- && pnpm nx run server:prune
+RUN pnpm nx run-many -t build -p server cli web --configuration=production \
+ && pnpm nx run-many -t prune -p server cli
 
 # pg_dump/pg_restore for the pre-migration backup (VX-ADR-25), from the PGDG apt repository (its
 # signing key: only the key with the pinned fingerprint is exported into the keyring apt trusts).
@@ -65,7 +65,12 @@ ENV NODE_ENV=production \
 # HOST: listen on all interfaces inside the container; compose publishes the port on 127.0.0.1 only.
 WORKDIR /app
 COPY --from=build /repo/apps/server/dist ./
-RUN pnpm install --prod --frozen-lockfile
+COPY --from=build /repo/apps/cli/dist ./cli
+# Together, so the packages both use are stored once. The CLI (VX-11): docker compose exec vectora vectora …
+RUN pnpm install --prod --frozen-lockfile \
+ && pnpm --dir cli install --prod --frozen-lockfile \
+ && printf '#!/bin/sh\nexec node /app/cli/main.js "$@"\n' > /usr/local/bin/vectora \
+ && chmod 0755 /usr/local/bin/vectora
 COPY --from=build /repo/dist/apps/web/browser ./public
 # The data volume must be writable by the unprivileged user (API tokens, pre-migration backups).
 RUN mkdir -p /data && chown node:node /data

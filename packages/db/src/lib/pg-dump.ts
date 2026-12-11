@@ -65,7 +65,7 @@ async function freeBytes(dir: string): Promise<number> {
   return fs.bavail * fs.bsize;
 }
 
-function formatBytes(bytes: number): string {
+export function formatBytes(bytes: number): string {
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];
   let value = bytes;
   let unit = 0;
