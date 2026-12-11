@@ -1,3 +1,5 @@
+<!-- In every state, so a project that fails to load is not a dead end. -->
+<vec-project-switch [project]="projectId()" />
 @switch (state()) { @case ('loading') {
 <header class="page-header">
   <div class="page-heading">
@@ -38,11 +40,6 @@
 } @default { @if (project(); as p) {
 <header class="page-header">
   <div class="page-heading">
-    <p class="eyebrow">
-      <a class="eyebrow-link" [routerLink]="['/projects', p.key]"
-        ><span class="key key_inline">{{ p.key }}</span>&ngsp;{{ p.name }}</a
-      >
-    </p>
     <div class="title-row">
       <h1 class="title">{{ t('issues.title') }}</h1>
     </div>

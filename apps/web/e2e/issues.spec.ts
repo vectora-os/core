@@ -226,6 +226,34 @@ test('Issues in the sidebar opens the last project; the list works from the keyb
   await expect(bar).toBeHidden();
 });
 
+test('the issues screen switches between projects without leaving it', async ({
+  page,
+}) => {
+  const first = await createProject(page, 'Switch one');
+  const second = await createProject(page, 'Switch two');
+  await createIssue(page, second, { title: 'In the second' });
+  await page.goto(`/projects/${first}/issues`);
+  const trigger = page.getByRole('button', { name: /^Project: / });
+  await expect(trigger).toHaveText(new RegExp(`${first}\\s*Switch one`));
+
+  // From the keyboard: open, choose, and focus is back on the button.
+  await trigger.focus();
+  await page.keyboard.press('Enter');
+  const option = page.getByRole('menuitemradio', { name: second });
+  await expect(
+    page.getByRole('menuitemradio', { name: first }),
+  ).toHaveAttribute('aria-checked', 'true');
+  await option.focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(new RegExp(`/projects/${second}/issues$`));
+  await expect(rows(page)).toHaveCount(1);
+  await expect(trigger).toHaveText(new RegExp(`${second}\\s*Switch two`));
+  await expect(trigger).toBeFocused();
+
+  await page.getByRole('link', { name: `Open project ${second}` }).click();
+  await expect(page).toHaveURL(new RegExp(`/projects/${second}$`));
+});
+
 test('on a wide screen the list uses the whole width, the issue text a readable line', async ({
   page,
 }) => {
@@ -322,7 +350,8 @@ for (const family of THEME_FAMILIES) {
           'pressed filter',
           filters.getByRole('button', { name: 'In progress' }),
         ],
-        ['project link', page.locator('.eyebrow-link')],
+        ['project', page.locator('vec-project-switch .name')],
+        ['project key', page.locator('vec-project-switch .key')],
       ];
       for (const [what, target] of text) {
         const ratio = await target.evaluate(measureContrast);

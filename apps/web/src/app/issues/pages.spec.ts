@@ -18,12 +18,15 @@ import type {
 } from '@vectora-os/contracts';
 import { AuthService } from '../auth/auth.service';
 import { PageCommands } from '../command-palette/page-commands';
+import { DepartmentsApi } from '../departments/departments.api';
+import { Workspace } from '../departments/workspace';
 import { LastProject } from '../projects/last-project';
 import { ProjectsApi } from '../projects/projects.api';
 import { IssuesHomePage } from './issues-home.page';
 import { IssuesApi, type IssueListOptions, type IssuePage } from './issues.api';
 import { NewIssueDialog } from './new-issue-dialog';
 import { ProjectIssuesPage, parseStatusFilter } from './project-issues.page';
+import { ProjectSwitch } from './project-switch';
 import { S, STATUSES, ref } from './statuses.testing';
 
 /** The dialog's inputs and outputs without Taiga's portal, which needs `tui-root`. */
@@ -82,6 +85,9 @@ const member = (
 
 const text = (root: Element) => root.textContent?.replace(/\s+/g, ' ').trim();
 
+const switchText = (root: Element) =>
+  text(root.querySelector('vec-project-switch button') as Element);
+
 function setup(role: ProjectPerson['role'] = 'member') {
   const projects = {
     list: vi.fn(async (): Promise<Project[]> => [PROJECT]),
@@ -126,6 +132,7 @@ function setup(role: ProjectPerson['role'] = 'member') {
       ),
       { provide: ProjectsApi, useValue: projects },
       { provide: IssuesApi, useValue: issues },
+      { provide: DepartmentsApi, useValue: { list: async () => [] } },
       { provide: LastProject, useValue: lastProject },
       { provide: AuthService, useValue: { user: signal(ME) } },
     ],
@@ -210,6 +217,40 @@ describe('ProjectIssuesPage', () => {
       ?.click();
     await harness.fixture.whenStable();
     expect(TestBed.inject(Router).url).toBe('/projects/VX/issues');
+  });
+
+  it('names the project and goes to the issues of another, keeping the view only', async () => {
+    const { projects, issues } = setup();
+    const core = { ...PROJECT, id: 'core', key: 'CORE', name: 'Core' };
+    projects.list.mockResolvedValue([core, PROJECT]);
+    await TestBed.inject(Workspace).refresh();
+    const { harness, root } = await open(
+      `/projects/VX/issues?view=board&status=${S.todo.id}`,
+    );
+    expect(switchText(root)).toContain('VXVectora');
+
+    const choice = harness.fixture.debugElement.query(
+      By.directive(ProjectSwitch),
+    ).componentInstance as { choose(project: Project): void };
+    projects.get.mockResolvedValue(core);
+    choice.choose(core);
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    expect(TestBed.inject(Router).url).toBe('/projects/CORE/issues?view=board');
+    expect(issues.list).toHaveBeenLastCalledWith('CORE', {
+      statuses: [],
+      limit: 200,
+    });
+    expect(switchText(root)).toContain('CORECore');
+  });
+
+  it('offers another project when the one in the address does not exist', async () => {
+    const { projects } = setup();
+    await TestBed.inject(Workspace).refresh();
+    projects.get.mockRejectedValue(new HttpErrorResponse({ status: 404 }));
+    const { root } = await open('/projects/GONE/issues');
+    expect(text(root)).toContain('Project not found');
+    expect(switchText(root)).toBe('Choose a project');
   });
 
   it('switches between list and board in the URL; the board loads the largest page', async () => {

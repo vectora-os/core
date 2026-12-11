@@ -14,38 +14,41 @@
         <span class="brand-name" aria-hidden="true">Vectora</span>
       </a>
 
-      <nav class="nav" [attr.aria-label]="t('nav.main')">
-        @for (group of navGroups; track group.id) {
-        <div class="nav-group" [class.nav-group_bottom]="!group.titleKey">
-          @if (group.titleKey; as title) {
-          <h2 class="nav-group-title" [id]="'nav-' + group.id">
-            {{ t(title) }}
-          </h2>
-          }
-          <ul
-            class="nav-list"
-            [attr.aria-labelledby]="group.titleKey ? 'nav-' + group.id : null"
-          >
-            @for (item of group.items; track item.path) {
-            <li>
-              <!-- Active by section, not by URL prefix: /projects/VX/issues is under Issues. -->
-              <a
-                class="nav-link"
-                [class.nav-link_active]="section()?.item === item"
-                [routerLink]="['/', item.path]"
-                [attr.aria-current]="section()?.item === item ? 'page' : null"
-              >
-                <tui-icon class="nav-icon" [icon]="item.icon" />
-                {{ t(item.labelKey) }}
-              </a>
-            </li>
+      <!-- Only this scrolls: the logo above and the account below stay where they are. -->
+      <div class="sidebar-scroll">
+        <nav class="nav" [attr.aria-label]="t('nav.main')">
+          @for (group of navGroups; track group.id) {
+          <div class="nav-group" [class.nav-group_bottom]="!group.titleKey">
+            @if (group.titleKey; as title) {
+            <h2 class="nav-group-title" [id]="'nav-' + group.id">
+              {{ t(title) }}
+            </h2>
             }
-          </ul>
-        </div>
-        }
-      </nav>
+            <ul
+              class="nav-list"
+              [attr.aria-labelledby]="group.titleKey ? 'nav-' + group.id : null"
+            >
+              @for (item of group.items; track item.path) {
+              <li>
+                <!-- Active by section, not by URL prefix: /projects/VX/issues is under Issues. -->
+                <a
+                  class="nav-link"
+                  [class.nav-link_active]="section()?.item === item"
+                  [routerLink]="['/', item.path]"
+                  [attr.aria-current]="section()?.item === item ? 'page' : null"
+                >
+                  <tui-icon class="nav-icon" [icon]="item.icon" />
+                  {{ t(item.labelKey) }}
+                </a>
+              </li>
+              }
+            </ul>
+          </div>
+          }
+        </nav>
 
-      <vec-project-tree />
+        <vec-project-tree />
+      </div>
 
       <div class="account">
         @if (user(); as signedIn) {
