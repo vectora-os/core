@@ -90,7 +90,7 @@ function toSummary(row: SummaryRow): DocumentSummary {
 }
 
 /** Documents that are there, and those that were deleted. */
-const LIVE = isNull(document.deletedAt);
+export const LIVE = isNull(document.deletedAt);
 export const DELETED = isNotNull(document.deletedAt);
 
 /** The versions of a document, as its history lists them. */

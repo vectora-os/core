@@ -83,7 +83,7 @@ The interface is in English, Ukrainian and Russian (VX-151). The language is the
 ## Not yet
 
 - Design tokens in `packages/ui` — VX-97; until then pages use Taiga UI variables directly.
-- The shortcut registry and `?` help — VX-98; today there are `Ctrl K`, `C` (new issue) on a project's issues, `E`, `S`, `P`, `A`, `R` on an issue, `C` (new document) on documents, `E` on a document, and `Shift` + `←` / `→` on a board card.
+- The shortcut registry and `?` help — VX-98; today there are `Ctrl K`, `C` (new issue) on a project's issues, `E`, `S`, `P`, `A`, `R`, `L` on an issue, `C` (new document) on documents, `E`, `L` on a document, and `Shift` + `←` / `→` on a board card.
 - The list component with `j` / `k` and selection — VX-99; the project list is a plain list.
 - Optimistic updates — VX-101; the project page waits for the server and offers a reload on a version conflict.
 - Skeletons; the project screens still show a loader.

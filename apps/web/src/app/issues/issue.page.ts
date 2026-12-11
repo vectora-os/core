@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { DocumentLinks } from '../documents/document-links';
 import { I18n } from '../i18n/i18n';
 import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -87,12 +88,13 @@ export const PICK_DELAY_MS = 300;
 /**
  * `/issues/:issueRef` (VX-124): an issue by key, any case, UUID or old key. Title and description
  * (Markdown, VX-ADR-36) are edited in place (`E`); status, priority and assignee are changed from
- * the side panel (`S`, `P`, `A`) and saved at once; relations are added with `R` (VX-125). Every change carries the version it was made at;
+ * the side panel (`S`, `P`, `A`) and saved at once; relations are added with `R` (VX-125), documents with `L` (VX-16). Every change carries the version it was made at;
  * if someone changed the issue meanwhile, a dialog offers the latest version or the change on top.
  */
 @Component({
   selector: 'vec-issue-page',
   imports: [
+    DocumentLinks,
     IssueConflictDialog,
     IssueRelations,
     ReactiveFormsModule,
@@ -137,6 +139,7 @@ export class IssuePage {
   private readonly injector = inject(Injector);
   private readonly attempt = new IdempotentAttempt();
   private readonly relationsBlock = viewChild(IssueRelations);
+  private readonly documentLinks = viewChild(DocumentLinks);
 
   /** Bound from the route parameter (withComponentInputBinding). */
   readonly issueRef = input.required<string>();
@@ -295,6 +298,14 @@ export class IssuePage {
             shortcut: 'R',
             run: () =>
               this.afterPalette(() => this.relationsBlock()?.focusAdd()),
+          },
+          {
+            id: 'issue:link',
+            label: this.t('links.command.document', { key: issue.key }),
+            icon: '@tui.file-text',
+            shortcut: 'L',
+            run: () =>
+              this.afterPalette(() => this.documentLinks()?.focusAdd()),
           },
           {
             id: 'issue:assign',
@@ -566,6 +577,7 @@ export class IssuePage {
       KeyP: () => this.focusPicker('priority'),
       KeyA: () => this.focusPicker('assignee'),
       KeyR: () => this.relationsBlock()?.focusAdd(),
+      KeyL: () => this.documentLinks()?.focusAdd(),
     }[event.code];
     if (!action) return;
     event.preventDefault();

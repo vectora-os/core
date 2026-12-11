@@ -120,6 +120,7 @@ async function setup(role: Project['role'] = 'member', projects = [PROJECT]) {
       nextBefore: null,
     })),
     version: vi.fn(async () => ({ ...version(1), body: 'old text' })),
+    issuesOf: vi.fn(async () => []),
   };
   const projectsApi = {
     list: vi.fn(async () => projects.map((p) => ({ ...p, role }))),

@@ -206,6 +206,53 @@ test('the list shows every project and filters by one', async ({ page }) => {
   await expect(row(page, one)).toHaveCount(0);
 });
 
+test('a document and an issue are linked from either side', async ({
+  page,
+}) => {
+  const project = await createProject(page, 'Linked');
+  const key = await createDocument(page, project, 'Design', 'text');
+  for (const title of ['Build it', `Test it ${'and more '.repeat(12)}`]) {
+    const reply = await api(page, 'post', `/api/projects/${project}/issues`, {
+      title,
+    });
+    expect(reply.status()).toBe(201);
+  }
+  await page.goto(`/documents/${key}`);
+  const issues = page.getByRole('region', { name: 'Issues' });
+  await expect(issues).toContainText('No issues are linked.');
+  await page.keyboard.press('l');
+  const field = issues.getByRole('textbox');
+  await expect(field).toBeFocused();
+  await field.fill(`${project}-99`);
+  await field.press('Enter');
+  await expect(field).toHaveAccessibleDescription(
+    `No issue ${project}-99 in this project.`,
+  );
+  await field.fill(`${project.toLowerCase()}-1`);
+  await field.press('Enter');
+  await issues.getByRole('link', { name: `${project}-1 Build it` }).click();
+
+  // The issue shows the document; another issue is linked from its own side.
+  const documents = page.getByRole('region', { name: 'Documents' });
+  await expect(
+    documents.getByRole('link', { name: `${key} Design` }),
+  ).toBeVisible();
+  await page.goto(`/issues/${project}-2`);
+  await expect(documents).toContainText('No documents are linked.');
+  await page.keyboard.press('l');
+  await documents.getByRole('textbox').fill(key.toLowerCase());
+  await documents.getByRole('button', { name: 'Link', exact: true }).click();
+  await documents.getByRole('link', { name: `${key} Design` }).click();
+  await expect(issues.getByRole('link')).toHaveCount(2);
+  // A long title does not push the column off the screen.
+  const box = await issues.boundingBox();
+  expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(
+    page.viewportSize()?.width ?? 0,
+  );
+  await issues.getByRole('button', { name: `Unlink ${project}-1` }).click();
+  await expect(issues.getByRole('link')).toHaveCount(1);
+});
+
 test('Tab leaves the editor', async ({ page }) => {
   await page.goto('/documents/new');
   await editor(page).focus();
@@ -273,6 +320,10 @@ for (const mode of ['Light', 'Dark'] as const) {
     await expect(page.getByRole('article')).toBeVisible();
     await settle(page);
     await measure('versions', '.version-name, .version-meta');
+    await measure(
+      'links',
+      'vec-document-links .text, vec-document-links label',
+    );
     await page.getByRole('button', { name: /^Edit/ }).click();
     await expect(editor(page)).toBeVisible();
     await settle(page);

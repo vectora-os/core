@@ -78,6 +78,13 @@
       "when": 1797008463897,
       "tag": "0010_document_deletion",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797011494660,
+      "tag": "0011_document_issues",
+      "breakpoints": true
     }
   ]
 }

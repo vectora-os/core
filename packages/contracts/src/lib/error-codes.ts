@@ -51,6 +51,9 @@ export const ERROR_CODES = [
   // Documents.
   'DOCUMENT_NOT_FOUND',
   'DOCUMENT_VERSION_NOT_FOUND',
+  'LINK_NOT_FOUND',
+  'LINK_EXISTS',
+  'LINK_OTHER_PROJECT',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 

@@ -19,7 +19,10 @@ import type { UserPrincipal } from '@vectora-os/authz';
 import {
   AllDocumentsQuery,
   type AllDocumentsResponse,
+  CreateDocumentLinkRequest,
   CreateDocumentRequest,
+  type DocumentLinkListResponse,
+  type DocumentLinkResponse,
   DocumentListQuery,
   type DocumentListResponse,
   type DocumentResponse,
@@ -28,6 +31,7 @@ import {
   ExpectedVersion,
   IDEMPOTENCY_KEY_HEADER,
   IDEMPOTENT_REPLAYED_HEADER,
+  isUuid,
   RestoreDocumentRequest,
   UndeleteDocumentRequest,
   UpdateDocumentRequest,
@@ -53,6 +57,7 @@ import {
   type SignedInUser,
 } from '../projects/projects.service.js';
 import { DELETED, DocumentsService } from './documents.service.js';
+import { DocumentLinksService } from './links.service.js';
 
 /** The numbers of versions: 1 and up, as far as the database counts. */
 const VERSION = /^[1-9][0-9]{0,8}$/;
@@ -68,6 +73,7 @@ const VERSION = /^[1-9][0-9]{0,8}$/;
 export class DocumentsController {
   constructor(
     @Inject(DocumentsService) private readonly documents: DocumentsService,
+    @Inject(DocumentLinksService) private readonly links: DocumentLinksService,
     @Inject(ProjectsService) private readonly projects: ProjectsService,
     @Inject(IdempotencyService)
     private readonly idempotency: IdempotencyService,
@@ -246,6 +252,74 @@ export class DocumentsController {
         status: HttpStatus.OK,
         body: { document: await this.documents.restore(tx, p, id, input) },
       }),
+    );
+  }
+
+  @Get('documents/:documentRef/issues')
+  async issues(
+    @Req() req: SessionRequest,
+    @Param('documentRef') ref: string,
+  ): Promise<DocumentLinkListResponse> {
+    return {
+      links: await this.links.ofDocument(await this.principal(req), ref),
+    };
+  }
+
+  @Get('issues/:issueRef/documents')
+  async documentsOfIssue(
+    @Req() req: SessionRequest,
+    @Param('issueRef') ref: string,
+  ): Promise<DocumentLinkListResponse> {
+    return { links: await this.links.ofIssue(await this.principal(req), ref) };
+  }
+
+  @Post('documents/:documentRef/issues')
+  async link(
+    @Req() req: SessionRequest,
+    @Param('documentRef') ref: string,
+    @Body() body: unknown,
+    @Res({ passthrough: true }) res: ServerResponse,
+  ): Promise<DocumentLinkResponse> {
+    const input = parseRequest(CreateDocumentLinkRequest, body);
+    const id = await this.documentId(ref);
+    return this.mutate(
+      req,
+      res,
+      `documents.link:${id}`,
+      input,
+      this.canWrite(id),
+      async (tx, p) => ({
+        status: HttpStatus.CREATED,
+        body: { link: await this.links.add(tx, p, id, input) },
+      }),
+    );
+  }
+
+  @Delete('documents/:documentRef/issues/:linkId')
+  async unlink(
+    @Req() req: SessionRequest,
+    @Param('documentRef') ref: string,
+    @Param('linkId') linkId: string,
+    @Query('expectedVersion') expected: string | undefined,
+    @Res({ passthrough: true }) res: ServerResponse,
+  ): Promise<void> {
+    const expectedVersion = parseRequest(
+      ExpectedVersion,
+      expected === undefined ? undefined : Number(expected),
+    );
+    // Before the document is looked up, so the answer says nothing about whether it exists.
+    if (!isUuid(linkId)) throw apiError(HttpStatus.NOT_FOUND, 'LINK_NOT_FOUND');
+    const id = await this.documentId(ref);
+    await this.mutate(
+      req,
+      res,
+      `documents.unlink:${linkId.toLowerCase()}`,
+      { expectedVersion },
+      this.canWrite(id),
+      async (tx, p) => {
+        await this.links.remove(tx, p, id, linkId, expectedVersion);
+        return { status: HttpStatus.NO_CONTENT, body: undefined };
+      },
     );
   }
 
