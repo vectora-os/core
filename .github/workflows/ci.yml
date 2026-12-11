@@ -143,6 +143,10 @@ jobs:
         run: docker compose up -d --no-build --wait --wait-timeout 300
       - name: Health
         run: curl -fsS http://127.0.0.1:8080/api/health
+      # The CLI in the image (VX-11): its exit code is 1 when the instance is broken.
+      - name: Doctor
+        working-directory: deploy
+        run: docker compose exec -T vectora vectora doctor
       # E2E smoke (spec §9): the web shell, /api/health and the SPA fallback, in a real browser.
       - name: Install the Playwright browser
         run: pnpm exec playwright install --with-deps chromium

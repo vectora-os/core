@@ -43,7 +43,12 @@
       "options": {
         "testTargetName": "integration"
       },
-      "include": ["apps/server/**", "packages/db/**", "packages/knowledge/**"]
+      "include": [
+        "apps/server/**",
+        "apps/cli/**",
+        "packages/db/**",
+        "packages/knowledge/**"
+      ]
     },
     {
       "plugin": "@nx/eslint/plugin",

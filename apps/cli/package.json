@@ -2,45 +2,27 @@
   "name": "@vectora-os/cli",
   "version": "0.0.1",
   "private": true,
+  "type": "module",
   "license": "AGPL-3.0-only",
   "nx": {
     "name": "cli",
     "targets": {
       "build": {
-        "executor": "@nx/esbuild:esbuild",
-        "outputs": [
-          "{options.outputPath}"
+        "executor": "nx:run-commands",
+        "dependsOn": [
+          "^build"
         ],
-        "defaultConfiguration": "production",
+        "cache": true,
+        "inputs": [
+          "production",
+          "^production"
+        ],
+        "outputs": [
+          "{projectRoot}/dist"
+        ],
         "options": {
-          "platform": "node",
-          "outputPath": "apps/cli/dist",
-          "format": [
-            "cjs"
-          ],
-          "bundle": false,
-          "main": "apps/cli/src/main.ts",
-          "tsConfig": "apps/cli/tsconfig.app.json",
-          "assets": [
-            "apps/cli/src/assets"
-          ],
-          "esbuildOptions": {
-            "sourcemap": true,
-            "outExtension": {
-              ".js": ".js"
-            }
-          }
-        },
-        "configurations": {
-          "development": {},
-          "production": {
-            "esbuildOptions": {
-              "sourcemap": false,
-              "outExtension": {
-                ".js": ".js"
-              }
-            }
-          }
+          "cwd": "apps/cli",
+          "command": "tsc --build tsconfig.app.json"
         }
       },
       "prune-lockfile": {
@@ -88,12 +70,6 @@
           "copy-workspace-modules"
         ],
         "executor": "nx:noop"
-      },
-      "serve": {
-        "continuous": true,
-        "dependsOn": [
-          "^build"
-        ]
       }
     },
     "tags": [
@@ -102,6 +78,14 @@
     ]
   },
   "dependencies": {
-    "@vectora-os/i18n": "workspace:*"
+    "@vectora-os/contracts": "workspace:*",
+    "@vectora-os/db": "workspace:*",
+    "@vectora-os/i18n": "workspace:*",
+    "@vectora-os/identity": "workspace:*",
+    "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "@testcontainers/postgresql": "12.2.2",
+    "@types/pg": "8.23.1"
   }
 }

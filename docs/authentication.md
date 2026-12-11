@@ -38,6 +38,22 @@ With several `ROLE=api` replicas, each prints its own code and accepts only its 
 - Stored as argon2id (`node:crypto`; memory 19 MiB, 2 passes, parallelism 1) in PHC format. A hash made with older, weaker parameters still verifies and is upgraded at the next sign-in.
 - A wrong password and an unknown email get the same answer and take the same time.
 
+## From the command line
+
+Whoever runs the instance can create an admin and reset a password without signing in:
+
+```bash
+docker compose exec vectora vectora create-admin you@example.com
+docker compose exec vectora vectora reset-password you@example.com
+```
+
+Both ask for the password twice and do not show it. It is never an argument, which would stay in the shell's history; a script pipes it in: `docker compose exec -T vectora vectora reset-password you@example.com < password.txt` (the first line).
+
+- `create-admin` works with or without other users, and refuses an email that already has an account.
+- `reset-password` signs the person out everywhere. Someone blocked by too many wrong attempts still waits out the 15 minutes, or you restart the server.
+
+`docker compose exec vectora vectora doctor` checks the database, its schema and extensions, backups, the data folder and the server; its exit code is 1 when something is broken.
+
 ## Sessions
 
 | What | Value |
@@ -72,7 +88,7 @@ Sign-in and setup also check `Origin` and JSON. Agents use Bearer tokens on `/mc
 
 A blocked request gets `429` with `Retry-After`, before any password work, and the same answer whether the account exists or not. Every attempt is counted before its password is checked, so a burst of parallel requests cannot slip past the limit; a successful sign-in clears the account's count and gives back its own slot of the address count.
 
-The limits are per account on purpose: someone who knows an email can keep that account blocked for 15 minutes, and behind a shared address (a reverse proxy, Docker's userland proxy) 50 failures block everyone for the window. The real user then waits it out; an admin reset comes with the CLI. Counts live in each process's memory: a restart forgets them, and replicas count separately. Behind a reverse proxy every client has the proxy's address, so the per-address limit applies to all of them together; the per-account limit still applies to each account.
+The limits are per account on purpose: someone who knows an email can keep that account blocked for 15 minutes, and behind a shared address (a reverse proxy, Docker's userland proxy) 50 failures block everyone for the window. The real user then waits it out. Counts live in each process's memory: a restart forgets them, and replicas count separately. Behind a reverse proxy every client has the proxy's address, so the per-address limit applies to all of them together; the per-account limit still applies to each account.
 
 ## Settings
 
@@ -103,5 +119,5 @@ These session endpoints take no `idempotencyKey` or `expectedVersion`. That is a
 
 ## Not yet
 
-- Password change and reset come with the CLI (`vectora reset-password`, VX-11). Both revoke every session of the user.
+- Changing your own password in the web UI; until then, an operator resets it from the command line (above).
 - Audit records for sign-ins and setup come with the audit log (VX-30); until then they are log lines without emails.

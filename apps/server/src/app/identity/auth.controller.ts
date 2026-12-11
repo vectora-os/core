@@ -26,7 +26,7 @@ import {
 } from '@vectora-os/contracts';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { serializeCookie } from './cookies.js';
-import { HashQueueFullError } from './password.js';
+import { HashQueueFullError } from '@vectora-os/identity';
 import { NoStoreInterceptor } from './no-store.interceptor.js';
 import {
   IDENTITY_CONFIG,

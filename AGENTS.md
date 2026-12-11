@@ -12,6 +12,7 @@ Product and technical decisions live in Notion until dogfooding (spec §11): [pr
 - `packages/contracts` — Zod schemas: REST DTOs, MCP tool schemas, OpenAPI, frontend types. Apache-2.0.
 - `packages/i18n` — texts people see, in English, Ukrainian and Russian: one catalog for `web` and `server`.
 - `packages/db` — Drizzle schema and migrations.
+- `packages/identity` — accounts shared by `server` and `cli`: password hashing, admins, password reset.
 - `packages/authz` — policies and `authorize()`.
 - `packages/knowledge` — ingest, chunking, retrieval (Postgres FTS + pgvector + RRF), eval.
 - `packages/agent-protocol` — AgentRun state machine, handoff.
@@ -43,7 +44,7 @@ Every project carries `type:*` and `platform:*` tags; `@nx/enforce-module-bounda
 
 - `type:lib` depends only on `type:lib`; apps are never imported.
 - `platform:shared` (`contracts`, `authz`, `agent-protocol`, `i18n`) depends only on `platform:shared` — no Node or browser APIs.
-- `platform:node` (`server`, `cli`, `db`, `knowledge`) and `platform:browser` (`web`, `ui`) may depend on their own platform and `shared`.
+- `platform:node` (`server`, `cli`, `db`, `identity`, `knowledge`) and `platform:browser` (`web`, `ui`) may depend on their own platform and `shared`.
 - Server modules (Identity, Authorization, Projects, Issues, Documents, Decisions, Knowledge, Agents, Approvals, Integrations, Audit) never write to another module's tables; cross-module calls go through services and outbox events.
 
 ## TypeScript setup

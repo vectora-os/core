@@ -38,6 +38,9 @@
   ],
   "references": [
     {
+      "path": "../../packages/identity/tsconfig.lib.json"
+    },
+    {
       "path": "../../packages/i18n/tsconfig.lib.json"
     },
     {

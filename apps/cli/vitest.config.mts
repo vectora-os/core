@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 
-export default defineConfig(() => ({
+// `vitest --mode integration` (the `integration` target, VX-54) runs only the Testcontainers
+// specs (`*.integration.spec.ts`); `test` runs everything else and needs no Docker.
+const INTEGRATION = '**/*.integration.{test,spec}.?(c|m)[jt]s?(x)';
+
+export default defineConfig(({ mode }) => ({
   root: import.meta.dirname,
   cacheDir: '../../node_modules/.vite/apps/cli',
   test: {
@@ -9,7 +13,14 @@ export default defineConfig(() => ({
     watch: false,
     globals: true,
     environment: 'node',
-    include: ['{src,tests}/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}'],
+    include:
+      mode === 'integration'
+        ? [`{src,tests}/${INTEGRATION}`]
+        : ['{src,tests}/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}'],
+    exclude:
+      mode === 'integration'
+        ? configDefaults.exclude
+        : [...configDefaults.exclude, INTEGRATION],
     passWithNoTests: true,
     reporters: ['default'],
     coverage: {

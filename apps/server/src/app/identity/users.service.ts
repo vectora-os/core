@@ -4,13 +4,14 @@ import { appUser, type Database } from '@vectora-os/db';
 import { eq, sql } from 'drizzle-orm';
 import { DATABASE } from '../database/database.module.js';
 import {
+  ADMIN_LOCK,
   HashQueueFullError,
   hashPassword,
   needsRehash,
   prepareDummyHash,
   verifyAgainstDummy,
   verifyPassword,
-} from './password.js';
+} from '@vectora-os/identity';
 import { CLOCK, type Clock } from './sessions.service.js';
 import type { Executor } from '../database/executor.js';
 
@@ -19,9 +20,6 @@ export interface UserRecord {
   email: string;
   instanceAdmin: boolean;
 }
-
-/** Serializes first-admin creation across processes and replicas. */
-const SETUP_LOCK = sql`pg_advisory_xact_lock(hashtext('vectora.identity.first-admin'))`;
 
 /** Owner of `app_user` (Identity module). */
 @Injectable()
@@ -54,7 +52,7 @@ export class UsersService implements OnModuleInit {
   ): Promise<UserRecord | null> {
     const passwordHash = await hashPassword(password);
     return this.db.transaction(async (tx) => {
-      await tx.execute(sql`select ${SETUP_LOCK}`);
+      await tx.execute(sql`select ${ADMIN_LOCK}`);
       const existing = await tx
         .select({ id: appUser.id })
         .from(appUser)

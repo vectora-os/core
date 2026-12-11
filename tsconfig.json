@@ -26,6 +26,9 @@
     },
     {
       "path": "./packages/i18n"
+    },
+    {
+      "path": "./packages/identity"
     }
   ],
   "compilerOptions": {}
