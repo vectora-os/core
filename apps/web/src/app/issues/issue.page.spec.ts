@@ -28,6 +28,7 @@ import { ProjectsApi } from '../projects/projects.api';
 import { IssueConflictDialog } from './conflict-dialog';
 import { IssuePage, PICK_DELAY_MS, UNASSIGNED } from './issue.page';
 import { IssuesApi } from './issues.api';
+import { VecPicker } from '../picker/picker';
 import { S, STATUSES, codeOf, hist, ref } from './statuses.testing';
 
 /** The dialog's inputs and outputs without Taiga's portal, which needs `tui-root`. */
@@ -188,10 +189,18 @@ function pick(_root: HTMLElement, field: string, label: string) {
   page?.properties.get(field)?.setValue(values[label]);
 }
 
-/** What a picker shows. */
+const FIELD_LABEL: Record<string, string> = {
+  status: 'Status',
+  priority: 'Priority',
+  assignee: 'Assignee',
+};
+
+/** What a picker shows: its button is named "<property>: <value>". */
 const shown = (root: HTMLElement, field: string) =>
-  root.querySelector<HTMLInputElement>(`input[formcontrolname="${field}"]`)
-    ?.value;
+  root
+    .querySelector(`vec-picker button[aria-label^="${FIELD_LABEL[field]}: "]`)
+    ?.getAttribute('aria-label')
+    ?.slice(FIELD_LABEL[field].length + 2);
 
 describe('IssuePage', () => {
   it('shows the issue: key and title, Markdown description, properties and status history', async () => {
@@ -400,19 +409,26 @@ describe('IssuePage', () => {
         root.querySelector(`${block} input[formcontrolname="link"]`),
       );
     }
-    for (const [code, field] of [
-      ['KeyS', 'status'],
-      ['KeyP', 'priority'],
-      ['KeyA', 'assignee'],
+    // Each key opens its property's menu. The menu itself (Taiga's portal, which needs tui-root
+    // that this spec leaves out) is covered by picker.spec.ts and the e2e.
+    const opened = vi
+      .spyOn(VecPicker.prototype, 'openMenu')
+      .mockImplementation(() => undefined);
+    for (const [code, label] of [
+      ['KeyS', 'Status'],
+      ['KeyP', 'Priority'],
+      ['KeyA', 'Assignee'],
     ]) {
       (document.activeElement as HTMLElement | null)?.blur();
       document.body.dispatchEvent(
         new KeyboardEvent('keydown', { code, bubbles: true }),
       );
-      expect(document.activeElement).toBe(
-        root.querySelector(`input[formcontrolname="${field}"]`),
-      );
+      await harness.fixture.whenStable();
+      const picker = opened.mock.contexts.at(-1) as VecPicker | undefined;
+      expect(picker?.label()).toBe(label);
     }
+    expect(opened).toHaveBeenCalledTimes(3);
+    opened.mockRestore();
     expect(
       TestBed.inject(PageCommands)
         .commands()
