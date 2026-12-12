@@ -38,7 +38,6 @@ import {
   TuiChevron,
   TuiDataListWrapper,
   TuiSelect,
-  TuiTextarea,
 } from '@taiga-ui/kit';
 import {
   ISSUE_DESCRIPTION_MAX_LENGTH,
@@ -57,6 +56,7 @@ import { IdempotentAttempt } from '../projects/projects.api';
 import { IssuesApi } from './issues.api';
 import { StatusLabel } from './status-label';
 import { OptionList } from './option-list';
+import { MarkdownEditor } from '../documents/markdown-editor';
 
 /**
  * "New issue" (VX-123): title, description, status and priority. Enter in the title or Ctrl/Cmd+Enter
@@ -66,6 +66,7 @@ import { OptionList } from './option-list';
 @Component({
   selector: 'vec-new-issue-dialog',
   imports: [
+    MarkdownEditor,
     OptionList,
     ReactiveFormsModule,
     TuiAutoFocus,
@@ -81,7 +82,6 @@ import { OptionList } from './option-list';
     TuiNotification,
     StatusLabel,
     TuiSelect,
-    TuiTextarea,
     TuiTextfield,
   ],
   template: `
@@ -148,16 +148,19 @@ import { OptionList } from './option-list';
           </tui-textfield>
         </label>
         <tui-error formControlName="title" id="issue-title-error" />
-        <label class="field" tuiLabel>
-          {{ t('issue.description') }}
-          <tui-textfield>
-            <textarea
-              aria-describedby="issue-description-error"
-              formControlName="description"
-              tuiTextarea
-            ></textarea>
-          </tui-textfield>
-        </label>
+        <span class="field field-label">{{ t('issue.description') }}</span>
+        <!-- The editor is heavy and the dialog opens fast: it comes right after. -->
+        @defer (on immediate) {
+          <vec-markdown-editor
+            aria-describedby="issue-description-error"
+            [label]="t('issue.description')"
+            [placeholder]="t('editor.placeholder')"
+            [value]="form.controls.description.value"
+            (valueChange)="form.controls.description.setValue($event)"
+          />
+        } @placeholder {
+          <span class="skeleton skeleton_text" aria-hidden="true"></span>
+        }
         <tui-error formControlName="description" id="issue-description-error" />
         <div class="pickers">
           <label class="field" tuiLabel>

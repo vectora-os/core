@@ -5,6 +5,8 @@ import {
   editorExtensions,
   isAllowedLink,
   looksLikeMarkdown,
+  SLASH_ITEMS,
+  tableFromTsv,
   markdownOf,
 } from './markdown-editor';
 
@@ -140,5 +142,63 @@ describe('pasted text', () => {
     ]) {
       expect(looksLikeMarkdown(plain), plain).toBe(false);
     }
+  });
+});
+
+describe('rows from a spreadsheet', () => {
+  it('become a Markdown table, the first row its header', () => {
+    expect(tableFromTsv('Step\tOwner\nBuild\tAna\nShip | it\t\n')).toBe(
+      String.raw`| Step | Owner |
+| --- | --- |
+| Build | Ana |
+| Ship \| it |   |`,
+    );
+  });
+
+  it('are left alone when they are not a table', () => {
+    for (const text of ['one line\twith a tab', 'a\tb\nc', 'no tabs\nat all']) {
+      expect(tableFromTsv(text), text).toBeNull();
+    }
+  });
+
+  it('come through the editor as a table', () => {
+    const table = tableFromTsv('a\tb\n1\t2') ?? '';
+    expect(view(roundTrip(table))).toBe(view(table));
+  });
+});
+
+describe('the / menu', () => {
+  const run = (id: string, start = 'text') => {
+    const editor = new Editor({
+      element: document.createElement('div'),
+      extensions: editorExtensions(),
+      content: start,
+      contentType: 'markdown',
+    });
+    editor.commands.setTextSelection(2);
+    SLASH_ITEMS.find((item) => item.id === id)?.run(editor);
+    const out = markdownOf(editor);
+    editor.destroy();
+    return out;
+  };
+
+  it('turns the line into the block chosen', () => {
+    expect(run('h2')).toBe('## text');
+    expect(run('bullets')).toBe('- text');
+    expect(run('numbers')).toBe('1. text');
+    expect(run('checklist')).toBe('- [ ] text');
+    expect(run('quote')).toBe('> text');
+    expect(run('code')).toBe('```\ntext\n```');
+  });
+
+  it('puts a table and a divider in', () => {
+    expect(run('table')).toContain('| --- | --- | --- |');
+    expect(run('divider')).toContain('---');
+  });
+
+  it('has every item named in every language', () => {
+    expect(new Set(SLASH_ITEMS.map((item) => item.label)).size).toBe(
+      SLASH_ITEMS.length,
+    );
   });
 });

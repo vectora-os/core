@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import type { Editor } from '@tiptap/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -87,7 +88,15 @@ describe('NewIssueDialog', () => {
     const { api, fixture } = setup();
     await fixture.whenStable();
     fill('input[formcontrolname="title"]', '  Write the docs  ');
-    fill('textarea', 'Start with the API');
+    // The editor comes right after the dialog.
+    const surface = await vi.waitFor(() => {
+      const found = dialog().querySelector('.ProseMirror');
+      if (!found) throw new Error('no editor yet');
+      return found as HTMLElement & { editor: Editor };
+    });
+    surface.editor.commands.setContent('Start with the API', {
+      contentType: 'markdown',
+    });
     await choose(fixture, 'status', 'Todo');
     await choose(fixture, 'priority', 'High');
     submit();
