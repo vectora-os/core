@@ -20,6 +20,7 @@ Order of precedence when rules disagree: [accessibility](#accessibility) → thi
 - On a network error the change rolls back visibly, and retrying reuses the same key, so nothing is created twice.
 - On `409 VERSION_CONFLICT` nothing is overwritten silently: the user sees that someone else changed the record and chooses — reload theirs, or reapply their change on top of the latest version.
 - Nothing blocks the whole page while saving; only the control being saved shows progress.
+- Nothing a user wrote is lost silently. An unfinished new issue stays a draft in the browser tab (sessionStorage, never sent anywhere) across pages and reloads, until it is created or discarded; the dialog says when it brings a draft back. Every sign-in and sign-out clears the drafts.
 - Lists and pages load with skeletons in the shape of the content, not with a centred spinner. A request that takes longer than ~10 seconds says so and offers to retry.
 
 ## 3. Density and calm

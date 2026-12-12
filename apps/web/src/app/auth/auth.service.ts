@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { DOCUMENT } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import type {
@@ -9,6 +10,7 @@ import type {
   SetupStatusResponse,
 } from '@vectora-os/contracts';
 import { type Observable, firstValueFrom } from 'rxjs';
+import { clearDrafts } from '../drafts';
 
 const API = '/api/auth';
 
@@ -36,6 +38,7 @@ export function currentUser(body: unknown): CurrentUser {
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly http = inject(HttpClient);
+  private readonly view = inject(DOCUMENT).defaultView;
   /** `undefined` until the first check, then the user or `null` (signed out). */
   private readonly current = signal<CurrentUser | null | undefined>(undefined);
   private pending: Promise<CurrentUser | null> | undefined;
@@ -81,6 +84,8 @@ export class AuthService {
         throw error;
       }
     }
+    // What this person was writing is not left for the next one in the tab.
+    clearDrafts(this.view);
     this.current.set(null);
   }
 
@@ -94,6 +99,7 @@ export class AuthService {
       return false;
     } catch (error) {
       if (error instanceof HttpErrorResponse && error.status === 401) {
+        clearDrafts(this.view);
         this.current.set(null);
         return true;
       }
@@ -103,6 +109,8 @@ export class AuthService {
 
   private async establish(request: Observable<unknown>): Promise<CurrentUser> {
     const user = currentUser(await firstValueFrom(request));
+    // A fresh sign-in starts with no drafts, whoever wrote the ones in this tab.
+    clearDrafts(this.view);
     this.current.set(user);
     return user;
   }
