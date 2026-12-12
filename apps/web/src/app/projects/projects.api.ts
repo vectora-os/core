@@ -5,6 +5,7 @@ import {
   IDEMPOTENCY_KEY_HEADER,
   PROJECT_ROLES,
   type CreateProjectRequest,
+  type KeyAvailabilityResponse,
   type Project,
   type ProjectDepartment,
   type ProjectMember,
@@ -149,6 +150,20 @@ export class ProjectsApi {
   async list(): Promise<Project[]> {
     const body = await firstValueFrom(this.http.get(API));
     return list(body, 'projects', project);
+  }
+
+  /**
+   * Whether a new project or department could take `key` (`GET /api/keys/:key`). Only for those who
+   * can create one; the server limits how often.
+   */
+  async keyAvailable(key: string): Promise<boolean> {
+    const body = (await firstValueFrom(
+      this.http.get(`/api/keys/${encodeURIComponent(key)}`),
+    )) as Partial<KeyAvailabilityResponse> | null;
+    if (typeof body?.available !== 'boolean') {
+      throw new Error('unexpected key availability response');
+    }
+    return body.available;
   }
 
   async get(projectId: string): Promise<Project> {

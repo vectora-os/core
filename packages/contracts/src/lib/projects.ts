@@ -77,6 +77,16 @@ export const CreateProjectRequest = z.object({
 export type CreateProjectRequest = z.infer<typeof CreateProjectRequest>;
 
 /**
+ * `GET /api/keys/:key`: whether a new project or department could take the key, which both share
+ * (VX-ADR-37). Only for someone who can create one: an instance admin or an owner of a department.
+ */
+export const KeyAvailabilityResponse = z.object({
+  key: ProjectKey,
+  available: z.boolean(),
+});
+export type KeyAvailabilityResponse = z.infer<typeof KeyAvailabilityResponse>;
+
+/**
  * `PATCH /api/projects/:projectId` (owner). `departmentKey` moves the project to a department the
  * caller owns; `null` takes it out of its department. Keys of the project and issues stay.
  */

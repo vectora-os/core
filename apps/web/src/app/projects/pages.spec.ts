@@ -14,7 +14,6 @@ import { AuthService } from '../auth/auth.service';
 import { IssuesApi } from '../issues/issues.api';
 import { STATUSES } from '../issues/statuses.testing';
 import { ProjectListPage } from './project-list.page';
-import { ProjectNewPage } from './project-new.page';
 import { ProjectPage } from './project.page';
 import { DepartmentsApi } from '../departments/departments.api';
 import { ProjectsApi } from './projects.api';
@@ -226,118 +225,6 @@ describe('ProjectListPage', () => {
       (fixture.nativeElement as HTMLElement).querySelector('[role="status"]')
         ?.textContent,
     ).toContain('Project ACME created; its owner is lead@example.test');
-  });
-});
-
-describe('ProjectNewPage', () => {
-  async function render(user = ADMIN) {
-    const ctx = setup(user);
-    const fixture = TestBed.createComponent(ProjectNewPage);
-    await fixture.whenStable();
-    const root = fixture.nativeElement as HTMLElement;
-    const submit = async () => {
-      root.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
-      await fixture.whenStable();
-    };
-    return { ...ctx, fixture, root, submit };
-  }
-
-  it('labels every field', async () => {
-    const { root } = await render();
-    for (const [name, label] of [
-      ['key', 'Key'],
-      ['name', 'Name'],
-      ['description', 'Description'],
-      ['ownerEmail', 'Owner email'],
-    ]) {
-      const field = root.querySelector(`[formcontrolname="${name}"]`);
-      expect(field?.closest('label')?.textContent).toContain(label);
-    }
-  });
-
-  it('previews issue keys once the key is valid', async () => {
-    const { root, fixture } = await render();
-    type(root, 'input[formcontrolname="key"]', 'vx');
-    await fixture.whenStable();
-    expect(text(root.querySelector('.key-preview') as HTMLElement)).toBe(
-      'Issues will be VX-1, VX-2, …',
-    );
-    type(root, 'input[formcontrolname="key"]', '1x');
-    await fixture.whenStable();
-    expect(root.querySelector('.key-preview')).toBeNull();
-  });
-
-  it('checks the key with the contract rule before calling the server', async () => {
-    const { root, submit, api } = await render();
-    type(root, 'input[formcontrolname="key"]', '1x');
-    type(root, 'input[formcontrolname="name"]', 'Vectora');
-    await submit();
-    expect(api.create).not.toHaveBeenCalled();
-    expect(
-      root.querySelector<HTMLInputElement>('input[formcontrolname="key"]')
-        ?.value,
-    ).toBe('1X');
-    expect(root.querySelector('#project-key-error')?.textContent).toContain(
-      'starting with a letter',
-    );
-  });
-
-  it('creates a project owned by the admin and opens it', async () => {
-    const { root, submit, api, navigate } = await render();
-    type(root, 'input[formcontrolname="key"]', 'vx');
-    type(root, 'input[formcontrolname="name"]', '  Vectora ');
-    await submit();
-    expect(api.create).toHaveBeenCalledWith(
-      { key: 'VX', name: 'Vectora', description: '' },
-      expect.any(String),
-    );
-    expect(navigate).toHaveBeenCalledWith(['/projects', PROJECT.key]);
-  });
-
-  it('returns to the list when the owner is someone else', async () => {
-    const { root, submit, api, navigate } = await render();
-    type(root, 'input[formcontrolname="key"]', 'ACME');
-    type(root, 'input[formcontrolname="name"]', 'Acme');
-    type(root, 'input[formcontrolname="ownerEmail"]', 'lead@example.test');
-    api.create.mockResolvedValueOnce({ ...PROJECT, key: 'ACME' });
-    await submit();
-    expect(api.create).toHaveBeenCalledWith(
-      expect.objectContaining({ ownerEmail: 'lead@example.test' }),
-      expect.any(String),
-    );
-    expect(navigate).toHaveBeenCalledWith(['/projects'], {
-      state: { createdKey: 'ACME', ownerEmail: 'lead@example.test' },
-    });
-  });
-
-  it('retries a failed create with the same idempotency key', async () => {
-    const { root, submit, api } = await render();
-    type(root, 'input[formcontrolname="key"]', 'VX');
-    type(root, 'input[formcontrolname="name"]', 'Vectora');
-    api.create.mockRejectedValueOnce(httpError(0));
-    await submit();
-    expect(root.querySelector('[role="alert"]')?.textContent).toContain(
-      'Cannot reach the server',
-    );
-    await submit();
-    const [[, first], [, second]] = api.create.mock.calls as unknown as [
-      unknown,
-      string,
-    ][];
-    expect(second).toBe(first);
-  });
-
-  it('shows the server refusal, such as a taken key', async () => {
-    const { root, submit, api } = await render();
-    type(root, 'input[formcontrolname="key"]', 'VX');
-    type(root, 'input[formcontrolname="name"]', 'Vectora');
-    api.create.mockRejectedValueOnce(
-      httpError(409, { code: 'PROJECT_KEY_TAKEN', message: 'Key VX is taken' }),
-    );
-    await submit();
-    expect(root.querySelector('[role="alert"]')?.textContent).toContain(
-      'Key VX is taken',
-    );
   });
 });
 

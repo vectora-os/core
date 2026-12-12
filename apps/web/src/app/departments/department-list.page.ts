@@ -7,13 +7,14 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TuiButton, TuiIcon, TuiNotification } from '@taiga-ui/core';
 import type { Department } from '@vectora-os/contracts';
 import { VecList, VecListPrimary, VecListRow } from '@vectora-os/ui';
 import { AuthService } from '../auth/auth.service';
 import { errorMessage } from '../auth/error-message';
 import { PageCommands } from '../command-palette/page-commands';
+import { NewSpaceDialog } from '../projects/new-space-dialog';
 import { I18n } from '../i18n/i18n';
 import { createdElsewhere } from '../projects/project-list.page';
 import { DepartmentsApi } from './departments.api';
@@ -24,6 +25,7 @@ import { Workspace } from './workspace';
 @Component({
   selector: 'vec-department-list-page',
   imports: [
+    NewSpaceDialog,
     RouterLink,
     TuiButton,
     TuiIcon,
@@ -147,11 +149,32 @@ import { Workspace } from './workspace';
         }
       }
     }
+    @if (creating()) {
+      <vec-new-space-dialog
+        kind="department"
+        [departmentKey]="null"
+        [open]="true"
+        (openChange)="closeCreate($event)"
+      />
+    }
   `,
   styleUrl: '../projects/projects.less',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DepartmentListPage {
+  private readonly route = inject(ActivatedRoute);
+  private readonly navigation = inject(Router);
+  /** On the `new` route the quick create window opens over this page (docs/ux.md). */
+  protected readonly creating = computed(
+    () => this.route.snapshot.data['create'] === true && this.canCreate(),
+  );
+
+  /** Cancelled or Escape: back to this page without `new`; a created one opened its own page. */
+  protected closeCreate(open: boolean): void {
+    if (open) return;
+    void this.navigation.navigate(['/departments'], { replaceUrl: true });
+  }
+
   protected readonly t = inject(I18n).t;
   private readonly api = inject(DepartmentsApi);
   private readonly workspace = inject(Workspace);

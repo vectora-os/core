@@ -25,11 +25,13 @@ export const departmentsRoutes: Route[] = [
       import('./department-list.page').then((m) => m.DepartmentListPage),
   },
   {
+    // The list, with the quick create window over it.
     path: 'new',
     title: pageTitle('departments.new'),
     canActivate: [instanceAdminOr('/departments')],
+    data: { create: true },
     loadComponent: () =>
-      import('./department-new.page').then((m) => m.DepartmentNewPage),
+      import('./department-list.page').then((m) => m.DepartmentListPage),
   },
   {
     // The page sets the title to the department's key and name once it loads.
@@ -39,10 +41,12 @@ export const departmentsRoutes: Route[] = [
       import('./department.page').then((m) => m.DepartmentPage),
   },
   {
+    // The department, with the quick create window for a project in it.
     path: ':departmentRef/projects/new',
     title: pageTitle('projects.new'),
     canActivate: [departmentOwner],
+    data: { create: true },
     loadComponent: () =>
-      import('../projects/project-new.page').then((m) => m.ProjectNewPage),
+      import('./department.page').then((m) => m.DepartmentPage),
   },
 ];

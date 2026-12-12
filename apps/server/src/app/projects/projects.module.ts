@@ -2,6 +2,7 @@
 import { type DynamicModule, Module } from '@nestjs/common';
 import { DepartmentsController } from './departments.controller.js';
 import { DepartmentsService } from './departments.service.js';
+import { KeysController } from './keys.controller.js';
 import { ProjectsController } from './projects.controller.js';
 import { ProjectsService } from './projects.service.js';
 
@@ -16,7 +17,7 @@ export class ProjectsModule {
     return {
       module: ProjectsModule,
       global: true,
-      controllers: [ProjectsController, DepartmentsController],
+      controllers: [ProjectsController, DepartmentsController, KeysController],
       providers: [ProjectsService, DepartmentsService],
       exports: [ProjectsService],
     };
