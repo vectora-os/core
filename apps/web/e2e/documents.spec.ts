@@ -251,6 +251,31 @@ test('a document and an issue are linked from either side', async ({
   await expect(issues.getByRole('link')).toHaveCount(1);
 });
 
+test('the / menu is never cut off by the card around a short text', async ({
+  page,
+}) => {
+  await page.goto('/documents/new');
+  const text = editor(page);
+  await text.click();
+  await page.keyboard.type('One line.');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('/');
+  const menu = page.getByRole('listbox', { name: 'Insert' });
+  await expect(menu).toBeVisible();
+  // The card hides what overflows it: the whole menu has to be inside it.
+  const card = page.locator('.panel').filter({ has: text });
+  const [inner, outer] = await Promise.all([
+    menu.boundingBox(),
+    card.boundingBox(),
+  ]);
+  if (!inner || !outer) throw new Error('not on screen');
+  expect(inner.y).toBeGreaterThanOrEqual(outer.y);
+  expect(inner.y + inner.height).toBeLessThanOrEqual(outer.y + outer.height);
+  // Every item can still be reached.
+  await page.keyboard.press('ArrowUp');
+  await expect(menu.getByRole('option', { selected: true })).toBeInViewport();
+});
+
 test('the editor formats from the keyboard, as in Linear', async ({ page }) => {
   await page.goto('/documents/new');
   const text = editor(page);

@@ -6,6 +6,7 @@ import {
   isAllowedLink,
   looksLikeMarkdown,
   SLASH_ITEMS,
+  slashPlacement,
   tableFromTsv,
   markdownOf,
 } from './markdown-editor';
@@ -200,5 +201,32 @@ describe('the / menu', () => {
     expect(new Set(SLASH_ITEMS.map((item) => item.label)).size).toBe(
       SLASH_ITEMS.length,
     );
+  });
+});
+
+describe('where the / menu opens', () => {
+  it('opens below the / when it fits there', () => {
+    expect(
+      slashPlacement({ top: 100, bottom: 120 }, { top: 0, bottom: 900 }),
+    ).toEqual({ above: false, maxHeight: 288 });
+  });
+
+  it('opens above the / when the edge that clips it is close below', () => {
+    // A short text near the bottom of a card that hides overflow.
+    expect(
+      slashPlacement({ top: 480, bottom: 500 }, { top: 180, bottom: 720 }),
+    ).toEqual({ above: true, maxHeight: 288 });
+  });
+
+  it('stays below and gets shorter when there is even less room above', () => {
+    expect(
+      slashPlacement({ top: 200, bottom: 220 }, { top: 180, bottom: 450 }),
+    ).toEqual({ above: false, maxHeight: 222 });
+  });
+
+  it('is never shorter than a few items', () => {
+    expect(
+      slashPlacement({ top: 100, bottom: 120 }, { top: 90, bottom: 150 }),
+    ).toEqual({ above: false, maxHeight: 120 });
   });
 });
