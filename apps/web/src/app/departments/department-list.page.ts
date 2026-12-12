@@ -154,7 +154,7 @@ import { Workspace } from './workspace';
         kind="department"
         [departmentKey]="null"
         [open]="true"
-        (openChange)="closeCreate($event)"
+        (cancelled)="closeCreate()"
       />
     }
   `,
@@ -169,9 +169,8 @@ export class DepartmentListPage {
     () => this.route.snapshot.data['create'] === true && this.canCreate(),
   );
 
-  /** Cancelled or Escape: back to this page without `new`; a created one opened its own page. */
-  protected closeCreate(open: boolean): void {
-    if (open) return;
+  /** Cancelled or Escape: back to this page without `new`; a created one opens its own page. */
+  protected closeCreate(): void {
     void this.navigation.navigate(['/departments'], { replaceUrl: true });
   }
 

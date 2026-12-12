@@ -195,7 +195,7 @@ import { pageShortcut } from './page-shortcut';
         kind="project"
         [departmentKey]="department()?.key ?? null"
         [open]="true"
-        (openChange)="closeCreate($event)"
+        (cancelled)="closeCreate()"
       />
     }
   `,
@@ -210,9 +210,8 @@ export class DepartmentPage {
     () => this.route.snapshot.data['create'] === true && this.isOwner(),
   );
 
-  /** Cancelled or Escape: back to this page without `new`; a created one opened its own page. */
-  protected closeCreate(open: boolean): void {
-    if (open) return;
+  /** Cancelled or Escape: back to this page without `new`; a created one opens its own page. */
+  protected closeCreate(): void {
     void this.navigation.navigate(['/departments', this.departmentRef()], {
       replaceUrl: true,
     });

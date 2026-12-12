@@ -18,6 +18,8 @@ async function createDepartment(page: Page, key: string, name: string) {
   await page.getByRole('textbox', { name: 'Name' }).fill(name);
   await page.getByRole('button', { name: 'Create department' }).click();
   await expect(page).toHaveURL(new RegExp(`/departments/${key}$`));
+  // The window closes as the department opens; the page's keys wait for it to be gone.
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 }
 
 const tree = (page: Page) =>
@@ -59,6 +61,7 @@ test('an admin creates a department, a project in it, and moves the project', as
   await page.getByRole('textbox', { name: 'Name' }).fill('Grouped project');
   await page.getByRole('button', { name: 'Create project' }).click();
   await expect(page).toHaveURL(new RegExp(`/projects/${project}$`));
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 
   // The sidebar has it under its department at once.
   const group = (key: string) =>
