@@ -73,3 +73,6 @@ export const STATUS_COLOR_LABEL: Record<IssueStatusColor, PlainKey> = {
   danger: 'statusColor.danger',
   accent: 'statusColor.accent',
 };
+
+/** "Unassigned" in an assignee picker, which needs a value for it. */
+export const UNASSIGNED = 'none';

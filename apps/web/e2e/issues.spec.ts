@@ -669,6 +669,19 @@ test('the quick create window: near the top, chips with S and P, readable in bot
     ).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(dialog).toBeVisible();
+    // A and 1: the first person of the project, here the one who created it.
+    await expect(chip(dialog, 'Assignee')).toHaveAccessibleName(
+      'Assignee: Unassigned',
+    );
+    await chip(dialog, 'Assignee').focus();
+    await page.keyboard.press('a');
+    await expect(
+      page.getByRole('combobox', { name: 'Assign to…' }),
+    ).toBeFocused();
+    await page.keyboard.press('1');
+    await expect(chip(dialog, 'Assignee')).toHaveAccessibleName(
+      /^Assignee: .+@/,
+    );
 
     // Text and chips meet WCAG AA (4.5:1) against what is painted behind them.
     await settle(page);
@@ -687,8 +700,9 @@ test('the quick create window: near the top, chips with S and P, readable in bot
 
     await title.press('Control+Enter');
     await expect(dialog).toBeHidden();
-    await expect(
-      rows(page).filter({ hasText: `Quick in ${mode}` }),
-    ).toContainText('High');
+    const row = rows(page).filter({ hasText: `Quick in ${mode}` });
+    await expect(row).toContainText('High');
+    // Created assigned.
+    await expect(row).not.toContainText('Unassigned');
   }
 });

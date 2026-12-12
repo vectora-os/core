@@ -6,6 +6,7 @@ import { TestBed } from '@angular/core/testing';
 import { TuiRoot, provideTaiga } from '@taiga-ui/core';
 import type { Issue } from '@vectora-os/contracts';
 import { IssuesApi } from './issues.api';
+import { ProjectsApi } from '../projects/projects.api';
 import { NewIssueDialog } from './new-issue-dialog';
 import { STATUSES, ref } from './statuses.testing';
 
@@ -42,10 +43,29 @@ class Host {
   readonly created: Issue[] = [];
 }
 
+const ANA = '1a2b3c4d-1c3e-4b8f-9a4e-2f6d1c0b5e91';
+const BOB = '2a2b3c4d-1c3e-4b8f-9a4e-2f6d1c0b5e91';
+const person = (userId: string, email: string) => ({
+  userId,
+  email,
+  role: 'member' as const,
+  inherited: false,
+});
+/** Ana is in every project; Bob only in VX. */
+const people = vi.fn(async (key: string) =>
+  key === 'VX'
+    ? [person(ANA, 'ana@example.test'), person(BOB, 'bob@example.test')]
+    : [person(ANA, 'ana@example.test')],
+);
+
 function setup() {
   const api = { create: vi.fn(async (): Promise<Issue> => ISSUE) };
   TestBed.configureTestingModule({
-    providers: [provideTaiga(), { provide: IssuesApi, useValue: api }],
+    providers: [
+      provideTaiga(),
+      { provide: IssuesApi, useValue: api },
+      { provide: ProjectsApi, useValue: { people } },
+    ],
   });
   const fixture = TestBed.createComponent(Host);
   return { api, fixture };
@@ -275,6 +295,64 @@ describe('NewIssueDialog', () => {
     expect(dialog().querySelector('.crumbs')?.textContent).toContain('VX');
   });
 
+  it('assigns the issue to a person of the project, with A and a digit too', async () => {
+    const { api, fixture } = setup();
+    await fixture.whenStable();
+    await vi.waitFor(() => expect(people).toHaveBeenCalledWith('VX'));
+    expect(chipValue('Assignee')).toBe('Unassigned');
+    chip('Priority').dispatchEvent(
+      new KeyboardEvent('keydown', { code: 'KeyA', key: 'a', bubbles: true }),
+    );
+    await fixture.whenStable();
+    const menu = await vi.waitFor(() => {
+      const found = document.querySelector<HTMLInputElement>(
+        'input[role="combobox"]',
+      );
+      if (!found) throw new Error('no menu yet');
+      return found;
+    });
+    expect(menu.placeholder).toBe('Assign to…');
+    menu.dispatchEvent(
+      new KeyboardEvent('keydown', { key: '2', bubbles: true }),
+    );
+    await fixture.whenStable();
+    expect(chipValue('Assignee')).toBe('bob@example.test');
+    fill('input[formcontrolname="title"]', 'For Bob');
+    submit();
+    await fixture.whenStable();
+    expect(api.create).toHaveBeenCalledWith(
+      'VX',
+      expect.objectContaining({ assigneeId: BOB }),
+      expect.any(String),
+    );
+  });
+
+  it('sends no assignee when the issue stays unassigned', async () => {
+    const { api, fixture } = setup();
+    await fixture.whenStable();
+    fill('input[formcontrolname="title"]', 'Nobody yet');
+    submit();
+    await fixture.whenStable();
+    expect((api.create.mock.calls[0] as unknown[])[1]).not.toHaveProperty(
+      'assigneeId',
+    );
+  });
+
+  it('keeps the assignee in the draft', async () => {
+    const first = setup();
+    await first.fixture.whenStable();
+    await vi.waitFor(() => expect(people).toHaveBeenCalled());
+    await choose(first.fixture, 'Assignee', 'ana@example.test');
+    fill('input[formcontrolname="title"]', 'Ana later');
+    first.fixture.destroy();
+    TestBed.resetTestingModule();
+    const { fixture } = setup();
+    await fixture.whenStable();
+    await vi.waitFor(() =>
+      expect(chipValue('Assignee')).toBe('ana@example.test'),
+    );
+  });
+
   it('opens status and priority with S and P, but not while typing the title', async () => {
     const { fixture } = setup();
     await fixture.whenStable();
@@ -361,7 +439,11 @@ describe('NewIssueDialog on a page of many projects', () => {
       ),
     };
     TestBed.configureTestingModule({
-      providers: [provideTaiga(), { provide: IssuesApi, useValue: api }],
+      providers: [
+        provideTaiga(),
+        { provide: IssuesApi, useValue: api },
+        { provide: ProjectsApi, useValue: { people } },
+      ],
     });
     const fixture = TestBed.createComponent(ChoiceHost);
     fixture.componentInstance.start.set(start);
@@ -395,6 +477,28 @@ describe('NewIssueDialog on a page of many projects', () => {
         title: 'Where to',
         statusId: `CORE-${ref('backlog').id}`,
       }),
+      expect.any(String),
+    );
+  });
+
+  it('lets an assignee go who is not in the project chosen next', async () => {
+    const { api, fixture } = await open('VX');
+    await vi.waitFor(() => expect(people).toHaveBeenCalledWith('VX'));
+    await choose(fixture, 'Assignee', 'bob@example.test');
+    await choose(fixture, 'Project', 'CORE · Project CORE');
+    await vi.waitFor(() => expect(people).toHaveBeenCalledWith('CORE'));
+    await vi.waitFor(() => expect(chipValue('Assignee')).toBe('Unassigned'));
+    // Ana is in both: she stays.
+    await choose(fixture, 'Assignee', 'ana@example.test');
+    await choose(fixture, 'Project', 'VX · Project VX');
+    await vi.waitFor(() => expect(people).toHaveBeenLastCalledWith('VX'));
+    expect(chipValue('Assignee')).toBe('ana@example.test');
+    fill('input[formcontrolname="title"]', 'Stays with Ana');
+    submit();
+    await fixture.whenStable();
+    expect(api.create).toHaveBeenCalledWith(
+      'VX',
+      expect.objectContaining({ assigneeId: ANA }),
       expect.any(String),
     );
   });

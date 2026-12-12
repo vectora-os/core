@@ -51,13 +51,15 @@ export type Issue = z.infer<typeof Issue>;
 
 /**
  * `POST /api/projects/:projectId/issues` (member and above). `statusId` is a status of the project;
- * without it the issue starts in the project's default status.
+ * without it the issue starts in the project's default status. `assigneeId` is a person of the
+ * project; without it, or `null`, the issue starts unassigned.
  */
 export const CreateIssueRequest = z.object({
   title: IssueTitle,
   description: IssueDescription.default(''),
   statusId: z.uuid().optional(),
   priority: IssuePriority.default('none'),
+  assigneeId: z.uuid().nullable().optional(),
 });
 export type CreateIssueRequest = z.infer<typeof CreateIssueRequest>;
 

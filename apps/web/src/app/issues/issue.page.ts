@@ -63,6 +63,7 @@ import {
   PRIORITY_LABEL,
   STATUS_ICON,
   STATUS_TYPE_LABEL,
+  UNASSIGNED,
 } from './issue-display';
 import { PriorityIcon } from './priority-icon';
 import { IssuesApi } from './issues.api';
@@ -74,8 +75,7 @@ type Field = 'status' | 'priority' | 'assignee' | 'title' | 'description';
 /** The fields of a change, without the version it was made at. */
 type Change = Omit<UpdateIssueRequest, 'expectedVersion'>;
 
-/** "Unassigned" in the assignee picker: the native select needs a value for it. */
-export const UNASSIGNED = 'none';
+export { UNASSIGNED } from './issue-display';
 
 /** How long M waits for the letter of a kind of link (M B, M X, M R, M M). */
 export const MARK_WINDOW_MS = 1500;

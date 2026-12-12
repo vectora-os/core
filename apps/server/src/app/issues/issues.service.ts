@@ -158,6 +158,12 @@ export class IssuesService {
     this.checkCanCreate(principal, projectId);
     const owner = await this.projects.find(projectId, tx);
     if (!owner) throw apiError(HttpStatus.NOT_FOUND, 'PROJECT_NOT_FOUND');
+    if (
+      input.assigneeId &&
+      !(await this.projects.isMember(projectId, input.assigneeId, tx))
+    ) {
+      throw apiError(HttpStatus.UNPROCESSABLE_ENTITY, 'ASSIGNEE_NOT_MEMBER');
+    }
     const status = await this.statuses.resolve(tx, projectId, input.statusId);
     const number = await this.keys.allocate(tx, projectId, 'issue');
     const [row] = await tx
@@ -169,6 +175,7 @@ export class IssuesService {
         description: input.description,
         statusId: status.id,
         priority: input.priority,
+        assigneeId: input.assigneeId ?? null,
         createdBy: principal.userId,
       })
       .returning();

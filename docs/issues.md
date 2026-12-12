@@ -65,7 +65,7 @@ Schemas: `packages/contracts` (`issues.ts`, `issue-statuses.ts`, `issue-constant
 
 | Endpoint | What |
 | --- | --- |
-| `POST /api/projects/:projectId/issues` | `{ title, description?, statusId?, priority? }` → `201 { issue }` (member) |
+| `POST /api/projects/:projectId/issues` | `{ title, description?, statusId?, priority?, assigneeId? }` → `201 { issue }` (member) |
 | `GET /api/projects/:projectId/issues` | `?status=<id>,<id>&statusType=started,unstarted&limit=50&before=<number>` → `{ issues, nextBefore }`, newest first; pass `nextBefore` as `before` for the next page (viewer). An issue matches any listed status and any listed type; with both, it must match both |
 | `GET /api/issues` | `?project=VX,CORE&department=ENG&statusType=started&priority=urgent&assignee=me,none,<id>&creator=me,<id>&text=login&sort=priority&limit=50&before=<issue id>` → `{ issues, nextBefore, people }`: every project the caller has a role in, newest first. An issue matches any value of a filter and all the filters; a project or department the caller has no role in matches nothing. `text` looks for words, or beginnings of words, in titles and descriptions; a key (`VX-12`) or a number finds that issue. `sort` is `created`, `updated`, `priority`, `status` or `title`, with `-` for the other way round; newest first (`-created`) pages by `before`, any other order by `offset` and `nextOffset` (up to 10 000). `people` is everyone with a role in those projects |
 | `GET /api/issues/:issueRef` | `{ issue }` (viewer) |
@@ -84,7 +84,7 @@ An issue in the answers carries both `id` and `key` (`VX-12`), with `projectId`,
 - Parallel creations in one project get distinct numbers in order; a failed creation gives its number back.
 - The same `Idempotency-Key` through the project's key and through its UUID is one operation: the repeat returns the stored issue.
 - A change needs the issue's current `expectedVersion`; if someone changed it meanwhile, the answer is `409 VERSION_CONFLICT` with `currentVersion`, and nothing is changed. Of two parallel changes at one version exactly one wins.
-- `assigneeId` must be a person with a role in the issue's project (`422 ASSIGNEE_NOT_MEMBER` otherwise); `null` unassigns.
+- `assigneeId`, on creation and on change, must be a person with a role in the issue's project (`422 ASSIGNEE_NOT_MEMBER` otherwise); `null` unassigns, or leaves a new issue unassigned.
 - A new status is recorded in the history in the same transaction as the change; other fields are not (the audit log, VX-30, will cover them).
 - Logs name issues by id only; titles and descriptions never reach them.
 
