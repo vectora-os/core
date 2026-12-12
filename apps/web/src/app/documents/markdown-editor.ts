@@ -316,8 +316,50 @@ interface Slash {
   readonly from: number;
   readonly to: number;
   readonly query: string;
-  readonly top: number;
+  /** From the top of the editor when the menu opens below the `/`, from its bottom when above. */
+  readonly top: number | null;
+  readonly bottom: number | null;
   readonly left: number;
+  readonly maxHeight: number;
+}
+
+/** The `/` menu's tallest (18rem, as in the styles) and shortest useful height. */
+const SLASH_TALLEST = 288;
+const SLASH_SHORTEST = 120;
+
+/**
+ * Where the `/` menu fits: below the `/` when there is room down to the edge that clips it (the
+ * window or a container that hides overflow), else above it when there is more room there. It is
+ * never taller than the room it has.
+ */
+export function slashPlacement(
+  caret: { top: number; bottom: number },
+  room: { top: number; bottom: number },
+): { above: boolean; maxHeight: number } {
+  const gap = 4;
+  const below = room.bottom - caret.bottom - gap * 2;
+  const above = caret.top - room.top - gap * 2;
+  const up = below < SLASH_TALLEST && above > below;
+  const space = up ? above : below;
+  return {
+    above: up,
+    maxHeight: Math.max(SLASH_SHORTEST, Math.min(SLASH_TALLEST, space)),
+  };
+}
+
+/** The part of the window that `element` can show: the window cut by every ancestor that clips. */
+function visibleRoom(element: Element): { top: number; bottom: number } {
+  let top = 0;
+  let bottom = window.innerHeight;
+  for (let el = element.parentElement; el; el = el.parentElement) {
+    const style = getComputedStyle(el);
+    if (style.overflowY !== 'visible' || style.overflowX !== 'visible') {
+      const box = el.getBoundingClientRect();
+      top = Math.max(top, box.top);
+      bottom = Math.min(bottom, box.bottom);
+    }
+  }
+  return { top, bottom };
 }
 
 /** Each editor's menu has its own ids. */
@@ -344,7 +386,9 @@ type Mark = 'bold' | 'italic' | 'strike' | 'code';
         [attr.aria-label]="t('editor.slash.menu')"
         [attr.id]="menuId"
         [style.inset-block-start.px]="at.top"
+        [style.inset-block-end.px]="at.bottom"
         [style.inset-inline-start.px]="at.left"
+        [style.max-block-size.px]="at.maxHeight"
         (mousedown)="$event.preventDefault()"
       >
         @for (item of slashItems(); track item.id; let i = $index) {
@@ -679,12 +723,15 @@ export class MarkdownEditor implements OnInit {
     const box = this.host.getBoundingClientRect();
     const query = typed?.[1] ?? '';
     if (this.slash()?.query !== query) this.slashIndex.set(0);
+    const place = slashPlacement(at, visibleRoom(this.host));
     this.slash.set({
       from,
       to: $from.pos,
       query,
-      top: at.bottom - box.top + 4,
+      top: place.above ? null : at.bottom - box.top + 4,
+      bottom: place.above ? box.bottom - at.top + 4 : null,
       left: Math.max(0, Math.min(at.left - box.left, box.width - 240)),
+      maxHeight: place.maxHeight,
     });
     this.syncSlashAria();
   }
