@@ -70,7 +70,8 @@ import { IdempotentAttempt, ProjectsApi } from '../projects/projects.api';
 import { IssueConflictDialog } from './conflict-dialog';
 import { dialogsClosed } from './dialog-focus';
 import { IssueRelations } from './issue-relations';
-import { PRIORITY_ICON, PRIORITY_LABEL, STATUS_ICON } from './issue-display';
+import { PRIORITY_LABEL, STATUS_ICON } from './issue-display';
+import { PriorityIcon } from './priority-icon';
 import { IssuesApi } from './issues.api';
 import { StatusLabel } from './status-label';
 import { OptionList } from './option-list';
@@ -95,6 +96,7 @@ export const PICK_DELAY_MS = 300;
 @Component({
   selector: 'vec-issue-page',
   imports: [
+    PriorityIcon,
     MarkdownEditor,
     OptionList,
     DocumentLinks,
@@ -157,7 +159,6 @@ export class IssuePage {
   protected readonly priorities = ISSUE_PRIORITIES;
   protected readonly priorityLabel = PRIORITY_LABEL;
   protected readonly statusIcon = STATUS_ICON;
-  protected readonly priorityIcon = PRIORITY_ICON;
   protected readonly priorityName = (p: IssuePriority) =>
     this.t(PRIORITY_LABEL[p]);
   protected readonly ago = this.i18n.ago;

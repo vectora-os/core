@@ -38,7 +38,7 @@ import { I18n } from '../i18n/i18n';
 import { dialogsClosed } from './dialog-focus';
 import { FilterMenu, type FilterOption } from './filter-menu';
 import {
-  PRIORITY_ICON,
+  STATUS_TYPE_COLOR,
   PRIORITY_LABEL,
   STATUS_ICON,
   STATUS_TYPE_LABEL,
@@ -216,6 +216,7 @@ export class AllIssuesPage {
           id: type,
           label: t(STATUS_TYPE_LABEL[type]),
           icon: STATUS_ICON[type],
+          color: STATUS_TYPE_COLOR[type],
         })),
       },
       {
@@ -224,7 +225,7 @@ export class AllIssuesPage {
         options: ISSUE_PRIORITIES.map((priority) => ({
           id: priority,
           label: t(PRIORITY_LABEL[priority]),
-          icon: PRIORITY_ICON[priority],
+          priority,
         })),
       },
       {

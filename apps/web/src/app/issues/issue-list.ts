@@ -18,7 +18,8 @@ import {
   VecListRow,
 } from '@vectora-os/ui';
 import { I18n } from '../i18n/i18n';
-import { PRIORITY_ICON, PRIORITY_LABEL, STATUS_ICON } from './issue-display';
+import { PRIORITY_LABEL, STATUS_ICON } from './issue-display';
+import { PriorityIcon } from './priority-icon';
 
 interface Column {
   readonly field: string;
@@ -36,16 +37,16 @@ const COLUMNS: readonly Column[] = [
     class: 'col-key',
   },
   {
-    field: 'status',
-    label: 'issue.status',
-    first: 'status',
-    class: 'col-status',
-  },
-  {
     field: 'title',
     label: 'issue.titleField',
     first: 'title',
     class: 'col-title',
+  },
+  {
+    field: 'status',
+    label: 'issue.status',
+    first: 'status',
+    class: 'col-status',
   },
   {
     field: 'priority',
@@ -68,6 +69,7 @@ const COLUMNS: readonly Column[] = [
 @Component({
   selector: 'vec-issue-list',
   imports: [
+    PriorityIcon,
     RouterLink,
     TuiButton,
     TuiIcon,
@@ -124,7 +126,6 @@ export class IssueList {
 
   protected readonly statusIcon = STATUS_ICON;
   protected readonly priorityLabel = PRIORITY_LABEL;
-  protected readonly priorityIcon = PRIORITY_ICON;
   protected readonly updated = this.i18n.ago;
 
   focusActive(): void {

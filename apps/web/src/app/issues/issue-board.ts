@@ -32,7 +32,8 @@ import {
 } from '@vectora-os/contracts';
 import { errorCode, errorMessage } from '../auth/error-message';
 import { newIdempotencyKey } from '../projects/projects.api';
-import { PRIORITY_ICON, PRIORITY_LABEL, STATUS_ICON } from './issue-display';
+import { PRIORITY_LABEL, STATUS_ICON } from './issue-display';
+import { PriorityIcon } from './priority-icon';
 import { IssuesApi } from './issues.api';
 import { StatusLabel } from './status-label';
 
@@ -49,6 +50,7 @@ type Direction = 'up' | 'down' | 'left' | 'right';
 @Component({
   selector: 'vec-issue-board',
   imports: [
+    PriorityIcon,
     CdkDrag,
     CdkDropList,
     CdkDropListGroup,
@@ -100,10 +102,9 @@ type Direction = 'up' | 'down' | 'left' | 'right';
                 <div class="card-top">
                   <span class="key">{{ issue.key }}</span>
                   <span class="priority">
-                    <tui-icon
+                    <vec-priority-icon
                       class="priority-icon"
-                      [class]="'priority_' + issue.priority"
-                      [icon]="priorityIcon[issue.priority]"
+                      [priority]="issue.priority"
                     />
                     {{ t(priorityLabel[issue.priority]) }}
                   </span>
@@ -208,7 +209,6 @@ export class IssueBoard {
   );
   protected readonly statusIcon = STATUS_ICON;
   protected readonly priorityLabel = PRIORITY_LABEL;
-  protected readonly priorityIcon = PRIORITY_ICON;
 
   /** Moves on their way to the server, shown at once (docs/ux.md §2). */
   private readonly moving = signal<ReadonlyMap<string, IssueStatusRef>>(
