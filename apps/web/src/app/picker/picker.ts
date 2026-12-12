@@ -2,6 +2,7 @@
 import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
+  booleanAttribute,
   Component,
   Directive,
   ElementRef,
@@ -68,9 +69,12 @@ export class PickerField {
       tuiDropdownRole="dialog"
       type="button"
       [attr.aria-busy]="busy()"
+      [attr.aria-describedby]="describedBy()"
       [attr.aria-expanded]="open()"
       [attr.aria-keyshortcuts]="shortcut()?.toLowerCase() ?? null"
-      [attr.aria-label]="label() + ': ' + (current()?.label ?? '')"
+      [attr.aria-label]="
+        current() ? label() + ': ' + current()?.label : label()
+      "
       [disabled]="disabled()"
       [tuiDropdown]="menu"
       [tuiDropdownOpen]="open()"
@@ -81,6 +85,8 @@ export class PickerField {
           [ngTemplateOutlet]="optionTemplate() ?? plain"
           [ngTemplateOutletContext]="{ $implicit: chosen }"
         />
+      } @else {
+        <span class="label label_empty">{{ label() }}</span>
       }
     </button>
     <ng-template #plain let-option>
@@ -150,6 +156,7 @@ export class PickerField {
   `,
   styleUrl: './picker.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '[class.chip]': 'chip()' },
 })
 export class VecPicker {
   private readonly injector = inject(Injector);
@@ -172,6 +179,10 @@ export class VecPicker {
   readonly zeroId = input<string | null>(null);
   readonly busy = input(false);
   readonly disabled = input(false);
+  /** A chip with a frame at rest, as in a row of properties (the quick create window); quiet without. */
+  /** The id of a message about the value (an error), read with the button. */
+  readonly describedBy = input<string | null>(null);
+  readonly chip = input(false, { transform: booleanAttribute });
   /** How an option looks, on the button and in the list; the label alone without it. */
   readonly optionTemplate = input<TemplateRef<PickerContext> | null>(null);
   readonly picked = output<string>();

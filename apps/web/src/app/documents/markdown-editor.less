@@ -149,3 +149,19 @@
   block-size: 1rem;
   color: var(--color-text-muted);
 }
+
+// Bare (the quick create window): no frame at rest; focus is a 2 px underline in the focus colour.
+:host(.bare) .surface ::ng-deep .ProseMirror {
+  min-block-size: 6rem;
+  padding: var(--space-1) 0;
+  border-width: 0 0 2px;
+  border-color: transparent;
+  border-radius: 0;
+  background: none;
+
+  &:focus-visible,
+  &.ProseMirror-focused {
+    outline: none;
+    border-block-end-color: var(--color-focus-ring);
+  }
+}

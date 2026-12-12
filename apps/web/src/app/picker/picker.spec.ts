@@ -157,4 +157,14 @@ describe('VecPicker', () => {
     await key('3');
     expect(fixture.componentInstance.picked).toEqual([]);
   });
+
+  it('shows the property name while nothing is chosen', async () => {
+    const { trigger, fixture } = await setup();
+    fixture.componentInstance.value.set('');
+    await fixture.whenStable();
+    expect(trigger.querySelector('.label_empty')?.textContent?.trim()).toBe(
+      'Priority',
+    );
+    expect(trigger.getAttribute('aria-label')).toBe('Priority');
+  });
 });

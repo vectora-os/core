@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { measureContrast, settle } from './a11y';
+import { pickTheme } from './theme';
 
-/** Opens a Taiga select, unless it is open, and clicks the option with this label. */
+/** Opens a menu (a chip or a Taiga select), unless it is open, and clicks the option with this label. */
 async function choose(field: Locator, label: string): Promise<void> {
   const option = field.page().getByRole('option', { name: label, exact: true });
   // A shortcut (S, P, A) may have opened the list already; a click would close it.
   if (!(await option.isVisible())) await field.click();
   await option.click();
 }
+
+/** A property's chip in the quick create window, by the property's name ("Status"). */
+const chip = (dialog: Locator, property: string) =>
+  dialog.getByRole('button', { name: new RegExp(`^${property}(:|$)`) });
 
 /** A key no earlier run has taken: the stack keeps its data between runs. */
 function freshKey(): string {
@@ -109,8 +114,8 @@ test('a member creates issues from the keyboard, the button and the palette', as
   const title = dialog.getByRole('textbox', { name: 'Title' });
   await expect(title).toBeFocused();
   await title.fill('Write the onboarding guide');
-  await choose(dialog.getByRole('combobox', { name: 'Status' }), 'Todo');
-  await choose(dialog.getByRole('combobox', { name: 'Priority' }), 'High');
+  await choose(chip(dialog, 'Status'), 'Todo');
+  await choose(chip(dialog, 'Priority'), 'High');
   await title.press('Control+Enter');
   await expect(dialog).toBeHidden();
 
@@ -173,7 +178,7 @@ test('a draft outlives the page, and "Create more" makes a run of issues', async
   const dialog = page.getByRole('dialog', { name: 'New issue' });
   const title = dialog.getByRole('textbox', { name: 'Title' });
   await title.fill('Half written');
-  await choose(dialog.getByRole('combobox', { name: 'Priority' }), 'High');
+  await choose(chip(dialog, 'Priority'), 'High');
   await expect(dialog.getByText('Draft restored.')).toHaveCount(0);
 
   // Another page and a reload lose nothing, and the dialog says it brought the draft back.
@@ -183,9 +188,7 @@ test('a draft outlives the page, and "Create more" makes a run of issues', async
   await page.reload();
   await openNewIssue(page);
   await expect(title).toHaveValue('Half written');
-  await expect(dialog.getByRole('combobox', { name: 'Priority' })).toHaveValue(
-    'High',
-  );
+  await expect(chip(dialog, 'Priority')).toHaveAccessibleName('Priority: High');
   await expect(dialog.getByText('Draft restored.')).toBeVisible();
 
   // Discard starts over, with the title focused.
@@ -424,14 +427,14 @@ test('a long filter and the project picker are searched by words', async ({
   await page.goto('/issues');
   await page.getByRole('button', { name: /^New issue/ }).click();
   const dialog = page.getByRole('dialog', { name: 'New issue' });
-  await dialog.getByRole('combobox', { name: 'Project' }).click();
+  await chip(dialog, 'Project').click();
   await page
-    .getByRole('searchbox', { name: 'Search' })
+    .getByRole('combobox', { name: 'Choose a project…' })
     .fill(`many 7 ${wanted.toLowerCase()}`);
   await expect(page.getByRole('option')).toHaveCount(1);
   await page.getByRole('option').click();
-  await expect(dialog.getByRole('combobox', { name: 'Project' })).toHaveValue(
-    new RegExp(wanted),
+  await expect(chip(dialog, 'Project')).toHaveAccessibleName(
+    new RegExp(`^Project: ${wanted}`),
   );
 });
 
@@ -446,14 +449,14 @@ test('a new issue from Issues asks which project it goes to', async ({
   const title = dialog.getByRole('textbox', { name: 'Title' });
   await title.fill('Goes to the chosen one');
   await title.press('Enter');
-  const project = dialog.getByRole('combobox', { name: 'Project' });
-  await expect(project).toBeFocused();
-  await expect(project).toHaveAccessibleDescription(/Required/);
+  // The project's menu opens, and its chip says what is missing.
+  await expect(
+    page.getByRole('combobox', { name: 'Choose a project…' }),
+  ).toBeFocused();
+  await expect(chip(dialog, 'Project')).toHaveAccessibleDescription(/Required/);
 
-  await choose(project, `${key} · Chosen`);
-  await expect(dialog.getByRole('combobox', { name: 'Status' })).toHaveValue(
-    'Backlog',
-  );
+  await choose(chip(dialog, 'Project'), `${key} · Chosen`);
+  await expect(chip(dialog, 'Status')).toHaveAccessibleName('Status: Backlog');
   await dialog.getByRole('button', { name: 'Create issue' }).click();
   await expect(dialog).toBeHidden();
   const row = rows(page).filter({ hasText: `${key}-1` });
@@ -620,3 +623,72 @@ for (const family of THEME_FAMILIES) {
     });
   }
 }
+
+test('the quick create window: near the top, chips with S and P, readable in both themes', async ({
+  page,
+}) => {
+  const key = await createProject(page, 'Quick');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  for (const mode of ['Light', 'Dark'] as const) {
+    await page.goto(`/projects/${key}/issues`);
+    await pickTheme(page, { mode });
+    await page
+      .getByRole('button', { name: /^New issue/ })
+      .first()
+      .click();
+    const dialog = page.getByRole('dialog', { name: 'New issue' });
+    const title = dialog.getByRole('textbox', { name: 'Title' });
+    await expect(title).toBeFocused();
+
+    // 640–720 px wide, in the upper part of the screen.
+    const box = await page.locator('tui-dialog').boundingBox();
+    expect(box?.width).toBeGreaterThanOrEqual(640);
+    expect(box?.width).toBeLessThanOrEqual(720);
+    expect(box?.y).toBeLessThan(900 * 0.2);
+    // The title has no frame, and is 20 px / 600.
+    const look = await title.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return [style.borderTopWidth, style.fontSize, style.fontWeight];
+    });
+    expect(look).toEqual(['0px', '20px', '600']);
+
+    // S and P open the chips' menus once focus leaves the text.
+    await title.fill(`Quick in ${mode}`);
+    await chip(dialog, 'Status').focus();
+    await page.keyboard.press('p');
+    const priority = page.getByRole('combobox', { name: 'Set priority…' });
+    await expect(priority).toBeFocused();
+    await page.keyboard.press('2');
+    await expect(chip(dialog, 'Priority')).toHaveAccessibleName(
+      'Priority: High',
+    );
+    await expect(chip(dialog, 'Priority')).toBeFocused();
+    await page.keyboard.press('s');
+    await expect(
+      page.getByRole('combobox', { name: 'Change status…' }),
+    ).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeVisible();
+
+    // Text and chips meet WCAG AA (4.5:1) against what is painted behind them.
+    await settle(page);
+    for (const element of [
+      dialog.locator('.crumbs .key'),
+      dialog.locator('.heading'),
+      title,
+      chip(dialog, 'Status'),
+      chip(dialog, 'Priority'),
+      dialog.locator('.hint'),
+    ]) {
+      expect(await element.evaluate(measureContrast)).toBeGreaterThanOrEqual(
+        4.5,
+      );
+    }
+
+    await title.press('Control+Enter');
+    await expect(dialog).toBeHidden();
+    await expect(
+      rows(page).filter({ hasText: `Quick in ${mode}` }),
+    ).toContainText('High');
+  }
+});

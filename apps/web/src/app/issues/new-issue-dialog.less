@@ -1,6 +1,29 @@
-// "New issue" dialog (VX-123). Tokens only (docs/ux.md).
+// "New issue" in the quick create window (VX-123, docs/ux.md). Tokens only.
+// The window itself (width, place near the top) is the `quick-create` appearance in styles.less.
+
+.crumbs {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-block-end: var(--space-3);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.key {
+  font-family: var(--font-mono);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text);
+}
+
+.heading {
+  margin: 0;
+  font: inherit;
+  color: var(--color-text);
+}
+
 .alert {
-  margin-block-end: var(--space-4);
+  margin-block-end: var(--space-3);
 }
 
 .form {
@@ -9,37 +32,53 @@
   gap: var(--space-1);
 }
 
-.project {
-  margin: 0 0 var(--space-2);
-  font-size: var(--font-size-sm);
-  color: var(--color-text-muted);
+// Without a frame: 20 px / 600, focus is a 2 px underline in the focus colour.
+.title {
+  inline-size: 100%;
+  min-block-size: 2.5rem;
+  padding: var(--space-1) 0;
+  border: 0;
+  border-block-end: 2px solid transparent;
+  font-family: var(--font-sans);
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.75rem;
+  color: var(--color-text);
+  background: none;
+  outline: none;
+
+  &::placeholder {
+    color: var(--color-text-muted);
+  }
+
+  &:focus-visible {
+    border-block-end-color: var(--color-focus-ring);
+  }
+
+  &[aria-invalid='true'] {
+    border-block-end-color: var(--color-danger);
+  }
 }
 
-.key {
-  font-family: var(--font-mono);
-  font-weight: var(--font-weight-medium);
-}
-
-.field:not(:first-child) {
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
   margin-block-start: var(--space-3);
 }
 
-.pickers {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
-  gap: 0 var(--space-4);
-
-  .field {
-    margin-block-start: var(--space-3);
-  }
+.priority-icon {
+  flex: none;
 }
 
 .actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3);
-  margin-block-start: var(--space-6);
+  gap: var(--space-2);
+  margin-block-start: var(--space-4);
+  padding-block-start: var(--space-3);
+  border-block-start: 1px solid var(--color-border);
 }
 
 .hint {
@@ -60,19 +99,13 @@
   }
 }
 
-.field-label {
-  margin-block-start: var(--space-3);
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-medium);
-}
-
 // A draft brought back: said once, with a way to start over.
 .draft {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
-  margin: 0 0 var(--space-3);
+  margin: 0 0 var(--space-2);
   font-size: var(--font-size-sm);
   color: var(--color-text-muted);
 }

@@ -185,7 +185,7 @@ test('the status picker of the new issue dialog shows the icon and the name of e
   // An empty project offers it twice: in the header and in the empty state.
   await page.getByRole('button', { name: 'New issue' }).first().click();
   const dialog = page.getByRole('dialog', { name: 'New issue' });
-  const status = dialog.getByRole('combobox', { name: 'Status' });
+  const status = dialog.getByRole('button', { name: /^Status: / });
   await expect(dialog.locator('vec-status-label').first()).toHaveText(
     'Backlog',
   );
