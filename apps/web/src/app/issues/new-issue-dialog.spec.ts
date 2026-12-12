@@ -65,22 +65,40 @@ function fill(selector: string, value: string) {
   field.dispatchEvent(new Event('input'));
 }
 
-/** Opens a Taiga select and clicks the option with this label. */
-async function choose(
+/** A property's chip in the dialog, found by the property's name ("Status"). */
+const chip = (property: string) =>
+  dialog().querySelector<HTMLButtonElement>(
+    `vec-picker button[aria-label^="${property}"]`,
+  ) as HTMLButtonElement;
+
+/** What a chip shows now. */
+const chipValue = (property: string) =>
+  chip(property)
+    .getAttribute('aria-label')
+    ?.slice(property.length + 2);
+
+/** Clicks the option with this label in the open menu. */
+async function pick(
   fixture: { whenStable: () => Promise<unknown> },
-  control: string,
   label: string,
 ) {
-  dialog()
-    .querySelector<HTMLInputElement>(`input[formcontrolname="${control}"]`)
-    ?.click();
-  await fixture.whenStable();
   const option = [
-    ...document.querySelectorAll<HTMLButtonElement>('[tuiOption]'),
-  ].find((o) => o.textContent?.trim() === label);
+    ...document.querySelectorAll<HTMLElement>('[role="option"]'),
+  ].find((o) => o.querySelector('.content')?.textContent?.trim() === label);
   if (!option) throw new Error(`no option ${label}`);
   option.click();
   await fixture.whenStable();
+}
+
+/** Opens a chip's menu and clicks the option with this label. */
+async function choose(
+  fixture: { whenStable: () => Promise<unknown> },
+  property: string,
+  label: string,
+) {
+  chip(property).click();
+  await fixture.whenStable();
+  await pick(fixture, label);
 }
 
 const submit = () =>
@@ -100,8 +118,8 @@ describe('NewIssueDialog', () => {
     surface.editor.commands.setContent('Start with the API', {
       contentType: 'markdown',
     });
-    await choose(fixture, 'status', 'Todo');
-    await choose(fixture, 'priority', 'High');
+    await choose(fixture, 'Status', 'Todo');
+    await choose(fixture, 'Priority', 'High');
     submit();
     await fixture.whenStable();
     expect(api.create).toHaveBeenCalledWith(
@@ -121,11 +139,7 @@ describe('NewIssueDialog', () => {
   it("starts in the project's default status", async () => {
     const { api, fixture } = setup();
     await fixture.whenStable();
-    expect(
-      dialog().querySelector<HTMLInputElement>(
-        'input[formcontrolname="status"]',
-      )?.value,
-    ).toBe('Backlog');
+    expect(chipValue('Status')).toBe('Backlog');
     fill('input[formcontrolname="title"]', 'Default');
     submit();
     await fixture.whenStable();
@@ -172,8 +186,8 @@ describe('NewIssueDialog', () => {
     const first = setup();
     await first.fixture.whenStable();
     fill('input[formcontrolname="title"]', 'Half written');
-    await choose(first.fixture, 'status', 'Todo');
-    await choose(first.fixture, 'priority', 'High');
+    await choose(first.fixture, 'Status', 'Todo');
+    await choose(first.fixture, 'Priority', 'High');
     expect(dialog().textContent).not.toContain('Draft restored.');
     // Another page: a new dialog, nothing in memory.
     first.fixture.destroy();
@@ -185,6 +199,8 @@ describe('NewIssueDialog', () => {
         ?.value,
     ).toBe('Half written');
     expect(dialog().textContent).toContain('Draft restored.');
+    expect(chipValue('Status')).toBe('Todo');
+    expect(chipValue('Priority')).toBe('High');
     submit();
     await fixture.whenStable();
     expect(api.create).toHaveBeenCalledWith(
@@ -228,7 +244,7 @@ describe('NewIssueDialog', () => {
     const more = dialog().querySelector<HTMLInputElement>('input[tuiSwitch]');
     expect(more?.disabled).toBe(false);
     more?.click();
-    await choose(fixture, 'priority', 'High');
+    await choose(fixture, 'Priority', 'High');
     fill('input[formcontrolname="title"]', 'First of many');
     submit();
     await fixture.whenStable();
@@ -241,15 +257,71 @@ describe('NewIssueDialog', () => {
     expect(title?.value).toBe('');
     expect(document.activeElement).toBe(title);
     // The properties stay for the next one.
-    expect(
-      dialog().querySelector<HTMLInputElement>(
-        'input[formcontrolname="priority"]',
-      )?.value,
-    ).toBe('High');
+    expect(chipValue('Priority')).toBe('High');
     expect(dialog().querySelector('[aria-live="polite"]')?.textContent).toBe(
       'VX-7 created',
     );
     expect(sessionStorage.length).toBe(0);
+  });
+
+  it('is named by its heading, under the project as a breadcrumb', async () => {
+    const { fixture } = setup();
+    await fixture.whenStable();
+    const name = document.getElementById(
+      dialog().closest('[role="dialog"]')?.getAttribute('aria-labelledby') ??
+        '',
+    );
+    expect(name?.textContent?.trim()).toBe('New issue');
+    expect(dialog().querySelector('.crumbs')?.textContent).toContain('VX');
+  });
+
+  it('opens status and priority with S and P, but not while typing the title', async () => {
+    const { fixture } = setup();
+    await fixture.whenStable();
+    const press = (target: Element, code: string) =>
+      target.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          code,
+          key: code.at(-1)?.toLowerCase(),
+          bubbles: true,
+        }),
+      );
+    press(dialog().querySelector('input[data-title]') as Element, 'KeyS');
+    await fixture.whenStable();
+    expect(document.querySelector('[role="listbox"]')).toBeNull();
+
+    press(chip('Priority'), 'KeyS');
+    await fixture.whenStable();
+    expect(
+      document.querySelector('[role="listbox"]')?.getAttribute('aria-label'),
+    ).toBe('Status');
+  });
+
+  it('takes a priority by its digit in the menu', async () => {
+    const { api, fixture } = setup();
+    await fixture.whenStable();
+    chip('Priority').click();
+    await fixture.whenStable();
+    const field = await vi.waitFor(() => {
+      const found = document.querySelector<HTMLInputElement>(
+        'input[role="combobox"]',
+      );
+      if (!found) throw new Error('no menu yet');
+      return found;
+    });
+    field.dispatchEvent(
+      new KeyboardEvent('keydown', { key: '1', bubbles: true }),
+    );
+    await fixture.whenStable();
+    expect(chipValue('Priority')).toBe('Urgent');
+    fill('input[formcontrolname="title"]', 'Now');
+    submit();
+    await fixture.whenStable();
+    expect(api.create).toHaveBeenCalledWith(
+      'VX',
+      expect.objectContaining({ priority: 'urgent' }),
+      expect.any(String),
+    );
   });
 });
 
@@ -305,11 +377,16 @@ describe('NewIssueDialog on a page of many projects', () => {
     submit();
     await fixture.whenStable();
     expect(api.create).not.toHaveBeenCalled();
-    expect(document.activeElement).toBe(field('project'));
+    // The project's menu opens, with its field focused.
+    await vi.waitFor(() =>
+      expect(document.activeElement?.getAttribute('placeholder')).toBe(
+        'Choose a project…',
+      ),
+    );
 
-    await choose(fixture, 'project', 'CORE · Project CORE');
+    await pick(fixture, 'CORE · Project CORE');
     expect(api.statuses).toHaveBeenCalledWith('CORE');
-    expect(field('status').value).toBe('Backlog');
+    await vi.waitFor(() => expect(chipValue('Status')).toBe('Backlog'));
     submit();
     await fixture.whenStable();
     expect(api.create).toHaveBeenCalledWith(
@@ -324,9 +401,10 @@ describe('NewIssueDialog on a page of many projects', () => {
 
   it('starts with the project of the page; another one brings its own statuses', async () => {
     const { api, fixture } = await open('VX');
-    expect(field('project').value).toBe('VX · Project VX');
-    await choose(fixture, 'status', 'Todo');
-    await choose(fixture, 'project', 'CORE · Project CORE');
+    await vi.waitFor(() => expect(chipValue('Status')).toBe('Backlog'));
+    expect(chipValue('Project')).toBe('VX · Project VX');
+    await choose(fixture, 'Status', 'Todo');
+    await choose(fixture, 'Project', 'CORE · Project CORE');
     fill('input[formcontrolname="title"]', 'Moved');
     submit();
     await fixture.whenStable();

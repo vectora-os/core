@@ -27,3 +27,14 @@
   font-weight: var(--font-weight-medium);
   color: var(--color-text);
 }
+
+/*
+ * The quick create window (docs/ux.md): 680 px, near the top of the screen rather than in the middle,
+ * so it does not move as the description grows; tighter padding than Taiga's dialog.
+ */
+:root tui-dialog[data-appearance~='quick-create'][data-size] {
+  inline-size: min(42.5rem, 100%);
+  align-self: flex-start;
+  margin-block-start: 12vh;
+  padding: var(--space-5) var(--space-6) var(--space-4);
+}

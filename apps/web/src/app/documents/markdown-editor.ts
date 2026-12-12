@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import {
   ChangeDetectionStrategy,
+  booleanAttribute,
   Component,
   DestroyRef,
   ElementRef,
@@ -468,6 +469,7 @@ type Mark = 'bold' | 'italic' | 'strike' | 'code';
   `,
   styleUrls: ['../markdown/markdown.less', './markdown-editor.less'],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '[class.bare]': 'bare()' },
 })
 export class MarkdownEditor implements OnInit {
   protected readonly t = inject(I18n).t;
@@ -476,6 +478,8 @@ export class MarkdownEditor implements OnInit {
   readonly label = input.required<string>();
   /** Shown while there is nothing written. */
   readonly placeholder = input('');
+  /** Without a frame, under a title (the quick create window): an underline shows the focus. */
+  readonly bare = input(false, { transform: booleanAttribute });
 
   private readonly host =
     inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;

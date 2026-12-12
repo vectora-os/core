@@ -49,6 +49,18 @@
   white-space: nowrap;
 }
 
+/* Nothing chosen yet: the property's name stands in for the value. */
+.label_empty {
+  color: var(--color-text-muted);
+}
+
+/* A chip (a row of properties): 28 px, framed at rest so it reads as a control. */
+:host(.chip) .trigger {
+  min-block-size: 1.75rem;
+  border-color: var(--color-border-strong);
+  border-radius: var(--radius-pill);
+}
+
 .menu {
   display: flex;
   flex-direction: column;
