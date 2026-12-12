@@ -195,6 +195,8 @@ describe('NewSpaceDialog', () => {
 
   it('says at the key when it was taken meanwhile', async () => {
     const { fixture, projects } = await render();
+    // The window's own focus on the name comes first, with a delay: it must not take focus back.
+    await vi.waitFor(() => expect(document.activeElement).toBe(field('name')));
     type('name', 'Vectora');
     await settle(fixture);
     projects.create.mockRejectedValueOnce(
