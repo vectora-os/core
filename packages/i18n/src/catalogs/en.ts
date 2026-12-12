@@ -401,16 +401,11 @@ export const en = {
     'You are not in any project yet. Ask an instance admin to add you.',
   'projects.select': 'Select {key}',
   'projects.updated': 'Updated {when}',
-  'projects.newLead':
-    'A project holds issues, documents, decisions and the work of agents. Its key starts every issue key.',
   'projects.key': 'Key',
   'projects.keyHint':
     'Prefix of issue keys, such as VX in VX-12. Cannot be changed later.',
-  'projects.keyPreview': 'Issues will be',
   'projects.name': 'Name',
   'projects.description': 'Description',
-  'projects.descriptionOptional': 'Description (optional)',
-  'projects.ownerEmail': 'Owner email (optional)',
   'projects.ownerHint':
     'An existing account. Leave empty to own the project yourself.',
   'projects.create': 'Create project',
