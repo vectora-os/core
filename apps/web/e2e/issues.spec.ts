@@ -279,6 +279,14 @@ test('Issues shows all projects at once; filters narrow it down and live in the 
   await page.keyboard.press('Escape');
 
   await filters.getByRole('button', { name: 'Status' }).click();
+  // Values carry the icons and colours they have in the rows.
+  const colourOf = (locator: Locator) =>
+    locator.evaluate((el) => getComputedStyle(el).color);
+  const doneIcon = option('Done').locator('.option-icon');
+  await expect(doneIcon).toHaveClass(/status_success/);
+  expect(await colourOf(doneIcon)).not.toBe(
+    await colourOf(option('Backlog').locator('.option-icon')),
+  );
   await option('Done').click();
   await page.keyboard.press('Escape');
   await expect(rows(page)).toHaveCount(1);
@@ -286,6 +294,14 @@ test('Issues shows all projects at once; filters narrow it down and live in the 
   await page.reload();
   await expect(rows(page)).toHaveCount(1);
   await expect(two).toBeVisible();
+
+  await filters.getByRole('button', { name: 'Priority' }).click();
+  const urgent = option('Urgent').locator('vec-priority-icon');
+  await expect(urgent).toHaveClass(/priority_urgent/);
+  expect(await colourOf(urgent)).not.toBe(
+    await colourOf(option('High').locator('vec-priority-icon')),
+  );
+  await page.keyboard.press('Escape');
 
   await page.getByRole('button', { name: 'Clear filters' }).click();
   await expect(page).toHaveURL(/\/issues$/);
@@ -510,7 +526,7 @@ for (const family of THEME_FAMILIES) {
       // its colour, so a text probe in that colour stands in for it.
       for (const [what, icon] of [
         ['status icon', row.locator('.status tui-icon')],
-        ['priority icon', row.locator('.priority tui-icon')],
+        ['priority icon', row.locator('.priority vec-priority-icon')],
       ] as const) {
         await icon.evaluate((el) => {
           const probe = document.createElement('span');
@@ -523,6 +539,20 @@ for (const family of THEME_FAMILIES) {
         const ratio = await probe.evaluate(measureContrast);
         await probe.evaluate((el) => el.remove());
         expect(ratio, what).toBeGreaterThanOrEqual(3);
+      }
+      // Every priority's colour, not only the one on screen: the same probe, painted by each token.
+      for (const priority of ['urgent', 'high', 'medium', 'low']) {
+        await row.locator('.priority').evaluate((el, name) => {
+          const probe = document.createElement('span');
+          probe.className = 'e2e-probe';
+          probe.textContent = 'x';
+          probe.style.color = `var(--color-priority-${name})`;
+          el.append(probe);
+        }, priority);
+        const probe = row.locator('.e2e-probe');
+        const ratio = await probe.evaluate(measureContrast);
+        await probe.evaluate((el) => el.remove());
+        expect(ratio, `${priority} priority icon`).toBeGreaterThanOrEqual(3);
       }
     });
   }

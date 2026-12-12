@@ -20,6 +20,18 @@ export const STATUS_ICON: Record<IssueStatusType, string> = {
   canceled: '@tui.circle-x',
 };
 
+/**
+ * The colour a status type shows where no project's status is at hand (the status filter across
+ * projects): the colour of that type in the statuses every project starts with.
+ */
+export const STATUS_TYPE_COLOR: Record<IssueStatusType, IssueStatusColor> = {
+  backlog: 'neutral',
+  unstarted: 'neutral',
+  started: 'warning',
+  done: 'success',
+  canceled: 'neutral',
+};
+
 export const PRIORITY_ICON: Record<IssuePriority, string> = {
   urgent: '@tui.circle-alert',
   high: '@tui.signal-high',

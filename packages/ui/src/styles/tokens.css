@@ -74,6 +74,13 @@
   --color-danger-soft: #f9e9ec;
   --color-info: #475b9a;
   --color-info-soft: #e9edfa;
+  /* Priority icons: a warm scale, hot for what is urgent; low and none stay muted. Each is at least
+     3:1 against background, surface and muted surface (icons, WCAG 1.4.11); the word beside the icon
+     carries the meaning, so colour is never the only cue. */
+  --color-priority-urgent: #c42b2b;
+  --color-priority-high: #c25100;
+  --color-priority-medium: #2f5fc4;
+  --color-priority-low: var(--color-text-muted);
 }
 
 [data-theme$='-dark'] {
@@ -88,6 +95,10 @@
   --color-danger-soft: #452633;
   --color-info: #a6b7f0;
   --color-info-soft: #242c49;
+  --color-priority-urgent: #ff8a80;
+  --color-priority-high: #ffad66;
+  --color-priority-medium: #94b1ff;
+  --color-priority-low: var(--color-text-muted);
 }
 
 /*

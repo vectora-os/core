@@ -217,6 +217,8 @@
   gap: var(--space-1);
   inline-size: 7.5rem;
   font-size: var(--font-size-sm);
+  // The title's line box: centred cells then share one baseline, so icons and words line up.
+  line-height: 1.25rem;
   color: var(--color-text-muted);
 }
 
@@ -267,6 +269,7 @@
   align-items: center;
   gap: var(--space-4);
   font-size: var(--font-size-sm);
+  line-height: 1.25rem;
   color: var(--color-text-muted);
 }
 
@@ -275,10 +278,6 @@
   align-items: center;
   gap: var(--space-1);
   inline-size: 6.5rem;
-}
-
-.priority_urgent {
-  color: var(--color-danger);
 }
 
 .assignee {
@@ -377,12 +376,15 @@
     inline-size: auto;
   }
 
+  // Key and status first, then the title on a line of its own, then the rest.
   .issue-title {
+    order: 1;
     flex-basis: 100%;
     white-space: normal;
   }
 
   .meta {
+    order: 2;
     flex-basis: 100%;
     flex-wrap: wrap;
     gap: var(--space-1) var(--space-3);
@@ -392,4 +394,12 @@
     inline-size: auto;
     flex-basis: auto;
   }
+}
+
+// Icons in the filter menus: the same as in the rows, tinted the same way.
+.option-icon {
+  flex: none;
+  inline-size: 1rem;
+  block-size: 1rem;
+  margin-inline-end: var(--space-2);
 }

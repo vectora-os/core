@@ -52,6 +52,12 @@
       />
     </label>
     <span class="key issue-key">{{ issue.key }}</span>
+    <a
+      class="row-link issue-title"
+      vecListPrimary
+      [routerLink]="['/issues', issue.key]"
+      >{{ issue.title }}</a
+    >
     <span class="status">
       <tui-icon
         class="status-icon"
@@ -60,19 +66,9 @@
       />
       <span class="status-label">{{ issue.status.name }}</span>
     </span>
-    <a
-      class="row-link issue-title"
-      vecListPrimary
-      [routerLink]="['/issues', issue.key]"
-      >{{ issue.title }}</a
-    >
     <span class="meta">
       <span class="priority" [class.priority_none]="issue.priority === 'none'">
-        <tui-icon
-          class="priority-icon"
-          [class]="'priority_' + issue.priority"
-          [icon]="priorityIcon[issue.priority]"
-        />
+        <vec-priority-icon class="priority-icon" [priority]="issue.priority" />
         <span class="priority-label"
           >{{ t(priorityLabel[issue.priority]) }}</span
         >

@@ -302,11 +302,7 @@
       <div class="fact">
         <dt>{{ t('issue.priority') }}</dt>
         <dd class="value">
-          <tui-icon
-            class="priority-icon"
-            [class]="'priority_' + i.priority"
-            [icon]="priorityIcon[i.priority]"
-          />
+          <vec-priority-icon class="priority-icon" [priority]="i.priority" />
           {{ t(priorityLabel[i.priority]) }}
         </dd>
       </div>
