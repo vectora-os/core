@@ -83,11 +83,13 @@ async function setup(
       await fixture.whenStable();
     },
     async add(key: string) {
-      if (!root.querySelector('form')) await this.open();
-      const input = root.querySelector('input') as HTMLInputElement;
+      if (!field()) await this.open();
+      const input = field() as HTMLInputElement;
       input.value = key;
       input.dispatchEvent(new Event('input'));
-      root.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
+      input.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+      );
       await fixture.whenStable();
     },
     async unlink(key: string) {
@@ -98,6 +100,10 @@ async function setup(
     },
   };
 }
+
+/** The popover's search field, in Taiga's portal. */
+const field = () =>
+  document.querySelector<HTMLInputElement>('.popover input[role="combobox"]');
 
 describe('DocumentLinks', () => {
   it('shows the issues of a document with their status, and the documents of an issue', async () => {
@@ -121,10 +127,11 @@ describe('DocumentLinks', () => {
 
   it('links by key from either side', async () => {
     const onDocument = await setup('document');
+    // A key the list shows links that one, under its key as listed.
     await onDocument.add(' vx-3 ');
     expect(onDocument.api.link).toHaveBeenCalledWith(
       'doc',
-      { issue: 'vx-3' },
+      { issue: 'VX-3' },
       expect.any(String),
     );
     expect(text(onDocument.root)).toContain('VX-3 linked');
@@ -133,7 +140,7 @@ describe('DocumentLinks', () => {
     const onIssue = await setup('issue');
     await onIssue.add('vx-doc-7');
     expect(onIssue.api.link).toHaveBeenCalledWith(
-      'vx-doc-7',
+      'VX-DOC-7',
       { issue: 'iss' },
       expect.any(String),
     );
@@ -142,8 +149,14 @@ describe('DocumentLinks', () => {
 
   it('says in the field why it could not', async () => {
     const page = await setup('issue');
-    const { api, root } = page;
-    const error = () => text(root.querySelector('#link-error'));
+    const { api } = page;
+    const error = () => text(document.querySelector('.popover .error'));
+    // Nothing to choose and nothing typed: Enter says what to enter.
+    api.listAll.mockResolvedValue({
+      documents: [],
+      nextBefore: null,
+      people: [],
+    });
     await page.add('  ');
     expect(error()).toContain('Enter the key of a document');
     for (const [status, code, message] of [
@@ -159,29 +172,29 @@ describe('DocumentLinks', () => {
     }
   });
 
-  it('keeps the form out of the way until it is asked for', async () => {
+  it('opens one search from "+", and has no kinds of link', async () => {
     const page = await setup('issue');
     const toggle = page.root.querySelector('.add-toggle');
     expect(toggle?.getAttribute('aria-label')).toBe('Link a document');
     expect(toggle?.getAttribute('aria-expanded')).toBe('false');
-    expect(page.root.querySelector('form')).toBeNull();
+    expect(field()).toBeNull();
     await page.open();
     expect(toggle?.getAttribute('aria-expanded')).toBe('true');
-    expect(document.activeElement).toBe(page.root.querySelector('input'));
+    await vi.waitFor(() => expect(document.activeElement).toBe(field()));
+    expect(document.querySelector('.kind-button')).toBeNull();
     expect(page.api.listAll).toHaveBeenCalledWith(
       { project: ['VX'], deleted: false },
       undefined,
       '',
     );
     await page.open();
-    expect(page.root.querySelector('form')).toBeNull();
-    expect(document.activeElement).toBe(toggle);
+    await vi.waitFor(() => expect(field()).toBeNull());
   });
 
   it('looks for issues by words on a document', async () => {
     const page = await setup('document');
     await page.open();
-    const input = page.root.querySelector('input') as HTMLInputElement;
+    const input = field() as HTMLInputElement;
     input.value = 'log';
     input.dispatchEvent(new Event('input'));
     await vi.waitFor(() =>

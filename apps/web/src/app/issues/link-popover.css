@@ -1,0 +1,198 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* The link popover (docs/ux.md, linear-28). Tokens only. */
+
+:host {
+  display: inline-flex;
+}
+
+.add-toggle {
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+}
+
+.popover {
+  display: flex;
+  flex-direction: column;
+  inline-size: min(26rem, calc(100vw - 2rem));
+}
+
+/* "Mark as  Blocked by ›": the kind of link, a button that opens its menu. */
+.kind {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3) 0;
+  font-size: var(--font-size-sm);
+}
+
+.kind-label {
+  color: var(--color-text-muted);
+}
+
+.kind-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-block-size: 1.75rem;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-pill);
+  font: inherit;
+  color: var(--color-text);
+  background: none;
+  cursor: pointer;
+}
+
+.kind-button:hover,
+.kind-button[aria-expanded='true'] {
+  background: var(--color-surface-muted);
+}
+
+.kind-button:focus-visible,
+.kind-item:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-outline-offset);
+}
+
+.kind-chevron {
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+
+.kinds {
+  margin: var(--space-1) var(--space-3) 0;
+  padding: var(--space-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  list-style: none;
+}
+
+.kind-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: 2rem;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-sm);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.kind-item:hover,
+.kind-item:focus {
+  background: var(--color-surface-muted);
+}
+
+.kind-name {
+  flex: 1;
+}
+
+.check {
+  flex: none;
+  inline-size: 1rem;
+  block-size: 1rem;
+  color: var(--color-indicator);
+}
+
+.search {
+  display: flex;
+  padding: var(--space-2) var(--space-3);
+  border-block-end: 1px solid var(--color-border);
+}
+
+.field {
+  flex: 1;
+  min-inline-size: 0;
+  padding: var(--space-1) 0;
+  border: 0;
+  font: inherit;
+  font-size: var(--font-size-sm);
+  color: var(--color-text);
+  background: none;
+  outline: none;
+}
+
+.field::placeholder {
+  color: var(--color-text-muted);
+}
+
+/* Short enough that the field, the list and the hints fit without the popover scrolling. */
+.options {
+  max-block-size: 13rem;
+  margin: 0;
+  padding: var(--space-1);
+  overflow-y: auto;
+  list-style: none;
+}
+
+/* 32 px rows: a pointer target well above 24 px. */
+.option {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-block-size: 2rem;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-sm);
+  line-height: 2rem;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.option_active {
+  background: var(--color-surface-muted);
+}
+
+.option .key {
+  flex: none;
+  font-family: var(--font-mono);
+  color: var(--color-text-muted);
+}
+
+.option .title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.empty {
+  padding: var(--space-2);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.error {
+  margin: 0;
+  padding: 0 var(--space-3) var(--space-2);
+  font-size: var(--font-size-sm);
+  color: var(--color-danger);
+}
+
+/* The keys, at the bottom. */
+.hints {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-block-start: 1px solid var(--color-border);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+kbd {
+  display: inline-block;
+  min-inline-size: 1.25rem;
+  margin-inline: var(--space-1);
+  padding: 0 var(--space-1);
+  border: 1px solid var(--color-border);
+  border-block-end-width: 2px;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-xs);
+  line-height: 1.4;
+  text-align: center;
+  color: var(--color-text-muted);
+}
+
+.keys kbd {
+  margin-inline: 0 var(--space-1);
+}

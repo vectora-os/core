@@ -4,9 +4,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
-  Injector,
   PendingTasks,
-  afterNextRender,
   computed,
   effect,
   inject,
@@ -15,16 +13,8 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import {
-  TuiButton,
-  TuiDropdown,
-  TuiIcon,
-  TuiLabel,
-  TuiTextfield,
-} from '@taiga-ui/core';
-import { TuiChevron, TuiDataListWrapper, TuiSelect } from '@taiga-ui/kit';
+import { TuiButton, TuiIcon } from '@taiga-ui/core';
 import {
   ISSUE_RELATION_TYPES,
   type IssueRelation,
@@ -35,28 +25,29 @@ import { errorCode, errorMessage } from '../auth/error-message';
 import { IdempotentAttempt } from '../projects/projects.api';
 import { RELATION_LABEL, STATUS_ICON } from './issue-display';
 import { IssuesApi } from './issues.api';
-import { LinkPicker } from './link-picker';
+import { type LinkKind, LinkPopover } from './link-popover';
+
+/** "Mark as": Blocked by (M B), Blocking (M X), Related (M R), Duplicate of (M M), Duplicated by. */
+export const RELATION_KINDS: readonly {
+  type: IssueRelationType;
+  letter?: string;
+}[] = [
+  { type: 'blocked_by', letter: 'B' },
+  { type: 'blocks', letter: 'X' },
+  { type: 'relates', letter: 'R' },
+  { type: 'duplicates', letter: 'M' },
+  { type: 'duplicated_by' },
+];
 
 /**
  * The "Relations" block of an issue (VX-125): blocks / blocked by, relates, duplicates /
- * duplicated by, grouped by type. Members add one by words of the other issue's title or its key (`R`
- * on the page) and remove one at its version.
+ * duplicated by, grouped by type. Members add one from the link popover, by words of the other
+ * issue's title or its key (`R` on the page, or `M` and a letter for its kind), and remove one at its
+ * version.
  */
 @Component({
   selector: 'vec-issue-relations',
-  imports: [
-    LinkPicker,
-    ReactiveFormsModule,
-    RouterLink,
-    TuiButton,
-    TuiChevron,
-    TuiDataListWrapper,
-    TuiDropdown,
-    TuiIcon,
-    TuiLabel,
-    TuiSelect,
-    TuiTextfield,
-  ],
+  imports: [LinkPopover, RouterLink, TuiButton, TuiIcon],
   template: `
     <section class="block" aria-labelledby="relations-title">
       <div class="block-head">
@@ -64,21 +55,17 @@ import { LinkPicker } from './link-picker';
           {{ t('relations.title') }}
         </h2>
         @if (canEdit()) {
-          <button
-            appearance="flat-grayscale"
-            aria-keyshortcuts="r"
-            class="add-toggle"
-            iconStart="@tui.plus"
-            size="xs"
-            tuiIconButton
-            type="button"
-            [attr.aria-expanded]="open()"
-            [attr.aria-label]="t('relations.add')"
-            [attr.title]="
-              t('links.shortcut', { name: t('relations.add'), key: 'R' })
-            "
-            (click)="toggle()"
-          ></button>
+          <vec-link-popover
+            shortcut="R"
+            [busy]="adding()"
+            [kinds]="kinds()"
+            [label]="t('relations.add')"
+            [placeholder]="t('links.findIssue', { key: projectKey() + '-12' })"
+            [search]="search"
+            [submitLabel]="t('hint.add')"
+            [(kind)]="kind"
+            (chosen)="add($event)"
+          />
         }
       </div>
       @if (loadError(); as message) {
@@ -126,31 +113,6 @@ import { LinkPicker } from './link-picker';
           </ul>
         }
       }
-      @if (canEdit() && open()) {
-        <vec-link-picker
-          errorId="relation-error"
-          [busy]="adding()"
-          [label]="t('relations.issue')"
-          [placeholder]="t('links.findIssue', { key: projectKey() + '-12' })"
-          [search]="search"
-          [submitLabel]="t('common.add')"
-          (chosen)="add($event)"
-          (closed)="close()"
-        >
-          <label class="field add-field" tuiLabel [formGroup]="form">
-            <span class="picker-label">{{ t('relations.type') }}</span>
-            <tui-textfield
-              tuiChevron
-              tuiTextfieldSize="s"
-              [stringify]="typeName"
-              [tuiTextfieldCleaner]="false"
-            >
-              <input formControlName="type" tuiSelect />
-              <tui-data-list-wrapper *tuiDropdown [items]="types" />
-            </tui-textfield>
-          </label>
-        </vec-link-picker>
-      }
       <span class="visually-hidden" aria-live="polite">{{
         announcement()
       }}</span>
@@ -167,8 +129,7 @@ export class IssueRelations {
   protected readonly t = inject(I18n).t;
   private readonly api = inject(IssuesApi);
   private readonly pending = inject(PendingTasks);
-  private readonly injector = inject(Injector);
-  private readonly picker = viewChild(LinkPicker);
+  private readonly popover = viewChild(LinkPopover);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly addAttempt = new IdempotentAttempt();
   private readonly removeAttempt = new IdempotentAttempt();
@@ -178,10 +139,16 @@ export class IssueRelations {
   readonly issueKey = input.required<string>();
   readonly canEdit = input(false);
 
-  protected readonly types = ISSUE_RELATION_TYPES;
   protected readonly label = RELATION_LABEL;
-  protected readonly typeName = (type: IssueRelationType) =>
-    this.t(RELATION_LABEL[type]);
+  /** The kinds in "Mark as", in Linear's order, with the letter that follows M on the page. */
+  protected readonly kinds = computed<LinkKind[]>(() =>
+    RELATION_KINDS.map(({ type, letter }) => ({
+      id: type,
+      label: this.t(RELATION_LABEL[type]),
+      letter,
+    })),
+  );
+  protected readonly kind = signal<string>('relates');
   protected readonly statusIcon = STATUS_ICON;
 
   /** Read by the issue page too, which says "Blocked by" above the description. */
@@ -189,7 +156,6 @@ export class IssueRelations {
   protected readonly loadError = signal<string | null>(null);
   protected readonly adding = signal(false);
   protected readonly removing = signal<string | null>(null);
-  protected readonly open = signal(false);
   protected readonly announcement = signal('');
 
   protected readonly groups = computed(() =>
@@ -198,10 +164,6 @@ export class IssueRelations {
       relations: this.relations().filter((r) => r.type === type),
     })).filter((g) => g.relations.length > 0),
   );
-
-  protected readonly form = new FormGroup({
-    type: new FormControl<IssueRelationType>('relates', { nonNullable: true }),
-  });
 
   constructor() {
     effect(() => {
@@ -222,26 +184,9 @@ export class IssueRelations {
     return issues.filter((i) => i.id !== this.issueId() && !taken.has(i.id));
   };
 
-  /** `R` on the page: opens the form, at the field for the issue. */
-  focusAdd(): void {
-    this.open.set(true);
-    afterNextRender(() => this.picker()?.focus(), { injector: this.injector });
-  }
-
-  protected toggle(): void {
-    if (this.open()) this.close();
-    else this.focusAdd();
-  }
-
-  protected close(): void {
-    this.open.set(false);
-    this.focusToggle();
-  }
-
-  private focusToggle(): void {
-    this.host.nativeElement
-      .querySelector<HTMLButtonElement>('.add-toggle')
-      ?.focus();
+  /** `R` on the page, or `M` and a letter with its kind: opens the popover at its field. */
+  focusAdd(kind?: IssueRelationType): void {
+    this.popover()?.openMenu(kind);
   }
 
   private async load(id = this.issueId()): Promise<void> {
@@ -264,10 +209,12 @@ export class IssueRelations {
   private async runAdd(target: string): Promise<void> {
     if (this.adding()) return;
     if (!target) {
-      this.picker()?.refuse(this.t('relations.enterKey'));
+      this.popover()?.refuse(this.t('relations.enterKey'));
       return;
     }
-    const request = { type: this.form.controls.type.value, target };
+    const type =
+      ISSUE_RELATION_TYPES.find((t) => t === this.kind()) ?? 'relates';
+    const request = { type, target };
     this.adding.set(true);
     try {
       const added = await this.api.addRelation(
@@ -283,9 +230,9 @@ export class IssueRelations {
         }),
       );
       await this.load();
-      this.picker()?.clear();
+      this.popover()?.done();
     } catch (error) {
-      this.picker()?.refuse(
+      this.popover()?.refuse(
         error instanceof HttpErrorResponse && error.status === 404
           ? this.t('relations.noIssue', { key: target.toUpperCase() })
           : errorMessage(this.t, error, this.t('relations.addFailed')),
@@ -327,7 +274,9 @@ export class IssueRelations {
     } finally {
       this.removing.set(null);
       await this.load();
-      this.focusToggle();
+      this.host.nativeElement
+        .querySelector<HTMLButtonElement>('.add-toggle')
+        ?.focus();
     }
   }
 }

@@ -26,7 +26,13 @@ import { DocumentsApi } from '../documents/documents.api';
 import { PageCommands } from '../command-palette/page-commands';
 import { ProjectsApi } from '../projects/projects.api';
 import { IssueConflictDialog } from './conflict-dialog';
-import { IssuePage, PICK_DELAY_MS, UNASSIGNED } from './issue.page';
+import {
+  IssuePage,
+  MARK_WINDOW_MS,
+  PICK_DELAY_MS,
+  UNASSIGNED,
+} from './issue.page';
+import { LinkPopover } from './link-popover';
 import { IssuesApi } from './issues.api';
 import { VecPicker } from '../picker/picker';
 import { S, STATUSES, codeOf, hist, ref } from './statuses.testing';
@@ -555,22 +561,56 @@ describe('IssuePage', () => {
     expect(shown(root, 'priority')).toBe('Urgent');
   });
 
-  it('goes to status, priority, assignee, a new relation and a document with S, P, A, R and L, and offers them in the palette', async () => {
+  it('goes to status, priority, assignee, a new relation and a document with S, P, A, R, L and M + a letter, and offers them in the palette', async () => {
     setup();
-    const { harness, root } = await open();
-    for (const [code, block] of [
-      ['KeyR', 'vec-issue-relations'],
-      ['KeyL', 'vec-document-links'],
+    const { harness } = await open();
+    // R and L open the link popovers of their blocks, M and a letter with a kind of relation.
+    const linked = vi
+      .spyOn(LinkPopover.prototype, 'openMenu')
+      .mockImplementation(() => undefined);
+    for (const codes of [
+      ['KeyR'],
+      ['KeyL'],
+      ['KeyM', 'KeyB'],
+      ['KeyM', 'KeyX'],
+      ['KeyM', 'KeyM'],
     ]) {
-      (document.activeElement as HTMLElement | null)?.blur();
-      document.body.dispatchEvent(
-        new KeyboardEvent('keydown', { code, bubbles: true }),
-      );
+      for (const code of codes) {
+        (document.activeElement as HTMLElement | null)?.blur();
+        document.body.dispatchEvent(
+          new KeyboardEvent('keydown', { code, bubbles: true }),
+        );
+      }
       await harness.fixture.whenStable();
-      expect(document.activeElement).toBe(
-        root.querySelector(`${block} input[formcontrolname="link"]`),
-      );
     }
+    expect(
+      linked.mock.calls.map((args, i) => [
+        (linked.mock.contexts[i] as LinkPopover).label(),
+        args[0],
+      ]),
+    ).toEqual([
+      ['Add a relation', undefined],
+      ['Link a document', undefined],
+      ['Add a relation', 'blocked_by'],
+      ['Add a relation', 'blocks'],
+      ['Add a relation', 'duplicates'],
+    ]);
+    linked.mockRestore();
+    // M and then a letter too late, or not a kind, is not a link.
+    const late = vi
+      .spyOn(LinkPopover.prototype, 'openMenu')
+      .mockImplementation(() => undefined);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    document.body.dispatchEvent(
+      new KeyboardEvent('keydown', { code: 'KeyM', bubbles: true }),
+    );
+    vi.setSystemTime(Date.now() + MARK_WINDOW_MS + 10);
+    document.body.dispatchEvent(
+      new KeyboardEvent('keydown', { code: 'KeyB', bubbles: true }),
+    );
+    vi.useRealTimers();
+    expect(late).not.toHaveBeenCalled();
+    late.mockRestore();
     // Each key opens its property's menu. The menu itself (Taiga's portal, which needs tui-root
     // that this spec leaves out) is covered by picker.spec.ts and the e2e.
     const opened = vi

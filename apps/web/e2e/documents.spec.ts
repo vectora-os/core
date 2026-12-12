@@ -219,7 +219,8 @@ test('a document and an issue are linked from either side', async ({
   const issues = page.getByRole('region', { name: 'Issues' });
   await expect(issues).toContainText('No issues are linked.');
   await page.keyboard.press('l');
-  const field = issues.getByRole('combobox');
+  // The link popover, in Taiga's portal: one search for a key or words.
+  const field = page.getByRole('combobox', { name: /^Title, or a key/ });
   await expect(field).toBeFocused();
   await field.fill(`${project}-99`);
   await field.press('Enter');
@@ -238,8 +239,8 @@ test('a document and an issue are linked from either side', async ({
   await page.goto(`/issues/${project}-2`);
   await expect(documents).toContainText('No documents are linked.');
   await page.keyboard.press('l');
-  await documents.getByRole('combobox').fill(key.toLowerCase());
-  await documents.getByRole('button', { name: 'Link', exact: true }).click();
+  await field.fill(key.toLowerCase());
+  await field.press('Enter');
   await documents.getByRole('link', { name: `${key} Design` }).click();
   await expect(issues.getByRole('link')).toHaveCount(2);
   // A long title does not push the column off the screen.
