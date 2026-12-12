@@ -232,6 +232,10 @@ export const en = {
   'issue.inProject': 'In project',
   'issue.create': 'Create issue',
   'issue.createFailed': 'Could not create the issue.',
+  'issue.draftKept': 'Draft restored.',
+  'issue.draftDiscard': 'Discard draft',
+  'issue.createMore': 'Create more',
+  'issue.createdKey': '{key} created',
   'conflict.title': 'Someone changed {key}',
   'conflict.text':
     '{key} changed after you opened it, so your change was not saved. Apply it to the latest version, or drop it and see what changed.',

@@ -152,6 +152,69 @@ test('a member creates issues from the keyboard, the button and the palette', as
   await expect(rows(page).first()).toContainText('Backlog');
 });
 
+test('a draft outlives the page, and "Create more" makes a run of issues', async ({
+  page,
+}) => {
+  const key = await createProject(page, 'Drafts');
+  /** C on the list, once the page is ready for it. */
+  async function openNewIssue(page: Page): Promise<void> {
+    await expect(
+      page.getByRole('heading', { name: /^Issues$/ }).first(),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: /^New issue/ }).first(),
+    ).toBeEnabled();
+    await page.getByRole('main').click({ position: { x: 5, y: 5 } });
+    await page.keyboard.press('c');
+    await expect(page.getByRole('dialog', { name: 'New issue' })).toBeVisible();
+  }
+  await page.goto(`/projects/${key}/issues`);
+  await openNewIssue(page);
+  const dialog = page.getByRole('dialog', { name: 'New issue' });
+  const title = dialog.getByRole('textbox', { name: 'Title' });
+  await title.fill('Half written');
+  await choose(dialog.getByRole('combobox', { name: 'Priority' }), 'High');
+  await expect(dialog.getByText('Draft restored.')).toHaveCount(0);
+
+  // Another page and a reload lose nothing, and the dialog says it brought the draft back.
+  await page.keyboard.press('Escape');
+  await page.goto('/documents');
+  await page.goto(`/projects/${key}/issues`);
+  await page.reload();
+  await openNewIssue(page);
+  await expect(title).toHaveValue('Half written');
+  await expect(dialog.getByRole('combobox', { name: 'Priority' })).toHaveValue(
+    'High',
+  );
+  await expect(dialog.getByText('Draft restored.')).toBeVisible();
+
+  // Discard starts over, with the title focused.
+  await dialog.getByRole('button', { name: 'Discard draft' }).click();
+  await expect(title).toHaveValue('');
+  await expect(title).toBeFocused();
+  await expect(dialog.getByText('Draft restored.')).toHaveCount(0);
+
+  // "Create more": each issue is created and the dialog stays, empty, for the next.
+  await dialog.getByRole('switch', { name: 'Create more' }).check();
+  for (const name of ['First of a run', 'Second of a run']) {
+    await title.fill(name);
+    await title.press('Control+Enter');
+    await expect(title).toHaveValue('');
+    await expect(title).toBeFocused();
+  }
+  await expect(
+    dialog.locator('.visually-hidden[aria-live="polite"]'),
+  ).toHaveText(`${key}-2 created`);
+  await page.keyboard.press('Escape');
+  await expect(rows(page)).toHaveCount(2);
+
+  // Nothing is kept once created: the next dialog opens empty.
+  await page.reload();
+  await openNewIssue(page);
+  await expect(title).toHaveValue('');
+  await expect(dialog.getByText('Draft restored.')).toHaveCount(0);
+});
+
 test('the status filter lives in the URL and survives a reload', async ({
   page,
 }) => {

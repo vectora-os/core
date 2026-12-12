@@ -242,6 +242,10 @@ export const ru: Catalog = {
   'issue.inProject': 'В проекте',
   'issue.create': 'Создать задачу',
   'issue.createFailed': 'Не удалось создать задачу.',
+  'issue.draftKept': 'Черновик восстановлен.',
+  'issue.draftDiscard': 'Удалить черновик',
+  'issue.createMore': 'Создать ещё',
+  'issue.createdKey': '{key} создана',
   'conflict.title': 'Кто-то изменил {key}',
   'conflict.text':
     '{key} изменилась после того, как вы её открыли, поэтому ваше изменение не сохранено. Примените его к последней версии или откажитесь от него и посмотрите, что изменилось.',

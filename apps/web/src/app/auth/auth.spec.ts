@@ -108,6 +108,32 @@ describe('AuthService', () => {
     }
   });
 
+  it('leaves no drafts for the next person in the tab', async () => {
+    sessionStorage.setItem('vectora.draft.issue:VX', '{"title":"mine"}');
+    const signIn = auth.signIn({ email: 'a@b.test', password: 'pw' });
+    http.expectOne('/api/auth/login').flush({ user: USER });
+    await signIn;
+    expect(sessionStorage.getItem('vectora.draft.issue:VX')).toBeNull();
+
+    sessionStorage.setItem('vectora.draft.issue:VX', '{"title":"mine"}');
+    const signOut = auth.signOut();
+    http
+      .expectOne('/api/auth/logout')
+      .flush(null, { status: 204, statusText: 'No Content' });
+    await signOut;
+    expect(sessionStorage.getItem('vectora.draft.issue:VX')).toBeNull();
+
+    // A refused sign-out keeps them: the person is still signed in.
+    sessionStorage.setItem('vectora.draft.issue:VX', '{"title":"mine"}');
+    const refused = auth.signOut();
+    http
+      .expectOne('/api/auth/logout')
+      .flush(null, { status: 500, statusText: 'Failed' });
+    await expect(refused).rejects.toBeInstanceOf(HttpErrorResponse);
+    expect(sessionStorage.getItem('vectora.draft.issue:VX')).not.toBeNull();
+    sessionStorage.clear();
+  });
+
   it('treats 2xx and 401 from logout as signed out', async () => {
     const ok = auth.signOut();
     http

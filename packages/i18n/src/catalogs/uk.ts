@@ -242,6 +242,10 @@ export const uk: Catalog = {
   'issue.inProject': 'У проєкті',
   'issue.create': 'Створити задачу',
   'issue.createFailed': 'Не вдалося створити задачу.',
+  'issue.draftKept': 'Чернетку відновлено.',
+  'issue.draftDiscard': 'Видалити чернетку',
+  'issue.createMore': 'Створити ще',
+  'issue.createdKey': '{key} створено',
   'conflict.title': 'Хтось змінив {key}',
   'conflict.text':
     '{key} змінилася після того, як ви її відкрили, тому вашу зміну не збережено. Застосуйте її до останньої версії або відмовтеся від неї та подивіться, що змінилося.',

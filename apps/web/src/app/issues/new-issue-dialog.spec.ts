@@ -53,6 +53,9 @@ function setup() {
 
 const dialog = () => document.querySelector('tui-dialog') as HTMLElement;
 
+// Drafts live in sessionStorage, which outlives each test.
+beforeEach(() => sessionStorage.clear());
+
 function fill(selector: string, value: string) {
   const field = dialog().querySelector<HTMLInputElement | HTMLTextAreaElement>(
     selector,
@@ -163,6 +166,90 @@ describe('NewIssueDialog', () => {
     ][];
     expect(second[2]).toBe(first[2]);
     expect(fixture.componentInstance.created).toEqual([ISSUE]);
+  });
+
+  it('keeps the draft when the page is left, and says so when it comes back', async () => {
+    const first = setup();
+    await first.fixture.whenStable();
+    fill('input[formcontrolname="title"]', 'Half written');
+    await choose(first.fixture, 'status', 'Todo');
+    await choose(first.fixture, 'priority', 'High');
+    expect(dialog().textContent).not.toContain('Draft restored.');
+    // Another page: a new dialog, nothing in memory.
+    first.fixture.destroy();
+    TestBed.resetTestingModule();
+    const { api, fixture } = setup();
+    await fixture.whenStable();
+    expect(
+      dialog().querySelector<HTMLInputElement>('input[formcontrolname="title"]')
+        ?.value,
+    ).toBe('Half written');
+    expect(dialog().textContent).toContain('Draft restored.');
+    submit();
+    await fixture.whenStable();
+    expect(api.create).toHaveBeenCalledWith(
+      'VX',
+      expect.objectContaining({
+        title: 'Half written',
+        statusId: ref('todo').id,
+        priority: 'high',
+      }),
+      expect.any(String),
+    );
+    // Created: nothing is kept any more.
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  it('discards the draft and starts over', async () => {
+    const first = setup();
+    await first.fixture.whenStable();
+    fill('input[formcontrolname="title"]', 'Not this one');
+    first.fixture.destroy();
+    TestBed.resetTestingModule();
+    const { fixture } = setup();
+    await fixture.whenStable();
+    const discard = [...dialog().querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === 'Discard draft',
+    );
+    discard?.click();
+    await fixture.whenStable();
+    const title = dialog().querySelector<HTMLInputElement>(
+      'input[formcontrolname="title"]',
+    );
+    expect(title?.value).toBe('');
+    expect(document.activeElement).toBe(title);
+    expect(dialog().textContent).not.toContain('Draft restored.');
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  it('with "Create more", stays open and empty for the next issue', async () => {
+    const { api, fixture } = setup();
+    await fixture.whenStable();
+    const more = dialog().querySelector<HTMLInputElement>('input[tuiSwitch]');
+    expect(more?.disabled).toBe(false);
+    more?.click();
+    await choose(fixture, 'priority', 'High');
+    fill('input[formcontrolname="title"]', 'First of many');
+    submit();
+    await fixture.whenStable();
+    expect(api.create).toHaveBeenCalledOnce();
+    expect(fixture.componentInstance.open()).toBe(true);
+    expect(fixture.componentInstance.created).toEqual([ISSUE]);
+    const title = dialog().querySelector<HTMLInputElement>(
+      'input[formcontrolname="title"]',
+    );
+    expect(title?.value).toBe('');
+    expect(document.activeElement).toBe(title);
+    // The properties stay for the next one.
+    expect(
+      dialog().querySelector<HTMLInputElement>(
+        'input[formcontrolname="priority"]',
+      )?.value,
+    ).toBe('High');
+    expect(dialog().querySelector('[aria-live="polite"]')?.textContent).toBe(
+      'VX-7 created',
+    );
+    expect(sessionStorage.length).toBe(0);
   });
 });
 
