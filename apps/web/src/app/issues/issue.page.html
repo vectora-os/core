@@ -207,85 +207,69 @@
       {{ t('issue.properties') }}
     </h2>
     @if (canEdit()) {
-    <form class="pickers" [formGroup]="properties">
-      <label class="field" tuiLabel>
+    <div class="pickers">
+      <div class="field">
         <span class="picker-label"
           >{{ t('issue.status') }} <kbd aria-hidden="true">S</kbd></span
         >
-        <tui-textfield
-          tuiChevron
-          tuiTextfieldSize="s"
-          [content]="statusOption"
-          [stringify]="statusName"
-          [tuiTextfieldCleaner]="false"
-          [open]="openPicker() === 'status'"
-          (openChange)="openPicker.set($event ? 'status' : null)"
-        >
-          <input
-            aria-keyshortcuts="s"
-            formControlName="status"
-            tuiSelect
-            [attr.aria-busy]="saving() === 'status'"
-          />
-          <tui-data-list-wrapper
-            *tuiDropdown
-            [itemContent]="statusOption"
-            [items]="statusIds()"
-          />
-        </tui-textfield>
-      </label>
-      <ng-template #statusOption let-id>
-        @if (statusOf(id); as status) {
+        <vec-picker
+          #statusPicker
+          shortcut="S"
+          [busy]="saving() === 'status'"
+          [emptyText]="t('common.nothingFound')"
+          [label]="t('issue.status')"
+          [optionTemplate]="statusOption"
+          [options]="statusOptions()"
+          [placeholder]="t('picker.status')"
+          [value]="properties.controls.status.value"
+          (picked)="properties.controls.status.setValue($event)"
+        />
+      </div>
+      <ng-template #statusOption let-option>
+        @if (statusOf(option.id); as status) {
         <vec-status-label [status]="status" />
         }
       </ng-template>
-      <label class="field" tuiLabel>
+      <div class="field">
         <span class="picker-label"
           >{{ t('issue.priority') }} <kbd aria-hidden="true">P</kbd></span
         >
-        <tui-textfield
-          tuiChevron
-          tuiTextfieldSize="s"
-          [stringify]="priorityName"
-          [tuiTextfieldCleaner]="false"
-          [open]="openPicker() === 'priority'"
-          (openChange)="openPicker.set($event ? 'priority' : null)"
-        >
-          <input
-            aria-keyshortcuts="p"
-            formControlName="priority"
-            tuiSelect
-            [attr.aria-busy]="saving() === 'priority'"
-          />
-          <tui-data-list-wrapper *tuiDropdown [items]="priorities" />
-        </tui-textfield>
-      </label>
-      <label class="field" tuiLabel>
+        <vec-picker
+          #priorityPicker
+          shortcut="P"
+          zeroId="none"
+          [busy]="saving() === 'priority'"
+          [emptyText]="t('common.nothingFound')"
+          [label]="t('issue.priority')"
+          [optionTemplate]="priorityOption"
+          [options]="priorityOptions()"
+          [placeholder]="t('picker.priority')"
+          [value]="properties.controls.priority.value"
+          (picked)="setPriority($event)"
+        />
+      </div>
+      <ng-template #priorityOption let-option>
+        <vec-priority-icon class="priority-icon" [priority]="option.id" />
+        <span class="option-label">{{ option.label }}</span>
+      </ng-template>
+      <div class="field">
         <span class="picker-label"
           >{{ t('issue.assignee') }} <kbd aria-hidden="true">A</kbd></span
         >
-        <tui-textfield
-          tuiChevron
-          tuiTextfieldSize="s"
-          [stringify]="assigneeName"
-          [tuiTextfieldCleaner]="false"
-          [open]="openPicker() === 'assignee'"
-          (openChange)="openPicker.set($event ? 'assignee' : null)"
-        >
-          <input
-            aria-keyshortcuts="a"
-            formControlName="assignee"
-            tuiSelect
-            [attr.aria-busy]="saving() === 'assignee'"
-          />
-          <vec-option-list
-            *tuiDropdown
-            [items]="assignees()"
-            [label]="assigneeName"
-          />
-        </tui-textfield>
-      </label>
-    </form>
+        <vec-picker
+          #assigneePicker
+          shortcut="A"
+          [busy]="saving() === 'assignee'"
+          [emptyText]="t('common.nothingFound')"
+          [label]="t('issue.assignee')"
+          [options]="assigneeOptions()"
+          [placeholder]="t('picker.assignee')"
+          [value]="properties.controls.assignee.value"
+          [zeroId]="unassigned"
+          (picked)="properties.controls.assignee.setValue($event)"
+        />
+      </div>
+    </div>
     } @else {
     <dl class="facts">
       <div class="fact">

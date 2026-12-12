@@ -120,8 +120,9 @@ test('status, priority and assignee change from the keyboard and stay after a re
 }) => {
   const key = await issueWith(page, { title: 'Keyboard properties' });
   await page.goto(`/issues/${key}`);
+  // A property is a quiet button named "<property>: <value>".
   const picker = (name: string) =>
-    properties(page).getByRole('combobox', { name: new RegExp(`^${name}`) });
+    properties(page).getByRole('button', { name: new RegExp(`^${name}: `) });
   await expect(picker('Status')).toBeVisible();
   const saved = () =>
     page.waitForResponse(
@@ -129,29 +130,44 @@ test('status, priority and assignee change from the keyboard and stay after a re
         r.request().method() === 'PATCH' && r.url().includes('/api/issues/'),
     );
 
-  for (const [shortcut, name, label] of [
-    ['s', 'Status', 'In progress'],
-    ['p', 'Priority', 'Urgent'],
-    ['a', 'Assignee', ADMIN.email],
+  // Each key opens its menu with the field focused; a value is taken by words and Enter, or by its
+  // digit, and focus comes back to the property.
+  for (const [shortcut, name, field, words, key] of [
+    ['s', 'Status', 'Change status…', 'progress', 'Enter'],
+    ['p', 'Priority', 'Set priority…', '', '1'],
+    ['a', 'Assignee', 'Assign to…', ADMIN.email, 'Enter'],
   ] as const) {
     await page.evaluate(() => (document.activeElement as HTMLElement).blur());
     await page.keyboard.press(shortcut);
-    await expect(picker(name)).toBeFocused();
-    // The shortcut opens the list, a moment after it moves focus: a click on the field would close it.
-    const option = page.getByRole('option', { name: label, exact: true });
-    await expect(option).toBeVisible();
+    const menuField = page.getByRole('combobox', { name: field });
+    await expect(menuField).toBeFocused();
+    // A dialog named after the property, holding the field and the list.
+    await expect(page.getByRole('dialog', { name })).toBeVisible();
+    await expect(page.getByRole('listbox', { name })).toBeVisible();
     const reply = saved();
-    await option.click();
+    await page.keyboard.type(words);
+    await page.keyboard.press(key);
     expect((await reply).status(), name).toBe(200);
+    await expect(picker(name)).toBeFocused();
   }
+  // Escape closes a menu without changing anything.
+  await page.keyboard.press('s');
+  await expect(
+    page.getByRole('combobox', { name: 'Change status…' }),
+  ).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('listbox', { name: 'Status' })).toBeHidden();
+  await expect(picker('Status')).toBeFocused();
   await expect(
     page.getByRole('region', { name: 'Status history' }),
   ).toContainText('Backlog → In progress');
 
   await page.reload();
-  await expect(picker('Status')).toHaveValue('In progress');
-  await expect(picker('Priority')).toHaveValue('Urgent');
-  await expect(picker('Assignee')).toHaveValue(ADMIN.email);
+  await expect(picker('Status')).toHaveAccessibleName('Status: In progress');
+  await expect(picker('Priority')).toHaveAccessibleName('Priority: Urgent');
+  await expect(picker('Assignee')).toHaveAccessibleName(
+    `Assignee: ${ADMIN.email}`,
+  );
 });
 
 test('E edits title and description; Escape cancels and focus returns', async ({
@@ -213,8 +229,8 @@ test('a change made meanwhile by someone else is not overwritten silently', asyn
 }) => {
   const key = await issueWith(page, { title: 'Shared issue' });
   await page.goto(`/issues/${key}`);
-  const priority = properties(page).getByRole('combobox', {
-    name: /^Priority/,
+  const priority = properties(page).getByRole('button', {
+    name: /^Priority: /,
   });
   await expect(priority).toBeVisible();
 
@@ -238,7 +254,7 @@ test('a change made meanwhile by someone else is not overwritten silently', asyn
     page.getByRole('heading', { level: 1, name: `${key} Renamed elsewhere` }),
   ).toBeVisible();
   await page.reload();
-  await expect(priority).toHaveValue('High');
+  await expect(priority).toHaveAccessibleName('Priority: High');
 });
 
 test('an old address of the issue opens it under its key; an unknown one says not found', async ({
@@ -321,6 +337,19 @@ for (const family of THEME_FAMILIES) {
         const ratio = await target.evaluate(measureContrast);
         expect(ratio, what).toBeGreaterThanOrEqual(4.5);
       }
+      // The open menu: its options and their digits.
+      await page.keyboard.press('p');
+      const option = page.getByRole('option').first();
+      await expect(option).toBeVisible();
+      await settle(page);
+      for (const [what, target] of [
+        ['menu option', option.locator('.option-label')],
+        ['menu digit', option.locator('.digit')],
+      ] as const) {
+        const ratio = await target.evaluate(measureContrast);
+        expect(ratio, what).toBeGreaterThanOrEqual(4.5);
+      }
+      await page.keyboard.press('Escape');
     });
   }
 }

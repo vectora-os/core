@@ -1,0 +1,143 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* The property picker (docs/ux.md §1, §4). Tokens only. */
+
+:host {
+  display: inline-flex;
+  min-inline-size: 0;
+}
+
+/* A quiet button: no frame at rest, a frame and a tint on hover and focus. */
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  min-block-size: 2rem;
+  padding: 0 var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  line-height: 1.25rem;
+  color: var(--color-text);
+  background: none;
+  cursor: pointer;
+}
+
+.trigger:hover,
+.trigger[aria-expanded='true'] {
+  border-color: var(--color-border-strong);
+  background: var(--color-surface-muted);
+}
+
+.trigger:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-outline-offset);
+}
+
+.trigger:disabled {
+  cursor: default;
+}
+
+.trigger[aria-busy='true'] {
+  opacity: 0.6;
+}
+
+.label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menu {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 15rem;
+  max-inline-size: 22rem;
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-block-end: 1px solid var(--color-border);
+}
+
+.field {
+  flex: 1;
+  min-inline-size: 0;
+  padding: var(--space-1) 0;
+  border: 0;
+  font: inherit;
+  font-size: var(--font-size-sm);
+  color: var(--color-text);
+  background: none;
+  outline: none;
+}
+
+.field::placeholder {
+  color: var(--color-text-muted);
+}
+
+.key,
+.digit {
+  flex: none;
+  min-inline-size: 1.25rem;
+  padding: 0 var(--space-1);
+  border: 1px solid var(--color-border);
+  border-block-end-width: 2px;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-xs);
+  line-height: 1.4;
+  text-align: center;
+  color: var(--color-text-muted);
+}
+
+.options {
+  max-block-size: 18rem;
+  margin: 0;
+  padding: var(--space-1);
+  overflow-y: auto;
+  list-style: none;
+}
+
+/* 32 px rows: a pointer target well above 24 px. */
+.option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: 2rem;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-sm);
+  line-height: 1.25rem;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.option_active {
+  background: var(--color-surface-muted);
+}
+
+.content {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+
+.check {
+  flex: none;
+  inline-size: 1rem;
+  block-size: 1rem;
+  color: var(--color-indicator);
+}
+
+.empty {
+  padding: var(--space-2);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}

@@ -32,7 +32,6 @@ import { Router, RouterLink } from '@angular/router';
 import { type Observable, debounceTime, map, merge } from 'rxjs';
 import {
   TuiButton,
-  TuiDropdown,
   TuiError,
   TuiIcon,
   TuiInput,
@@ -41,12 +40,7 @@ import {
   TuiNotification,
   TuiTextfield,
 } from '@taiga-ui/core';
-import {
-  TuiButtonLoading,
-  TuiChevron,
-  TuiDataListWrapper,
-  TuiSelect,
-} from '@taiga-ui/kit';
+import { TuiButtonLoading } from '@taiga-ui/kit';
 import {
   ISSUE_DESCRIPTION_MAX_LENGTH,
   ISSUE_PRIORITIES,
@@ -70,11 +64,15 @@ import { IdempotentAttempt, ProjectsApi } from '../projects/projects.api';
 import { IssueConflictDialog } from './conflict-dialog';
 import { dialogsClosed } from './dialog-focus';
 import { IssueRelations } from './issue-relations';
-import { PRIORITY_LABEL, STATUS_ICON } from './issue-display';
+import {
+  PRIORITY_LABEL,
+  STATUS_ICON,
+  STATUS_TYPE_LABEL,
+} from './issue-display';
 import { PriorityIcon } from './priority-icon';
 import { IssuesApi } from './issues.api';
 import { StatusLabel } from './status-label';
-import { OptionList } from './option-list';
+import { type PickerOption, VecPicker } from '../picker/picker';
 
 type State = 'loading' | 'not-found' | 'error' | 'ready';
 type Field = 'status' | 'priority' | 'assignee' | 'text';
@@ -98,7 +96,6 @@ export const PICK_DELAY_MS = 300;
   imports: [
     PriorityIcon,
     MarkdownEditor,
-    OptionList,
     DocumentLinks,
     IssueConflictDialog,
     IssueRelations,
@@ -107,18 +104,15 @@ export const PICK_DELAY_MS = 300;
     StatusLabel,
     TuiButton,
     TuiButtonLoading,
-    TuiChevron,
-    TuiDataListWrapper,
-    TuiDropdown,
     TuiError,
     TuiIcon,
     TuiInput,
     TuiLabel,
     TuiLink,
     TuiNotification,
-    TuiSelect,
     TuiTextfield,
     VecMarkdown,
+    VecPicker,
   ],
   host: {
     '(document:keydown)': 'onDocumentKeydown($event)',
@@ -156,11 +150,8 @@ export class IssuePage {
   /** Bound from the route parameter (withComponentInputBinding). */
   readonly issueRef = input.required<string>();
 
-  protected readonly priorities = ISSUE_PRIORITIES;
   protected readonly priorityLabel = PRIORITY_LABEL;
   protected readonly statusIcon = STATUS_ICON;
-  protected readonly priorityName = (p: IssuePriority) =>
-    this.t(PRIORITY_LABEL[p]);
   protected readonly ago = this.i18n.ago;
 
   protected readonly state = signal<State>('loading');
@@ -171,14 +162,27 @@ export class IssuePage {
   protected readonly history = signal<IssueHistoryEntry[]>([]);
   /** The project's statuses, in its order (VX-130): what the status picker offers. */
   protected readonly projectStatuses = signal<IssueStatus[]>([]);
-  protected readonly statusIds = computed(() =>
-    this.projectStatuses().map((s) => s.id),
-  );
   private readonly statusById = computed(
     () => new Map(this.projectStatuses().map((s) => [s.id, s])),
   );
-  protected readonly statusName = (id: string) =>
-    this.statusById().get(id)?.name ?? '';
+  /** The status picker's options: the project's statuses, found by their type's name too. */
+  protected readonly statusOptions = computed<PickerOption[]>(() =>
+    this.projectStatuses().map((s) => ({
+      id: s.id,
+      label: s.name,
+      keywords: this.t(STATUS_TYPE_LABEL[s.type]),
+    })),
+  );
+  /** "No priority" first, as 0; then urgent to low as 1–4 (Linear's numbers). */
+  protected readonly priorityOptions = computed<PickerOption[]>(() =>
+    (['none', ...ISSUE_PRIORITIES.filter((p) => p !== 'none')] as const).map(
+      (p) => ({ id: p, label: this.t(PRIORITY_LABEL[p]) }),
+    ),
+  );
+  protected readonly assigneeOptions = computed<PickerOption[]>(() =>
+    this.assignees().map((id) => ({ id, label: this.assigneeName(id) })),
+  );
+  protected readonly unassigned = UNASSIGNED;
   protected readonly statusOf = (id: string | null | undefined) =>
     id ? this.statusById().get(id) : undefined;
   /** A status's colour token now; a deleted one (only in the history) is neutral. */
@@ -188,10 +192,9 @@ export class IssuePage {
   /** The field being saved; only that control shows progress (docs/ux.md §2). */
   protected readonly saving = signal<Field | null>(null);
   protected readonly saveError = signal<string | null>(null);
-  /** The picker whose list is open (`S`, `P`, `A` open them). */
-  protected readonly openPicker = signal<
-    'status' | 'priority' | 'assignee' | null
-  >(null);
+  private readonly statusPicker = viewChild<VecPicker>('statusPicker');
+  private readonly priorityPicker = viewChild<VecPicker>('priorityPicker');
+  private readonly assigneePicker = viewChild<VecPicker>('assigneePicker');
   protected readonly conflictOpen = signal(false);
   /** Announced politely: saved changes. */
   protected readonly announcement = signal('');
@@ -573,13 +576,19 @@ export class IssuePage {
     void dialogsClosed(this.document).then(action);
   }
 
+  /** `S`, `P`, `A` and the palette open a property's menu, with its field focused. */
   private focusPicker(field: 'status' | 'priority' | 'assignee'): void {
-    const picker = this.host.nativeElement.querySelector<HTMLInputElement>(
-      `input[formcontrolname="${field}"]`,
-    );
-    if (!picker) return;
-    picker.focus();
-    this.openPicker.set(field);
+    const picker = {
+      status: this.statusPicker,
+      priority: this.priorityPicker,
+      assignee: this.assigneePicker,
+    }[field]();
+    picker?.openMenu();
+  }
+
+  protected setPriority(id: string): void {
+    const priority = ISSUE_PRIORITIES.find((p) => p === id);
+    if (priority) this.properties.controls.priority.setValue(priority);
   }
 
   private focusAfterRender(selector: string): void {
