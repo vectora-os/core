@@ -131,6 +131,7 @@ let member: Browser;
 let viewer: Browser;
 let outsider: Browser;
 let projectId: string;
+let ownerId: string;
 let memberId: string;
 let outsiderId: string;
 /** VX's statuses by name, from the default set every new project gets. */
@@ -175,7 +176,7 @@ beforeAll(async () => {
   base = `http://127.0.0.1:${(app.getHttpServer().address() as { port: number }).port}/api`;
 
   await addUser('admin@example.test', true);
-  await addUser('owner@example.test');
+  ownerId = await addUser('owner@example.test');
   memberId = await addUser('member@example.test');
   await addUser('viewer@example.test');
   outsiderId = await addUser('outsider@example.test');
@@ -457,6 +458,30 @@ describe('issues (VX-121)', () => {
       expect(refused.status).toBe(422);
       expect(refused.body.code).toBe('STATUS_NOT_IN_PROJECT');
     }
+  });
+
+  it('creates an issue assigned to a person of the project, and no one else', async () => {
+    const assigned = await call(owner, 'POST', '/projects/ELSE/issues', {
+      title: 'Assigned at once',
+      assigneeId: ownerId,
+    });
+    expect(assigned.status).toBe(201);
+    expect(assigned.body.issue?.assigneeId).toBe(ownerId);
+
+    // member@ is in VX, not in ELSE; outsider@ and a random id are in neither.
+    for (const someone of [memberId, outsiderId, randomUUID()]) {
+      const refused = await call(owner, 'POST', '/projects/ELSE/issues', {
+        title: 'x',
+        assigneeId: someone,
+      });
+      expect(refused.status).toBe(422);
+      expect(refused.body.code).toBe('ASSIGNEE_NOT_MEMBER');
+    }
+    const { rows } = await pool.query(
+      `select count(*)::int n from issue i join project p on p.id = i.project_id
+        where p.key = 'ELSE'`,
+    );
+    expect(rows[0].n).toBe(1);
   });
 });
 

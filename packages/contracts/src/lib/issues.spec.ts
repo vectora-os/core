@@ -21,6 +21,18 @@ describe('issue contracts', () => {
     ).toBe(STATUS);
   });
 
+  it('takes an assignee by id, or null for none', () => {
+    expect(
+      CreateIssueRequest.parse({ title: 'x', assigneeId: OTHER }).assigneeId,
+    ).toBe(OTHER);
+    expect(
+      CreateIssueRequest.parse({ title: 'x', assigneeId: null }).assigneeId,
+    ).toBeNull();
+    expect(
+      CreateIssueRequest.safeParse({ title: 'x', assigneeId: 'me' }).success,
+    ).toBe(false);
+  });
+
   it('refuses a blank title, status names instead of ids and unknown priorities', () => {
     for (const body of [
       { title: '   ' },

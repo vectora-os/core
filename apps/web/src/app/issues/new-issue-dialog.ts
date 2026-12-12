@@ -2,7 +2,7 @@
 import { DOCUMENT } from '@angular/common';
 import { I18n } from '../i18n/i18n';
 import { readDraft, writeDraft } from '../drafts';
-import { PRIORITY_LABEL, STATUS_TYPE_LABEL } from './issue-display';
+import { PRIORITY_LABEL, STATUS_TYPE_LABEL, UNASSIGNED } from './issue-display';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -42,12 +42,13 @@ import {
   type Issue,
   type IssuePriority,
   type IssueStatus,
+  type ProjectPerson,
   type ProjectSummary,
 } from '@vectora-os/contracts';
 import { distinctUntilChanged } from 'rxjs';
 import { errorMessage } from '../auth/error-message';
 import { revealErrors } from '../auth/form-a11y';
-import { IdempotentAttempt } from '../projects/projects.api';
+import { IdempotentAttempt, ProjectsApi } from '../projects/projects.api';
 import { IssuesApi } from './issues.api';
 import { StatusLabel } from './status-label';
 import { PriorityIcon } from './priority-icon';
@@ -61,6 +62,8 @@ interface IssueDraft {
   readonly description: string;
   readonly statusId: string | null;
   readonly priority: IssuePriority;
+  /** Missing in drafts kept before the assignee was asked. */
+  readonly assigneeId?: string | null;
 }
 
 /** A stored draft as written by this dialog, or `null` for anything else. */
@@ -74,7 +77,8 @@ function asDraft(value: unknown): IssueDraft | null {
     !text(d['title']) ||
     !text(d['description']) ||
     !textOrNull(d['statusId']) ||
-    !(ISSUE_PRIORITIES as readonly unknown[]).includes(d['priority'])
+    !(ISSUE_PRIORITIES as readonly unknown[]).includes(d['priority']) ||
+    !(d['assigneeId'] === undefined || textOrNull(d['assigneeId']))
   ) {
     return null;
   }
@@ -84,7 +88,7 @@ function asDraft(value: unknown): IssueDraft | null {
 /**
  * "New issue" (VX-123), the quick create window (docs/ux.md): near the top, the project and "New
  * issue" as a breadcrumb, the title and description without frames, then the properties as a row of
- * chips; S and P open status and priority while focus is not in text. Enter in the title or
+ * chips; S, P and A open status, priority and assignee while focus is not in text. Enter in the title or
  * Ctrl/Cmd+Enter anywhere creates it; Escape closes the dialog and keeps the draft. The draft also outlives the
  * page: it is kept in this tab until the issue is created or the draft discarded, and the dialog says
  * so when it brings one back. "Create more" keeps the dialog open for the next issue. A retry after a
@@ -238,6 +242,18 @@ function asDraft(value: unknown): IssueDraft | null {
             <vec-priority-icon class="priority-icon" [priority]="option.id" />
             <span class="option-label">{{ option.label }}</span>
           </ng-template>
+          <vec-picker
+            #assigneePicker
+            chip
+            shortcut="A"
+            [emptyText]="t('common.nothingFound')"
+            [label]="t('issue.assignee')"
+            [options]="assigneeOptions()"
+            [placeholder]="t('picker.assignee')"
+            [value]="values().assignee ?? unassigned"
+            [zeroId]="unassigned"
+            (picked)="setAssignee($event)"
+          />
         </div>
         <div class="actions">
           <label class="more">
@@ -278,6 +294,7 @@ export class NewIssueDialog {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly view = inject(DOCUMENT).defaultView;
   private readonly attempt = new IdempotentAttempt();
+  private readonly projectsApi = inject(ProjectsApi);
 
   readonly open = model(false);
   /** The project's key or UUID, as the page has it; with `projects`, the one to start with. */
@@ -290,6 +307,7 @@ export class NewIssueDialog {
 
   private readonly statusPicker = viewChild<VecPicker>('statusPicker');
   private readonly priorityPicker = viewChild<VecPicker>('priorityPicker');
+  private readonly assigneePicker = viewChild<VecPicker>('assigneePicker');
   private readonly projectPicker = viewChild<VecPicker>('projectPicker');
   protected readonly saving = signal(false);
   protected readonly error = signal<string | null>(null);
@@ -329,6 +347,15 @@ export class NewIssueDialog {
       keywords: this.t(STATUS_TYPE_LABEL[s.type]),
     })),
   );
+  /** The people of the project the dialog creates in: who it can be assigned to. */
+  private readonly people = signal<readonly ProjectPerson[]>([]);
+  private peopleSequence = 0;
+  protected readonly unassigned = UNASSIGNED;
+  /** "Unassigned" first, as 0; then the project's people by email. */
+  protected readonly assigneeOptions = computed<PickerOption[]>(() => [
+    { id: UNASSIGNED, label: this.t('issue.unassigned') },
+    ...this.people().map((p) => ({ id: p.userId, label: p.email })),
+  ]);
   /** "No priority" first, as 0; then urgent to low as 1–4. */
   protected readonly priorityOptions = computed<PickerOption[]>(() =>
     (['none', ...ISSUE_PRIORITIES.filter((p) => p !== 'none')] as const).map(
@@ -353,12 +380,20 @@ export class NewIssueDialog {
     }),
     status: new FormControl<IssueStatus | null>(null),
     priority: new FormControl<IssuePriority>('none', { nonNullable: true }),
+    /** A person of the project, or null for nobody. */
+    assignee: new FormControl<string | null>(null),
   });
   /** The form's values and the title's state as signals: the chips and the title read them. */
   protected readonly values = signal(this.form.getRawValue());
   protected readonly titleInvalid = signal(false);
 
   constructor() {
+    // The people of the project in the dialog, each time it opens or the project changes.
+    effect(() => {
+      if (!this.open()) return;
+      const key = this.projects() ? this.values().project : this.projectKey();
+      untracked(() => this.pending.run(() => this.loadPeople(key)));
+    });
     this.form.events.pipe(takeUntilDestroyed()).subscribe(() => this.sync());
     // First of all, on each opening: bring back a draft kept from another page or before a reload.
     effect(() => {
@@ -417,6 +452,7 @@ export class NewIssueDialog {
             title: draft.title,
             description: draft.description,
             priority: draft.priority,
+            assignee: draft.assigneeId ?? null,
             status: null,
             ...(this.projects() && draft.project
               ? { project: draft.project }
@@ -451,7 +487,32 @@ export class NewIssueDialog {
     if (priority) this.form.controls.priority.setValue(priority);
   }
 
-  /** S and P open status and priority, as on the issue page, while focus is not in text. */
+  protected setAssignee(id: string): void {
+    this.form.controls.assignee.setValue(id === UNASSIGNED ? null : id);
+  }
+
+  /** Who the issue can go to; one chosen in another project is let go. */
+  private async loadPeople(key: string | null): Promise<void> {
+    const sequence = ++this.peopleSequence;
+    if (key === null) {
+      this.people.set([]);
+      return;
+    }
+    try {
+      const people = await this.projectsApi.people(key);
+      if (sequence !== this.peopleSequence) return;
+      this.people.set(people);
+      const chosen = this.form.controls.assignee.value;
+      if (chosen && !people.some((p) => p.userId === chosen)) {
+        this.form.controls.assignee.setValue(null);
+      }
+    } catch {
+      // Without the people the chip offers only "Unassigned"; the issue can still be created.
+      if (sequence === this.peopleSequence) this.people.set([]);
+    }
+  }
+
+  /** S, P and A open status, priority and assignee, as on the issue page, while focus is not in text. */
   protected onKeydown(event: KeyboardEvent): void {
     if (
       event.ctrlKey ||
@@ -464,12 +525,11 @@ export class NewIssueDialog {
     ) {
       return;
     }
-    const picker =
-      event.code === 'KeyS'
-        ? this.statusPicker()
-        : event.code === 'KeyP'
-          ? this.priorityPicker()
-          : undefined;
+    const picker = {
+      KeyS: this.statusPicker,
+      KeyP: this.priorityPicker,
+      KeyA: this.assigneePicker,
+    }[event.code as 'KeyS' | 'KeyP' | 'KeyA']?.();
     if (!picker) return;
     event.preventDefault();
     picker.openMenu();
@@ -488,6 +548,7 @@ export class NewIssueDialog {
           description: form.description,
           statusId: form.status?.id ?? this.wantedStatusId,
           priority: form.priority,
+          assigneeId: form.assignee,
         };
     writeDraft(this.view, this.draftName(), draft);
   }
@@ -509,6 +570,7 @@ export class NewIssueDialog {
         : {
             status: statuses.find((s) => s.isDefault) ?? null,
             priority: 'none' as IssuePriority,
+            assignee: null,
           }),
     });
     this.form.markAsPristine();
@@ -570,6 +632,10 @@ export class NewIssueDialog {
       description,
       statusId: this.form.controls.status.value?.id,
       priority: this.form.controls.priority.value,
+      // Unassigned is left out: the request stays as it was before assignees could be chosen.
+      ...(this.form.controls.assignee.value && {
+        assigneeId: this.form.controls.assignee.value,
+      }),
     };
     this.saving.set(true);
     this.error.set(null);
