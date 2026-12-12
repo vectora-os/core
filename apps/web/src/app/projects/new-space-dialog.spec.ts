@@ -26,12 +26,14 @@ const PROJECT = { key: 'MB' } as Project;
       [departmentKey]="department()"
       [kind]="kind()"
       [(open)]="open"
+      (cancelled)="cancels = cancels + 1"
   /></tui-root>`,
 })
 class Host {
   readonly kind = input<'project' | 'department'>('project');
   readonly department = signal<string | null>(null);
   readonly open = signal(true);
+  cancels = 0;
 }
 
 /** Keys taken on this instance, as the server would say. */
@@ -208,6 +210,22 @@ describe('NewSpaceDialog', () => {
     await submit(fixture);
     expect(keyState()).toBe('VEC is taken by another project or department.');
     expect(document.activeElement).toBe(field('key'));
+  });
+
+  it('is a cancel when closed without creating, and not when it created', async () => {
+    const first = await render();
+    first.fixture.componentInstance.open.set(false);
+    await first.fixture.whenStable();
+    expect(first.fixture.componentInstance.cancels).toBe(1);
+    first.fixture.destroy();
+    TestBed.resetTestingModule();
+
+    const { fixture } = await render();
+    type('name', 'Vectora');
+    await settle(fixture);
+    await submit(fixture);
+    expect(fixture.componentInstance.open()).toBe(false);
+    expect(fixture.componentInstance.cancels).toBe(0);
   });
 
   it('creates a department the same way', async () => {

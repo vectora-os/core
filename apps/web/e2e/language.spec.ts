@@ -140,6 +140,8 @@ test('the project screens speak the language and fit 320 px', async ({
   await expect(
     page.getByRole('heading', { level: 1, name: 'Проверка' }),
   ).toBeVisible();
+  // The window closes as the project opens; its "Владелец" goes with it.
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Участники' })).toBeVisible();
   await expect(page.getByText('Владелец')).toBeVisible();
   expect(await overflow(page)).toBeLessThanOrEqual(0);

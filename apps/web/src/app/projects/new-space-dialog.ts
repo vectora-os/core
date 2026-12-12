@@ -10,6 +10,7 @@ import {
   inject,
   input,
   model,
+  output,
   signal,
   untracked,
 } from '@angular/core';
@@ -207,6 +208,10 @@ export class NewSpaceDialog {
   readonly kind = input.required<'project' | 'department'>();
   /** A project goes into this department (its owners create projects there). */
   readonly departmentKey = input<string | null>(null);
+  /** Closed without creating: Escape, Cancel or the close button. */
+  readonly cancelled = output<void>();
+  /** Created: the window closes on its way to the new page, which is not a cancel. */
+  private created = false;
 
   protected readonly isProject = computed(() => this.kind() === 'project');
   protected readonly crumb = computed(
@@ -275,9 +280,17 @@ export class NewSpaceDialog {
 
   constructor() {
     inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));
-    // Each opening starts empty.
+    // Each opening starts empty; a closing that did not create is a cancel.
+    let wasOpen = false;
     effect(() => {
-      if (!this.open()) return;
+      const open = this.open();
+      if (!open) {
+        if (wasOpen && !this.created) untracked(() => this.cancelled.emit());
+        wasOpen = false;
+        return;
+      }
+      wasOpen = true;
+      this.created = false;
       untracked(() => {
         this.form.reset();
         this.keyEdited = false;
@@ -396,6 +409,8 @@ export class NewSpaceDialog {
       }
       this.attempt.done();
       await this.workspace.refresh();
+      // Closes as the next page opens; marked first, so closing is not taken for a cancel.
+      this.created = true;
       this.open.set(false);
       await this.goTo(created.key, ownerEmail, department);
     } catch (error) {
