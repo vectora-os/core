@@ -58,7 +58,7 @@ import { VecMarkdown } from '../markdown/markdown';
 import { IdempotentAttempt, ProjectsApi } from '../projects/projects.api';
 import { IssueConflictDialog } from './conflict-dialog';
 import { dialogsClosed } from './dialog-focus';
-import { IssueRelations } from './issue-relations';
+import { IssueRelations, RELATION_KINDS } from './issue-relations';
 import {
   PRIORITY_LABEL,
   STATUS_ICON,
@@ -76,6 +76,9 @@ type Change = Omit<UpdateIssueRequest, 'expectedVersion'>;
 
 /** "Unassigned" in the assignee picker: the native select needs a value for it. */
 export const UNASSIGNED = 'none';
+
+/** How long M waits for the letter of a kind of link (M B, M X, M R, M M). */
+export const MARK_WINDOW_MS = 1500;
 
 /** How long a picker waits for more arrow presses before it saves. */
 export const PICK_DELAY_MS = 300;
@@ -203,6 +206,8 @@ export class IssuePage {
   protected readonly announcement = signal('');
   /** The change the server refused for a newer version, kept for "Apply my change". */
   private conflicted: { field: Field; change: Change } | null = null;
+  /** When M was pressed, waiting for the letter of a kind of link; 0 when not. */
+  private markPressedAt = 0;
   /** Property changes are saved one after another. */
   private queue: Promise<void> = Promise.resolve();
 
@@ -671,7 +676,10 @@ export class IssuePage {
     );
   }
 
-  /** E or F2 edits the title, S / P / A go to status, priority and assignee (docs/ux.md §1). */
+  /**
+   * E or F2 edits the title, S / P / A go to status, priority and assignee (docs/ux.md §1); M and
+   * then B, X, R or M open the link popover marked Blocked by, Blocking, Related or Duplicate of.
+   */
   protected onDocumentKeydown(event: KeyboardEvent): void {
     if (
       event.ctrlKey ||
@@ -687,6 +695,24 @@ export class IssuePage {
       this.editingDescription() ||
       this.document.querySelector('tui-dialog')
     ) {
+      return;
+    }
+    // The second key of M B, M X, M R, M M.
+    const marked = Date.now() - this.markPressedAt < MARK_WINDOW_MS;
+    this.markPressedAt = 0;
+    if (marked) {
+      const kind = RELATION_KINDS.find(
+        (k) => k.letter && event.code === `Key${k.letter}`,
+      );
+      if (kind) {
+        event.preventDefault();
+        this.relationsBlock()?.focusAdd(kind.type);
+        return;
+      }
+    }
+    if (event.code === 'KeyM') {
+      event.preventDefault();
+      this.markPressedAt = Date.now();
       return;
     }
     const action = {

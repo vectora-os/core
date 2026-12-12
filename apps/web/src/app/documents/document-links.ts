@@ -4,9 +4,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
-  Injector,
   PendingTasks,
-  afterNextRender,
   computed,
   effect,
   inject,
@@ -22,18 +20,18 @@ import { errorCode, errorMessage } from '../auth/error-message';
 import { I18n } from '../i18n/i18n';
 import { STATUS_ICON } from '../issues/issue-display';
 import { IssuesApi } from '../issues/issues.api';
-import { LinkPicker } from '../issues/link-picker';
+import { LinkPopover } from '../issues/link-popover';
 import { IdempotentAttempt } from '../projects/projects.api';
 import { DocumentsApi } from './documents.api';
 
 /**
  * What a document and issues have to do with each other (VX-16): on a document, the issues it is
  * linked to; on an issue, its documents. Members link by words of the
- * title or the key (`L` on the page) and unlink.
+ * title or the key from the link popover (`L` on the page) and unlink.
  */
 @Component({
   selector: 'vec-document-links',
-  imports: [LinkPicker, RouterLink, TuiButton, TuiIcon],
+  imports: [LinkPopover, RouterLink, TuiButton, TuiIcon],
   template: `
     <section class="block" aria-labelledby="links-title">
       <div class="block-head">
@@ -41,19 +39,19 @@ import { DocumentsApi } from './documents.api';
           {{ onDocument() ? t('issues.title') : t('nav.documents') }}
         </h2>
         @if (canEdit()) {
-          <button
-            appearance="flat-grayscale"
-            aria-keyshortcuts="l"
-            class="add-toggle"
-            iconStart="@tui.plus"
-            size="xs"
-            tuiIconButton
-            type="button"
-            [attr.aria-expanded]="open()"
-            [attr.aria-label]="addLabel()"
-            [attr.title]="t('links.shortcut', { name: addLabel(), key: 'L' })"
-            (click)="toggle()"
-          ></button>
+          <vec-link-popover
+            shortcut="L"
+            [busy]="adding()"
+            [label]="addLabel()"
+            [placeholder]="
+              t(onDocument() ? 'links.findIssue' : 'links.findDocument', {
+                key: sampleKey(),
+              })
+            "
+            [search]="search"
+            [submitLabel]="t('hint.link')"
+            (chosen)="add($event)"
+          />
         }
       </div>
       @if (loadError(); as message) {
@@ -101,22 +99,6 @@ import { DocumentsApi } from './documents.api';
           }
         </ul>
       }
-      @if (canEdit() && open()) {
-        <vec-link-picker
-          errorId="link-error"
-          [busy]="adding()"
-          [label]="onDocument() ? t('relations.issue') : t('document.page')"
-          [placeholder]="
-            t(onDocument() ? 'links.findIssue' : 'links.findDocument', {
-              key: sampleKey(),
-            })
-          "
-          [search]="search"
-          [submitLabel]="t('links.link')"
-          (chosen)="add($event)"
-          (closed)="close()"
-        />
-      }
       <span class="visually-hidden" aria-live="polite">{{
         announcement()
       }}</span>
@@ -133,8 +115,7 @@ export class DocumentLinks {
   protected readonly t = inject(I18n).t;
   private readonly api = inject(DocumentsApi);
   private readonly issues = inject(IssuesApi);
-  private readonly injector = inject(Injector);
-  private readonly picker = viewChild(LinkPicker);
+  private readonly popover = viewChild(LinkPopover);
   private readonly pending = inject(PendingTasks);
   private readonly host =
     inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
@@ -158,7 +139,6 @@ export class DocumentLinks {
   protected readonly adding = signal(false);
   protected readonly removing = signal<string | null>(null);
   protected readonly announcement = signal('');
-  protected readonly open = signal(false);
   protected readonly addLabel = computed(() =>
     this.t(this.onDocument() ? 'links.addIssue' : 'links.addDocument'),
   );
@@ -192,20 +172,9 @@ export class DocumentLinks {
     return [this.onDocument() ? '/issues' : '/documents', this.other(link).key];
   }
 
-  /** `L` on the page: opens the form, at its field. */
+  /** `L` on the page: opens the popover at its field. */
   focusAdd(): void {
-    this.open.set(true);
-    afterNextRender(() => this.picker()?.focus(), { injector: this.injector });
-  }
-
-  protected toggle(): void {
-    if (this.open()) this.close();
-    else this.focusAdd();
-  }
-
-  protected close(): void {
-    this.open.set(false);
-    this.focusToggle();
+    this.popover()?.openMenu();
   }
 
   private focusToggle(): void {
@@ -236,7 +205,7 @@ export class DocumentLinks {
     if (this.adding()) return;
     const onDocument = this.onDocument();
     if (!typed) {
-      this.picker()?.refuse(
+      this.popover()?.refuse(
         this.t(onDocument ? 'relations.enterKey' : 'links.enterDocument'),
       );
       return;
@@ -256,10 +225,10 @@ export class DocumentLinks {
         this.t('links.linked', { key: this.other(added).key }),
       );
       await this.load();
-      this.picker()?.clear();
+      this.popover()?.done();
     } catch (error) {
       const key = typed.toUpperCase();
-      this.picker()?.refuse(
+      this.popover()?.refuse(
         error instanceof HttpErrorResponse && error.status === 404
           ? onDocument
             ? this.t('relations.noIssue', { key })

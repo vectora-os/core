@@ -1,11 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { RELATION_LABEL } from './issue-display';
-import { en } from '@vectora-os/i18n';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import type { FormGroup } from '@angular/forms';
-import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { provideTaiga, TuiRoot } from '@taiga-ui/core';
 import {
@@ -85,40 +81,44 @@ async function render(canEdit = true) {
   const fixture = TestBed.createComponent(Host);
   fixture.componentInstance.canEdit.set(canEdit);
   await fixture.whenStable();
-  form = (
-    fixture.debugElement.query(By.directive(IssueRelations))
-      ?.componentInstance as { form: FormGroup } | undefined
-  )?.form;
   return { fixture, root: fixture.nativeElement as HTMLElement };
 }
 
+/** The popover's search field, in Taiga's portal. */
+const field = () =>
+  document.querySelector<HTMLInputElement>('.popover input[role="combobox"]');
+
+const press = (target: Element | null, key: string) =>
+  target?.dispatchEvent(
+    new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }),
+  );
+
+/** Opens the popover (unless it is open), marks the kind of link, types and presses Enter. */
 async function add(
   fixture: { whenStable: () => Promise<unknown> },
   root: HTMLElement,
-  type: string,
+  kind: string,
   target: string,
 ) {
-  if (!root.querySelector('form')) {
+  if (!field()) {
     root.querySelector<HTMLButtonElement>('.add-toggle')?.click();
     await fixture.whenStable();
   }
-  const input = root.querySelector<HTMLInputElement>(
-    'input[formcontrolname="link"]',
-  );
-  if (!input) throw new Error('no relation form');
-  // The type list opens in Taiga's portal: choose through the form, as a click on the option does.
-  const value = Object.entries(RELATION_LABEL)
-    .map(([v, key]) => [v, en[key]] as const)
-    .find(([, label]) => label === type)?.[0];
-  form?.get('type')?.setValue(value);
+  document.querySelector<HTMLButtonElement>('.kind-button')?.click();
+  await fixture.whenStable();
+  const item = [
+    ...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]'),
+  ].find((i) => i.querySelector('.kind-name')?.textContent?.trim() === kind);
+  if (!item) throw new Error(`no kind ${kind}`);
+  item.click();
+  await fixture.whenStable();
+  const input = field();
+  if (!input) throw new Error('no popover');
   input.value = target;
   input.dispatchEvent(new Event('input'));
-  root.querySelector<HTMLButtonElement>('form button[type="submit"]')?.click();
+  press(input, 'Enter');
   await fixture.whenStable();
 }
-
-/** The relation form of the block on screen. */
-let form: FormGroup | undefined;
 
 describe('IssueRelations', () => {
   it('groups relations by type, each with status, key, title and a link', async () => {
@@ -166,17 +166,75 @@ describe('IssueRelations', () => {
     );
     expect(text(root)).toContain('Blocked by VX-3 added');
     expect(root.querySelectorAll('.relation')).toHaveLength(1);
+    // Linked: the popover closes and focus goes back to "+".
+    await vi.waitFor(() => expect(field()).toBeNull());
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(root.querySelector('.add-toggle')),
+    );
+  });
+
+  it('finds issues by words and links the one chosen with the arrows', async () => {
+    const { api } = setup([]);
+    const issue = (n: number) => ({ key: `VX-${n}`, title: `Issue ${n}` });
+    api.listAll.mockResolvedValue({
+      issues: [issue(4), issue(5)],
+      nextBefore: null,
+      people: [],
+    } as never);
+    const { fixture, root } = await render();
+    root.querySelector<HTMLButtonElement>('.add-toggle')?.click();
+    await fixture.whenStable();
+    await vi.waitFor(() =>
+      expect(document.querySelectorAll('[role="option"]')).toHaveLength(2),
+    );
+    // The field takes focus, named like the "+" that opened it.
+    await vi.waitFor(() => expect(document.activeElement).toBe(field()));
     expect(
-      root.querySelector<HTMLInputElement>('input[formcontrolname="link"]')
-        ?.value,
-    ).toBe('');
+      document.querySelector('tui-dropdown')?.getAttribute('aria-label'),
+    ).toBe('Add a relation');
+    // Related is the kind until another is marked.
+    expect(text(document.querySelector('.kind-button'))).toBe('Related to');
+    press(field(), 'ArrowDown');
+    await fixture.whenStable();
+    expect(field()?.getAttribute('aria-activedescendant')).toMatch(/-1$/);
+    press(field(), 'Enter');
+    await fixture.whenStable();
+    expect(api.addRelation.mock.calls[0][1]).toEqual({
+      type: 'relates',
+      target: 'VX-5',
+    });
+  });
+
+  it('closes the kind menu, then the popover, with Escape', async () => {
+    setup([]);
+    const { fixture, root } = await render();
+    root.querySelector<HTMLButtonElement>('.add-toggle')?.click();
+    await fixture.whenStable();
+    document.querySelector<HTMLButtonElement>('.kind-button')?.click();
+    await fixture.whenStable();
+    await vi.waitFor(() =>
+      expect(document.activeElement?.getAttribute('role')).toBe(
+        'menuitemradio',
+      ),
+    );
+    // The menu opens at the kind marked now, Related to.
+    expect(text(document.activeElement)).toContain('Related to');
+    press(document.activeElement, 'ArrowUp');
+    expect(text(document.activeElement)).toContain('Blocks');
+    press(document.activeElement, 'Escape');
+    await fixture.whenStable();
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+    expect(field()).not.toBeNull();
+    press(field(), 'Escape');
+    await fixture.whenStable();
+    await vi.waitFor(() => expect(field()).toBeNull());
   });
 
   it('turns refusals into plain sentences tied to the field', async () => {
     const { api } = setup([]);
     const { fixture, root } = await render();
-    const input = () => root.querySelector('input[formcontrolname="link"]');
-    const error = () => text(root.querySelector('#relation-error'));
+    const input = field;
+    const error = () => text(document.querySelector('.popover .error'));
     for (const [failure, message] of [
       [httpError(422, 'RELATION_CYCLE'), 'block each other'],
       [httpError(409, 'RELATION_EXISTS'), 'already have this relation'],
@@ -186,11 +244,11 @@ describe('IssueRelations', () => {
       api.addRelation.mockRejectedValueOnce(failure);
       await add(fixture, root, 'Blocks', 'vx-99');
       expect(error()).toContain(message);
-      // Taiga marks the field from the control's state, a moment after it changes.
-      await vi.waitFor(() =>
-        expect(input()?.getAttribute('aria-invalid')).toBe('true'),
+      expect(input()?.getAttribute('aria-invalid')).toBe('true');
+      expect(input()?.getAttribute('aria-describedby')).toBe(
+        document.querySelector('.popover .error')?.id,
       );
-      expect(document.activeElement).toBe(input());
+      await vi.waitFor(() => expect(document.activeElement).toBe(input()));
     }
     await add(fixture, root, 'Blocks', '   ');
     expect(error()).toContain('Enter the key of an issue');

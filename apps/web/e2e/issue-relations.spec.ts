@@ -1,14 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { measureContrast, settle } from './a11y';
-
-/** Opens a Taiga select, unless it is open, and clicks the option with this label. */
-async function choose(field: Locator, label: string): Promise<void> {
-  const option = field.page().getByRole('option', { name: label, exact: true });
-  // A shortcut (S, P, A) may have opened the list already; a click would close it.
-  if (!(await option.isVisible())) await field.click();
-  await option.click();
-}
 
 /** A key no earlier run has taken: the stack keeps its data between runs. */
 function freshKey(): string {
@@ -47,6 +39,10 @@ async function projectWith(page: Page, titles: string[]): Promise<string> {
 const relations = (page: Page) =>
   page.getByRole('region', { name: 'Relations' });
 
+/** The link popover's field, in Taiga's portal. */
+const field = (page: Page) =>
+  page.getByRole('combobox', { name: /^Title, or a key/ });
+
 test('relations are added by key from the keyboard, shown from both issues and removed', async ({
   page,
 }) => {
@@ -54,47 +50,46 @@ test('relations are added by key from the keyboard, shown from both issues and r
   await page.goto(`/issues/${key}-1`);
   await expect(relations(page)).toContainText('No relations.');
 
-  // R goes to the key field; the type is picked from the list.
+  // M and X open the popover marked "Blocks" (Blocking), at its field.
   await page.evaluate(() => (document.activeElement as HTMLElement).blur());
-  await page.keyboard.press('r');
-  const target = relations(page).getByRole('combobox', { name: /^Issue/ });
-  await expect(target).toBeFocused();
-  await choose(
-    relations(page).getByRole('combobox', { name: /^Relation/ }),
-    'Blocks',
-  );
-  await target.fill(`${key.toLowerCase()}-2`);
-  await target.press('Enter');
+  await page.keyboard.press('m');
+  await page.keyboard.press('x');
+  await expect(field(page)).toBeFocused();
+  await expect(page.locator('.kind-button')).toHaveText('Blocks');
+  await field(page).fill(`${key.toLowerCase()}-2`);
+  await field(page).press('Enter');
   await expect(
     relations(page).getByRole('heading', { name: 'Blocks' }),
   ).toBeVisible();
   await expect(
     relations(page).getByRole('link', { name: `${key}-2 Session` }),
   ).toBeVisible();
-  await expect(target).toBeFocused();
+  // Linked: the popover closes and focus is back on "+".
+  await expect(field(page)).toHaveCount(0);
+  const add = relations(page).getByRole('button', { name: 'Add a relation' });
+  await expect(add).toBeFocused();
 
-  // A cycle is refused with a plain sentence tied to the field.
+  // A cycle is refused with a plain sentence tied to the field; the kind is marked in "Mark as".
   await page.goto(`/issues/${key}-2`);
   await expect(
     relations(page).getByRole('heading', { name: 'Blocked by' }),
   ).toBeVisible();
-  await relations(page).getByRole('button', { name: 'Add a relation' }).click();
-  await choose(
-    relations(page).getByRole('combobox', { name: /^Relation/ }),
-    'Blocks',
-  );
-  const back = relations(page).getByRole('combobox', { name: /^Issue/ });
-  await back.fill(`${key}-1`);
-  await back.press('Enter');
-  await expect(back).toHaveAccessibleDescription(/block each other/);
-  await expect(back).toHaveAttribute('aria-invalid', 'true');
+  await add.click();
+  await page.locator('.kind-button').click();
+  await page.getByRole('menuitemradio', { name: /^Blocks/ }).click();
+  await expect(field(page)).toBeFocused();
+  await field(page).fill(`${key}-1`);
+  await field(page).press('Enter');
+  await expect(field(page)).toHaveAccessibleDescription(/block each other/);
+  await expect(field(page)).toHaveAttribute('aria-invalid', 'true');
 
   // A key with no issue behind it.
-  await back.fill(`${key}-99`);
-  await back.press('Enter');
-  await expect(back).toHaveAccessibleDescription(
+  await field(page).fill(`${key}-99`);
+  await field(page).press('Enter');
+  await expect(field(page)).toHaveAccessibleDescription(
     `No issue ${key}-99 in this project.`,
   );
+  await page.keyboard.press('Escape');
 
   // The link opens the other issue; removing there removes it from both.
   await relations(page)
@@ -109,41 +104,60 @@ test('relations are added by key from the keyboard, shown from both issues and r
   await expect(relations(page)).toContainText('No relations.');
 });
 
-test('an issue to relate is found by words of its title', async ({ page }) => {
+test('an issue to relate is found by words of its title, and its kind from the keyboard', async ({
+  page,
+}) => {
   const key = await projectWith(page, ['Login', 'Session cookies', 'Other']);
   await page.goto(`/issues/${key}-1`);
   await expect(relations(page)).toContainText('No relations.');
-  await expect(relations(page).getByRole('combobox')).toHaveCount(0);
+  await expect(field(page)).toHaveCount(0);
   await page.keyboard.press('r');
-  const target = relations(page).getByRole('combobox', { name: /^Issue/ });
-  await expect(target).toBeFocused();
-  await target.pressSequentially('cook');
+  await expect(field(page)).toBeFocused();
+  await expect(page.locator('.kind-button')).toHaveText('Related to');
+  await field(page).pressSequentially('cook');
   await expect(page.getByRole('option')).toHaveCount(1);
-  // From the keyboard: down to the list, Enter takes it.
-  await page.keyboard.press('ArrowDown');
-  await expect(
-    page.getByRole('option', { name: `${key}-2 Session cookies` }),
-  ).toBeFocused();
+  await expect(field(page)).toHaveAttribute('aria-activedescendant', /-0$/);
   await page.keyboard.press('Enter');
   await expect(
     relations(page).getByRole('link', { name: `${key}-2 Session cookies` }),
   ).toBeVisible();
-  await expect(target).toHaveValue('');
 
-  // Enter links what is typed, not what the list happens to offer.
-  await target.fill('ot');
+  // "Mark as" from the keyboard: Shift+Tab to it, Enter opens it, the arrows and Enter mark.
+  await expect(field(page)).toHaveCount(0);
+  await page.keyboard.press('r');
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(page.locator('.kind-button')).toBeFocused();
+  await page.keyboard.press('Enter');
+  const menu = page.getByRole('menu', { name: 'Mark as' });
+  await expect(
+    menu.getByRole('menuitemradio', { checked: true }),
+  ).toBeFocused();
+  await page.keyboard.press('Home');
+  await page.keyboard.press('Enter');
+  await expect(menu).toHaveCount(0);
+  await expect(field(page)).toBeFocused();
+  await expect(page.locator('.kind-button')).toHaveText('Blocked by');
+  await field(page).fill('ot');
   await expect(page.getByRole('option')).toHaveCount(1);
-  await target.press('Enter');
-  await expect(target).toHaveAccessibleDescription(
-    'No issue OT in this project.',
-  );
-  await expect(relations(page).getByRole('link')).toHaveCount(1);
-  await target.fill('');
+  await field(page).press('Enter');
+  await expect(
+    relations(page).getByRole('heading', { name: 'Blocked by' }),
+  ).toBeVisible();
+  await expect(relations(page).getByRole('link')).toHaveCount(2);
 
-  // Escape puts the form away and leaves focus where it was opened from.
+  // Escape closes "Mark as" first, then the popover, and focus goes back to "+".
+  await expect(field(page)).toHaveCount(0);
+  await page.keyboard.press('r');
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Enter');
+  await expect(menu).toBeVisible();
   await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await expect(field(page)).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(target).toHaveCount(0);
+  await expect(field(page)).toHaveCount(0);
   await expect(
     relations(page).getByRole('button', { name: 'Add a relation' }),
   ).toBeFocused();
@@ -160,16 +174,14 @@ test('the palette offers "Add a relation" on an issue', async ({ page }) => {
     `Add a relation to ${key}-1`,
   );
   await page.keyboard.press('Enter');
-  await expect(
-    relations(page).getByRole('combobox', { name: /^Issue/ }),
-  ).toBeFocused();
+  await expect(field(page)).toBeFocused();
 });
 
 for (const mode of ['light', 'dark'] as const) {
   test(`the relations block meets WCAG AA in the ${mode} theme`, async ({
     page,
   }) => {
-    const key = await projectWith(page, ['First', 'Second']);
+    const key = await projectWith(page, ['First', 'Second', 'Third']);
     await post(page, `/issues/${key}-1/relations`, {
       type: 'relates',
       target: `${key}-2`,
@@ -181,14 +193,18 @@ for (const mode of ['light', 'dark'] as const) {
     const block = relations(page);
     await expect(block.getByRole('link')).toBeVisible();
     await page.keyboard.press('r');
+    await expect(page.locator('.popover .option')).toHaveCount(1);
     await page.mouse.move(5, 600);
     await settle(page);
     for (const [what, target] of [
       ['group title', block.locator('h3')],
       ['key', block.locator('.relation .key')],
       ['title', block.locator('.relation-title')],
-      ['label', block.locator('.picker-label').first()],
-      ['field', block.getByRole('combobox', { name: /^Issue/ })],
+      ['mark as', page.locator('.popover .kind-label')],
+      ['kind', page.locator('.popover .kind-button')],
+      ['option key', page.locator('.popover .option .key')],
+      ['option title', page.locator('.popover .option .title')],
+      ['hints', page.locator('.popover .hints')],
     ] as const) {
       const ratio = await target.evaluate(measureContrast);
       expect(ratio, what).toBeGreaterThanOrEqual(4.5);
