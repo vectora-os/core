@@ -414,6 +414,13 @@ export const en = {
   'projects.ownerHint':
     'An existing account. Leave empty to own the project yourself.',
   'projects.create': 'Create project',
+  'projects.keyTaken': '{key} is taken by another project or department.',
+  'projects.keyFree': '{key} is free: issues will be {key}-1, {key}-2, …',
+  'projects.keyChecking': 'Checking the key…',
+  'projects.ownerYou': 'You',
+  'projects.owner': 'Owner',
+  'projects.descriptionPlaceholder': 'Add a description…',
+  'projects.namePlaceholder': 'Project name',
   'projects.createFailed': 'Could not create the project.',
   'project.page': 'Project',
   'project.loading': 'Loading the project',
@@ -540,6 +547,8 @@ export const en = {
   'departments.ownerHint':
     'An existing account. Leave empty to own the department yourself.',
   'departments.create': 'Create department',
+  'departments.keyFree': '{key} is free.',
+  'departments.namePlaceholder': 'Department name',
   'departments.createFailed': 'Could not create the department.',
   'department.page': 'Department',
   'department.loading': 'Loading the department',

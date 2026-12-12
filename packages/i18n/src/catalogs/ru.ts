@@ -426,6 +426,13 @@ export const ru: Catalog = {
   'projects.ownerHint':
     'Существующая учётная запись. Оставьте пустым, чтобы владельцем были вы.',
   'projects.create': 'Создать проект',
+  'projects.keyTaken': '{key} уже занят другим проектом или отделом.',
+  'projects.keyFree': '{key} свободен: задачи будут {key}-1, {key}-2, …',
+  'projects.keyChecking': 'Проверяем ключ…',
+  'projects.ownerYou': 'Вы',
+  'projects.owner': 'Владелец',
+  'projects.descriptionPlaceholder': 'Добавьте описание…',
+  'projects.namePlaceholder': 'Название проекта',
   'projects.createFailed': 'Не удалось создать проект.',
   'project.page': 'Проект',
   'project.loading': 'Загрузка проекта',
@@ -559,6 +566,8 @@ export const ru: Catalog = {
   'departments.ownerHint':
     'Существующая учётная запись. Оставьте пустым, чтобы владельцем были вы.',
   'departments.create': 'Создать департамент',
+  'departments.keyFree': '{key} свободен.',
+  'departments.namePlaceholder': 'Название отдела',
   'departments.createFailed': 'Не удалось создать департамент.',
   'department.page': 'Департамент',
   'department.loading': 'Загрузка департамента',

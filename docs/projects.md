@@ -86,6 +86,7 @@ Schemas: `packages/contracts` (`projects.ts`, `departments.ts`). All endpoints n
 | `DELETE /api/projects/:id/members/:userId?expectedVersion=n` | `204` (owner) |
 | `GET /api/departments` | departments you have a role in |
 | `POST /api/departments` | `{ key, name, description?, ownerEmail? }` → `201 { department }` (instance admin) |
+| `GET /api/keys/:key` | `{ key, available }`: whether a new project or department could take the key, which they share. Only for an instance admin or an owner of a department (`403 NOT_ALLOWED` otherwise), since it tells that a project exists; 60 checks a minute per person (`429 TOO_MANY_ATTEMPTS` with `Retry-After`) |
 | `GET /api/departments/:id` | `{ department }`; `:id` is the UUID or the key |
 | `PATCH /api/departments/:id` | `{ name?, description?, expectedVersion }` → `{ department }` (department owner) |
 | `GET`, `POST`, `PATCH`, `DELETE /api/departments/:id/members…` | as for a project's members (changes: department owner) |

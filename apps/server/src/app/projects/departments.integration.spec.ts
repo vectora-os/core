@@ -261,6 +261,35 @@ describe('/api/departments', () => {
     }
   });
 
+  it('tells those who can create whether a key is free, and no one else', async () => {
+    const available = async (who: Browser, key: string) =>
+      (await ok(call(who, 'GET', `/keys/${key}`))).available;
+    // ENG and OPS are departments, SOLO a project: one namespace.
+    for (const key of ['ENG', 'OPS', 'SOLO']) {
+      expect(await available(admin, key)).toBe(false);
+    }
+    expect(await available(admin, 'FREE')).toBe(true);
+    // An owner of a department creates projects in it, so they may ask too.
+    expect(await available(deptOwner, 'FREE')).toBe(true);
+    for (const who of [outsider, viewer]) {
+      const refused = await call(who, 'GET', '/keys/FREE');
+      expect([refused.status, refused.body.code]).toEqual([403, 'NOT_ALLOWED']);
+    }
+    expect((await call(admin, 'GET', '/keys/free')).status).toBe(400);
+  });
+
+  it('limits key checks to a pace of typing', async () => {
+    for (let i = 0; i < 60; i++) {
+      expect((await call(otherOwner, 'GET', `/keys/K${i}`)).status).toBe(200);
+    }
+    const limited = await call(otherOwner, 'GET', '/keys/KMORE');
+    expect([limited.status, limited.body.code]).toEqual([
+      429,
+      'TOO_MANY_ATTEMPTS',
+    ]);
+    expect(Number(limited.headers.get('retry-after'))).toBeGreaterThan(0);
+  });
+
   it('of a project and a department created at once with one key only one succeeds', async () => {
     const replies = await Promise.all(
       Array.from({ length: 6 }, (_, i) =>

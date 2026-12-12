@@ -1,0 +1,170 @@
+// "New project" and "New department" in the quick create window (docs/ux.md). Tokens only.
+// The window itself is the `quick-create` appearance in styles.less.
+
+.crumbs {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-block-end: var(--space-3);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.key {
+  font-family: var(--font-mono);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text);
+}
+
+.heading {
+  margin: 0;
+  font: inherit;
+  color: var(--color-text);
+}
+
+.alert {
+  margin-block-end: var(--space-3);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+// Without a frame: focus is a 2 px underline in the focus colour.
+.name,
+.description {
+  inline-size: 100%;
+  padding: var(--space-1) 0;
+  border: 0;
+  border-block-end: 2px solid transparent;
+  font-family: var(--font-sans);
+  color: var(--color-text);
+  background: none;
+  outline: none;
+
+  &::placeholder {
+    color: var(--color-text-muted);
+  }
+
+  &:focus-visible {
+    border-block-end-color: var(--color-focus-ring);
+  }
+
+  &[aria-invalid='true'] {
+    border-block-end-color: var(--color-danger);
+  }
+}
+
+.name {
+  min-block-size: 2.5rem;
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.75rem;
+}
+
+.description {
+  resize: vertical;
+  font-size: var(--font-size-md);
+  line-height: 1.5;
+}
+
+// Key and owner side by side, 36 px fields.
+.fields {
+  display: grid;
+  grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr);
+  gap: var(--space-3);
+  margin-block-start: var(--space-3);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.field-label {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text);
+}
+
+.field-input {
+  min-block-size: 2.25rem;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  color: var(--color-text);
+  background: var(--color-surface);
+
+  &::placeholder {
+    color: var(--color-text-muted);
+  }
+
+  &:focus-visible {
+    outline: var(--focus-outline);
+    outline-offset: -1px;
+  }
+
+  &[aria-invalid='true'] {
+    border-color: var(--color-danger);
+  }
+}
+
+.field-input_key {
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+}
+
+// Free or taken: a word, never the colour alone (WCAG 1.4.1).
+.key-state {
+  min-block-size: 1.25rem;
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.key-state_taken {
+  color: var(--color-danger);
+}
+
+.hint {
+  margin: 0;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-block-start: var(--space-4);
+  padding-block-start: var(--space-3);
+  border-block-start: 1px solid var(--color-border);
+}
+
+.hint_keys {
+  margin-inline-end: auto;
+
+  kbd {
+    display: inline-block;
+    margin-inline-end: var(--space-1);
+    padding: 0 var(--space-1);
+    border: 1px solid var(--color-border);
+    border-block-end-width: 2px;
+    border-radius: var(--radius-sm);
+    font-family: var(--font-sans);
+    font-size: var(--font-size-xs);
+    line-height: 1.4;
+  }
+}
+
+@media (max-width: 30rem) {
+  .fields {
+    grid-template-columns: 1fr;
+  }
+}
