@@ -54,6 +54,8 @@ export class VecMarkdown {
   private readonly sanitizer = inject(DomSanitizer);
 
   readonly source = input.required<string>();
+  /** Each render's number: a highlighter that loads late colours only the latest. */
+  private renders = 0;
 
   constructor() {
     effect(() => {
@@ -66,6 +68,13 @@ export class VecMarkdown {
           }),
         ) ?? '';
       this.host.innerHTML = html;
+      const seen = ++this.renders;
+      if (this.host.querySelector('pre > code[class*="language-"]')) {
+        void import('./code-highlight').then(({ highlightCode }) => {
+          // Only what is still on screen.
+          if (seen === this.renders) highlightCode(this.host);
+        });
+      }
       for (const link of this.host.querySelectorAll('a')) {
         const href = link.getAttribute('href') ?? '';
         link.rel = 'noopener noreferrer nofollow';

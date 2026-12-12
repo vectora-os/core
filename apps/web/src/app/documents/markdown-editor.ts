@@ -16,13 +16,16 @@ import {
   viewChild,
 } from '@angular/core';
 import { Editor, Extension, Node, mergeAttributes } from '@tiptap/core';
+import { CodeBlockLowlight } from '@tiptap/extension-code-block-lowlight';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
 import { TableKit } from '@tiptap/extension-table';
 import { Placeholder } from '@tiptap/extensions';
 import { Markdown, MarkdownManager } from '@tiptap/markdown';
 import { StarterKit } from '@tiptap/starter-kit';
-import { TuiButton } from '@taiga-ui/core';
+import { TuiButton, TuiIcon } from '@taiga-ui/core';
+import type { MessageKey } from '@vectora-os/i18n';
 import { I18n } from '../i18n/i18n';
+import { lowlight } from '../markdown/code-highlight';
 
 /** Where a link may lead: the web, mail, or a page of this instance (VX-ADR-36). */
 export function isAllowedLink(url: string): boolean {
@@ -172,6 +175,8 @@ export function editorExtensions(placeholder: () => string = () => '') {
   return [
     StarterKit.configure({
       heading: { levels: [1, 2, 3, 4] },
+      // Coloured by the code block below.
+      codeBlock: false,
       // Markdown has no underline.
       underline: false,
       link: {
@@ -182,6 +187,7 @@ export function editorExtensions(placeholder: () => string = () => '') {
         HTMLAttributes: { rel: 'noopener noreferrer nofollow', target: null },
       },
     }),
+    CodeBlockLowlight.configure({ lowlight, defaultLanguage: null }),
     TaskList,
     TaskItem.configure({ nested: true }),
     TableKit.configure({ table: { resizable: false } }),
@@ -191,6 +197,131 @@ export function editorExtensions(placeholder: () => string = () => '') {
     Markdown,
   ];
 }
+
+/**
+ * Rows copied from a spreadsheet (tab-separated, as Excel and Google Sheets put them on the clipboard as
+ * text) as a Markdown table, the first row its header; `null` for anything else.
+ */
+export function tableFromTsv(text: string): string | null {
+  const rows = normal(text)
+    .replace(/\n+$/, '')
+    .split('\n')
+    .map((row) => row.split('\t'));
+  const columns = rows[0]?.length ?? 0;
+  if (
+    rows.length < 2 ||
+    columns < 2 ||
+    rows.some((r) => r.length !== columns)
+  ) {
+    return null;
+  }
+  const line = (cells: readonly string[]) =>
+    `| ${cells.map((c) => c.trim().replace(/\|/g, '\\|') || ' ').join(' | ')} |`;
+  const [head, ...body] = rows as [string[], ...string[][]];
+  return [line(head), line(head.map(() => '---')), ...body.map(line)].join(
+    '\n',
+  );
+}
+
+/** What `/` offers: a block to turn the line into, or to put there. */
+interface SlashItem {
+  readonly id: string;
+  readonly icon: string;
+  readonly label: MessageKey;
+  /** Other words it is found by, in English, whatever the language on screen. */
+  readonly words: string;
+  readonly run: (editor: Editor) => void;
+}
+
+export const SLASH_ITEMS: readonly SlashItem[] = [
+  {
+    id: 'h1',
+    icon: '@tui.heading-1',
+    label: 'editor.slash.heading1',
+    words: 'h1 heading title',
+    run: (e) => e.chain().focus().setHeading({ level: 1 }).run(),
+  },
+  {
+    id: 'h2',
+    icon: '@tui.heading-2',
+    label: 'editor.slash.heading2',
+    words: 'h2 heading',
+    run: (e) => e.chain().focus().setHeading({ level: 2 }).run(),
+  },
+  {
+    id: 'h3',
+    icon: '@tui.heading-3',
+    label: 'editor.slash.heading3',
+    words: 'h3 heading',
+    run: (e) => e.chain().focus().setHeading({ level: 3 }).run(),
+  },
+  {
+    id: 'bullets',
+    icon: '@tui.list',
+    label: 'editor.slash.bullets',
+    words: 'bullet list ul',
+    run: (e) => e.chain().focus().toggleBulletList().run(),
+  },
+  {
+    id: 'numbers',
+    icon: '@tui.list-ordered',
+    label: 'editor.slash.numbers',
+    words: 'numbered ordered list ol',
+    run: (e) => e.chain().focus().toggleOrderedList().run(),
+  },
+  {
+    id: 'checklist',
+    icon: '@tui.list-checks',
+    label: 'editor.slash.checklist',
+    words: 'todo task checkbox',
+    run: (e) => e.chain().focus().toggleTaskList().run(),
+  },
+  {
+    id: 'quote',
+    icon: '@tui.quote',
+    label: 'editor.slash.quote',
+    words: 'quote blockquote',
+    run: (e) => e.chain().focus().setBlockquote().run(),
+  },
+  {
+    id: 'code',
+    icon: '@tui.code',
+    label: 'editor.slash.code',
+    words: 'code block snippet',
+    run: (e) => e.chain().focus().setCodeBlock().run(),
+  },
+  {
+    id: 'table',
+    icon: '@tui.table',
+    label: 'editor.slash.table',
+    words: 'table grid',
+    run: (e) =>
+      e
+        .chain()
+        .focus()
+        .insertTable({ rows: 3, cols: 3, withHeaderRow: true })
+        .run(),
+  },
+  {
+    id: 'divider',
+    icon: '@tui.minus',
+    label: 'editor.slash.divider',
+    words: 'divider rule hr line',
+    run: (e) => e.chain().focus().setHorizontalRule().run(),
+  },
+];
+
+/** The `/` typed at the start of a line or after a space, and what follows it. */
+interface Slash {
+  readonly from: number;
+  readonly to: number;
+  readonly query: string;
+  readonly top: number;
+  readonly left: number;
+}
+
+/** Each editor's menu has its own ids. */
+let menus = 0;
 
 /** What the formatting bar can do to the selection. */
 type Mark = 'bold' | 'italic' | 'strike' | 'code';
@@ -203,9 +334,36 @@ type Mark = 'bold' | 'italic' | 'strike' | 'code';
  */
 @Component({
   selector: 'vec-markdown-editor',
-  imports: [TuiButton],
+  imports: [TuiButton, TuiIcon],
   template: `
     <div #surface class="surface"></div>
+    @if (slash(); as at) {
+      <div
+        class="slash"
+        role="listbox"
+        [attr.aria-label]="t('editor.slash.menu')"
+        [attr.id]="menuId"
+        [style.inset-block-start.px]="at.top"
+        [style.inset-inline-start.px]="at.left"
+        (mousedown)="$event.preventDefault()"
+      >
+        @for (item of slashItems(); track item.id; let i = $index) {
+          <div
+            class="slash-item"
+            role="option"
+            [attr.aria-selected]="i === slashIndex()"
+            [attr.id]="menuId + '-' + item.id"
+            [class.slash-item_active]="i === slashIndex()"
+            tabindex="-1"
+            (click)="applySlash(i)"
+            (keydown.enter)="applySlash(i)"
+          >
+            <tui-icon class="slash-icon" [icon]="item.icon" />
+            {{ t(item.label) }}
+          </div>
+        }
+      </div>
+    }
     @if (bar(); as at) {
       <div
         #toolbar
@@ -325,6 +483,21 @@ export class MarkdownEditor implements OnInit {
   protected readonly linkValue = signal('');
   protected readonly linkRefused = signal(false);
   protected readonly focusedBar = signal(false);
+
+  /** The `/` menu, while one is typed. */
+  protected readonly slash = signal<Slash | null>(null);
+  protected readonly slashIndex = signal(0);
+  protected readonly menuId = `slash-${++menus}`;
+  protected readonly slashItems = computed(() => {
+    const query = this.slash()?.query.toLocaleLowerCase() ?? '';
+    return SLASH_ITEMS.filter((item) =>
+      `${this.t(item.label)} ${item.id} ${item.words}`
+        .toLocaleLowerCase()
+        .includes(query),
+    );
+  });
+  /** Escape closed the menu of this `/`; it stays closed until another is typed. */
+  private dismissedAt: number | null = null;
   protected readonly empty = computed(() => this.value().trim() === '');
 
   constructor() {
@@ -368,6 +541,18 @@ export class MarkdownEditor implements OnInit {
         handlePaste: (_, event) => {
           const data = event.clipboardData;
           const text = data?.getData('text/plain') ?? '';
+          // Not into code: there everything stays text.
+          if (this.editor?.isActive('codeBlock')) return false;
+          const table = data?.types.includes('text/html')
+            ? null
+            : tableFromTsv(text);
+          if (table) {
+            event.preventDefault();
+            this.editor?.commands.insertContent(table, {
+              contentType: 'markdown',
+            });
+            return true;
+          }
           if (
             !text ||
             data?.types.includes('text/html') ||
@@ -375,8 +560,6 @@ export class MarkdownEditor implements OnInit {
           ) {
             return false;
           }
-          // Not into code: there it stays text.
-          if (this.editor?.isActive('codeBlock')) return false;
           event.preventDefault();
           this.editor?.commands.insertContent(normal(text), {
             contentType: 'markdown',
@@ -389,12 +572,16 @@ export class MarkdownEditor implements OnInit {
         this.value.set(this.written);
       },
       // After every change, a format from the keyboard included: the bar shows what is on.
-      onTransaction: () => this.placeBar(),
+      onTransaction: () => {
+        this.placeBar();
+        this.placeSlash();
+      },
       onFocus: () => this.placeBar(),
       onBlur: ({ event }) => {
         // Into the bar is not away.
         const next = event.relatedTarget as globalThis.Node | null;
         if (!next || !this.host.contains(next)) this.hideBar();
+        this.closeSlash();
       },
     });
     if (this.wantsFocus) this.focus();
@@ -408,6 +595,7 @@ export class MarkdownEditor implements OnInit {
 
   /** Ctrl/⌘+K links the selection; Alt+F10 goes to the formatting bar. */
   private onKey(event: KeyboardEvent): boolean {
+    if (this.slash() && this.onSlashKey(event)) return true;
     const mod = event.ctrlKey || event.metaKey;
     // Ctrl/⌘+Enter in a checklist or code is the editor's: the form around must not save then.
     if (
@@ -436,6 +624,105 @@ export class MarkdownEditor implements OnInit {
       return true;
     }
     return false;
+  }
+
+  /** ↑ ↓ choose in the `/` menu, Enter or Tab takes it, Escape closes it. */
+  private onSlashKey(event: KeyboardEvent): boolean {
+    const count = this.slashItems().length;
+    if (count === 0) return false;
+    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+    if (step) {
+      this.slashIndex.update((i) => (i + step + count) % count);
+      this.syncSlashAria();
+    } else if (event.key === 'Enter' || event.key === 'Tab') {
+      // The form must not save, nor focus move on.
+      event.stopPropagation();
+      this.applySlash(this.slashIndex());
+    } else if (event.key === 'Escape') {
+      // Escape closes the menu, not the form around it.
+      event.stopPropagation();
+      this.dismissedAt = this.slash()?.from ?? null;
+      this.closeSlash();
+    } else {
+      return false;
+    }
+    event.preventDefault();
+    return true;
+  }
+
+  private placeSlash(): void {
+    const editor = this.editor;
+    const selection = editor?.state.selection;
+    if (!editor || !selection?.empty || !editor.isFocused) {
+      this.closeSlash();
+      return;
+    }
+    const { $from } = selection;
+    if ($from.parent.type.spec.code) {
+      this.closeSlash();
+      return;
+    }
+    const before = $from.parent.textBetween(
+      0,
+      $from.parentOffset,
+      undefined,
+      '￼',
+    );
+    const typed = /(?:^|\s)\/([^\s/]{0,20})$/.exec(before);
+    const from = typed ? $from.pos - (typed[1]?.length ?? 0) - 1 : null;
+    if (from === null || from === this.dismissedAt) {
+      if (from === null) this.dismissedAt = null;
+      this.closeSlash();
+      return;
+    }
+    const at = editor.view.coordsAtPos(from);
+    const box = this.host.getBoundingClientRect();
+    const query = typed?.[1] ?? '';
+    if (this.slash()?.query !== query) this.slashIndex.set(0);
+    this.slash.set({
+      from,
+      to: $from.pos,
+      query,
+      top: at.bottom - box.top + 4,
+      left: Math.max(0, Math.min(at.left - box.left, box.width - 240)),
+    });
+    this.syncSlashAria();
+  }
+
+  private closeSlash(): void {
+    if (!this.slash()) return;
+    this.slash.set(null);
+    this.syncSlashAria();
+  }
+
+  /** The editor says the menu is open and which option is chosen, as a combobox would. */
+  private syncSlashAria(): void {
+    const dom = this.editor?.view.dom;
+    if (!dom) return;
+    const item = this.slash()
+      ? this.slashItems()[this.slashIndex()]
+      : undefined;
+    if (item) {
+      dom.setAttribute('aria-controls', this.menuId);
+      dom.setAttribute('aria-activedescendant', `${this.menuId}-${item.id}`);
+    } else {
+      dom.removeAttribute('aria-controls');
+      dom.removeAttribute('aria-activedescendant');
+    }
+  }
+
+  protected applySlash(index: number): void {
+    const editor = this.editor;
+    const slash = this.slash();
+    const item = this.slashItems()[index];
+    if (!editor || !slash || !item) return;
+    editor
+      .chain()
+      .focus()
+      .deleteRange({ from: slash.from, to: slash.to })
+      .run();
+    this.closeSlash();
+    item.run(editor);
   }
 
   private placeBar(): void {

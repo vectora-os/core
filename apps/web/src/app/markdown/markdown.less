@@ -124,4 +124,44 @@
   .task_done {
     color: var(--color-success);
   }
+
+  // Highlighted code (VX-ADR-45): the status colours, which keep 4.5:1 in every theme; the word is
+  // what it is, colour only helps the eye.
+  .hljs-keyword,
+  .hljs-built_in,
+  .hljs-selector-tag,
+  .hljs-type {
+    color: var(--color-info);
+  }
+
+  .hljs-string,
+  .hljs-attr,
+  .hljs-regexp,
+  .hljs-addition {
+    color: var(--color-success);
+  }
+
+  .hljs-number,
+  .hljs-literal,
+  .hljs-symbol,
+  .hljs-variable {
+    color: var(--color-warning);
+  }
+
+  .hljs-title,
+  .hljs-section,
+  .hljs-name {
+    color: var(--color-link);
+  }
+
+  .hljs-comment,
+  .hljs-quote,
+  .hljs-meta {
+    color: var(--color-text-muted);
+    font-style: italic;
+  }
+
+  .hljs-deletion {
+    color: var(--color-danger);
+  }
 }

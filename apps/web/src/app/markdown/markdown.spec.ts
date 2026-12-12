@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { highlightCode } from './code-highlight';
 import { VecMarkdown, renderMarkdown as renderWith } from './markdown';
 
 const renderMarkdown = (source: string) =>
@@ -89,5 +90,20 @@ describe('VecMarkdown', () => {
     expect(
       (fixture.nativeElement as HTMLElement).querySelector('em')?.textContent,
     ).toBe('second');
+  });
+});
+
+describe('highlightCode', () => {
+  it('colours code of a known language, with spans made in the DOM, and leaves the rest', () => {
+    const root = document.createElement('div');
+    root.innerHTML = renderMarkdown(
+      '```ts\nconst a = "<img src=x onerror=1>";\n```\n\n```nosuch\nplain\n```',
+    );
+    highlightCode(root);
+    const [ts, other] = root.querySelectorAll('code');
+    expect(ts?.querySelector('.hljs-keyword')?.textContent).toBe('const');
+    expect(ts?.querySelector('img')).toBeNull();
+    expect(ts?.textContent).toContain('<img src=x onerror=1>');
+    expect(other?.children).toHaveLength(0);
   });
 });

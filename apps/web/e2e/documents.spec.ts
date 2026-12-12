@@ -301,6 +301,36 @@ test('the editor formats from the keyboard, as in Linear', async ({ page }) => {
     page.getByRole('dialog', { name: 'Command palette' }),
   ).toHaveCount(0);
 
+  // The / menu: typed words narrow it, arrows choose, Enter takes it.
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('/');
+  const menu = page.getByRole('listbox', { name: 'Insert' });
+  await expect(menu).toBeVisible();
+  await expect(text).toHaveAttribute('aria-controls', /^slash-/);
+  await page.keyboard.type('tab');
+  await expect(menu.getByRole('option')).toHaveText(['Table']);
+  await page.keyboard.press('Enter');
+  await expect(menu).toBeHidden();
+  await expect(text.locator('table')).toBeVisible();
+  // Escape closes the menu, not the page.
+  await page.keyboard.press('ControlOrMeta+End');
+  await page.keyboard.type(' /');
+  await expect(menu).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  await expect(menu.getByRole('option', { selected: true })).toHaveText(
+    'Heading 2',
+  );
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(page).toHaveURL(/\/documents\/new$/);
+
+  // Rows from a spreadsheet become a table.
+  await page.keyboard.press('Enter');
+  await pasteText(text, 'Step\tOwner\nBuild\tAna\n');
+  await expect(text.locator('table')).toHaveCount(2);
+  await expect(text.locator('table').last()).toContainText('Ana');
+
   // Raw HTML pasted as text stays text.
   await page.keyboard.press('End');
   await page.keyboard.press('Enter');
@@ -357,7 +387,7 @@ for (const mode of ['Light', 'Dark'] as const) {
       page,
       project,
       'Contrast',
-      '# Head\n\n> quote\n\n[link](https://example.test) `code` **bold**',
+      '# Head\n\n> quote\n\n[link](https://example.test) `code` **bold**\n\n```ts\n// note\nconst a: number = 1 + "two";\n```',
     );
     await page.goto('/documents');
     await pickTheme(page, { mode });
@@ -378,6 +408,9 @@ for (const mode of ['Light', 'Dark'] as const) {
     await settle(page);
     await measure('versions', '.version-name, .version-meta');
     await measure('links', 'vec-document-links .text, vec-document-links h2');
+    // Highlighted code: the highlighter loads with the first code block.
+    await expect(page.locator('article .hljs-keyword').first()).toBeVisible();
+    await measure('code', 'article [class^="hljs-"]');
     await page.getByRole('button', { name: /^Edit/ }).click();
     await expect(editor(page)).toBeVisible();
     await settle(page);
@@ -385,5 +418,13 @@ for (const mode of ['Light', 'Dark'] as const) {
       'editor',
       '.ProseMirror h1, .ProseMirror p, .ProseMirror a, .ProseMirror code, .ProseMirror strong',
     );
+    await measure('editor code', '.ProseMirror [class^="hljs-"]');
+    // The / menu.
+    await editor(page).click();
+    await page.keyboard.press('ControlOrMeta+End');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('/');
+    await expect(page.getByRole('listbox', { name: 'Insert' })).toBeVisible();
+    await measure('menu', '.slash-item');
   });
 }
