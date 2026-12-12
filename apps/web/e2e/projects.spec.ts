@@ -75,24 +75,63 @@ test('an admin creates a project, finds it in the list, opens and renames it', a
   ).toBeVisible();
 });
 
-test('a taken key is refused with the server message', async ({ page }) => {
+test('a taken key is said while it is typed, and refused at the key', async ({
+  page,
+}) => {
   const key = freshKey();
   await createProject(page, key, 'First');
   await expect(page).toHaveURL(new RegExp(`/projects/${key}$`));
   await createProject(page, key, 'Second');
-  await expect(page.getByRole('alert')).toContainText(`Key ${key} is taken`);
+  const field = page.getByRole('textbox', { name: 'Key' });
+  await expect(field).toHaveAccessibleDescription(
+    new RegExp(`^${key} is taken by another project or department`),
+  );
+  await expect(field).toHaveAttribute('aria-invalid', 'true');
   await expect(page).toHaveURL(/\/projects\/new$/);
 });
 
-test('an empty create focuses the key and ties its message to it', async ({
+test('the key comes from the name, and the next free one when it is taken', async ({
+  page,
+}) => {
+  // Two random initials: runs on one stack rarely meet, and each meeting leaves eight more keys.
+  const [first, second] = freshKey().slice(1, 3);
+  const name = `${first}uick ${second}ast`;
+  const key = `${first}${second}`;
+  await page.goto('/projects/new');
+  const dialog = page.getByRole('dialog', { name: 'New project' });
+  await expect(dialog.getByRole('textbox', { name: 'Name' })).toBeFocused();
+  await dialog.getByRole('textbox', { name: 'Name' }).fill(name);
+  const field = dialog.getByRole('textbox', { name: 'Key' });
+  await expect(field).toHaveValue(new RegExp(`^${key}\\d?$`));
+  await expect(dialog.locator('.key-state')).toContainText('is free');
+  const suggested = await field.inputValue();
+  await page.keyboard.press('Control+Enter');
+  await expect(page).toHaveURL(new RegExp(`/projects/${suggested}$`));
+
+  // The same name again: its key is taken now, so the next one is offered.
+  await page.goto('/projects/new');
+  await dialog.getByRole('textbox', { name: 'Name' }).fill(name);
+  await expect(dialog.locator('.key-state')).toContainText('is free');
+  await expect(field).not.toHaveValue(suggested);
+  await expect(field).toHaveValue(new RegExp(`^${key}\\d$`));
+
+  // Escape closes the window and leaves the list.
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(page).toHaveURL(/\/projects$/);
+});
+
+test('an empty create focuses the name and ties its message to it', async ({
   page,
 }) => {
   await page.goto('/projects/new');
   await page.getByRole('button', { name: 'Create project' }).click();
+  const name = page.getByRole('textbox', { name: 'Name' });
+  await expect(name).toBeFocused();
+  await expect(name).toHaveAttribute('aria-invalid', 'true');
+  await expect(name).toHaveAccessibleDescription(/Required/);
   const key = page.getByRole('textbox', { name: 'Key' });
-  await expect(key).toBeFocused();
   await expect(key).toHaveAttribute('aria-invalid', 'true');
-  await expect(key).toHaveAccessibleDescription(/Required/);
 });
 
 test('an unknown project says "not found" inside the shell', async ({
@@ -214,3 +253,34 @@ test('an old link with the project UUID opens the project under its key', async 
     page.getByRole('heading', { level: 1, name: 'Old link' }),
   ).toBeVisible();
 });
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`the new project window meets WCAG AA (4.5:1) in the ${theme} theme`, async ({
+    page,
+  }) => {
+    await page.goto('/projects');
+    await page.evaluate(
+      (dark) => localStorage.setItem('tuiDark', String(dark)),
+      theme === 'dark',
+    );
+    await page.goto('/projects/new');
+    const dialog = page.getByRole('dialog', { name: 'New project' });
+    await dialog.getByRole('textbox', { name: 'Name' }).fill('Contrast check');
+    await expect(dialog.locator('.key-state')).not.toHaveText('');
+    await settle(page);
+    for (const [what, target] of [
+      ['crumb', dialog.locator('.crumbs span').first()],
+      ['heading', dialog.locator('.heading')],
+      ['name', dialog.getByRole('textbox', { name: 'Name' })],
+      ['label', dialog.locator('.field-label').first()],
+      ['key', dialog.getByRole('textbox', { name: 'Key' })],
+      ['key state', dialog.locator('.key-state')],
+      ['hint', dialog.locator('.hint').first()],
+    ] as const) {
+      expect(
+        await target.evaluate(measureContrast),
+        what,
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+}

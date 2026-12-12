@@ -12,7 +12,7 @@ import {
   untracked,
 } from '@angular/core';
 import { Title } from '@angular/platform-browser';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TuiButton, TuiIcon, TuiLink, TuiNotification } from '@taiga-ui/core';
 import type {
   Department,
@@ -23,6 +23,7 @@ import type {
 import { VecList, VecListPrimary, VecListRow } from '@vectora-os/ui';
 import { errorMessage } from '../auth/error-message';
 import { PageCommands } from '../command-palette/page-commands';
+import { NewSpaceDialog } from '../projects/new-space-dialog';
 import { I18n } from '../i18n/i18n';
 import { ROLE_LABEL } from '../projects/role-label';
 import { ProjectsApi } from '../projects/projects.api';
@@ -37,6 +38,7 @@ import { pageShortcut } from './page-shortcut';
 @Component({
   selector: 'vec-department-page',
   imports: [
+    NewSpaceDialog,
     IssueProgress,
     RouterLink,
     TuiButton,
@@ -188,11 +190,34 @@ import { pageShortcut } from './page-shortcut';
         }
       }
     }
+    @if (creating()) {
+      <vec-new-space-dialog
+        kind="project"
+        [departmentKey]="department()?.key ?? null"
+        [open]="true"
+        (openChange)="closeCreate($event)"
+      />
+    }
   `,
   styleUrls: ['../projects/projects.less', './department.page.less'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DepartmentPage {
+  private readonly route = inject(ActivatedRoute);
+  private readonly navigation = inject(Router);
+  /** On the `new` route the quick create window opens over this page (docs/ux.md). */
+  protected readonly creating = computed(
+    () => this.route.snapshot.data['create'] === true && this.isOwner(),
+  );
+
+  /** Cancelled or Escape: back to this page without `new`; a created one opened its own page. */
+  protected closeCreate(open: boolean): void {
+    if (open) return;
+    void this.navigation.navigate(['/departments', this.departmentRef()], {
+      replaceUrl: true,
+    });
+  }
+
   protected readonly t = inject(I18n).t;
   private readonly api = inject(DepartmentsApi);
   private readonly projectsApi = inject(ProjectsApi);

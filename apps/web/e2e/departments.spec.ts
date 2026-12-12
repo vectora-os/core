@@ -103,8 +103,14 @@ test('a key is a department or a project, never both', async ({ page }) => {
   await page.goto('/projects/new');
   await page.getByRole('textbox', { name: 'Key' }).fill(key);
   await page.getByRole('textbox', { name: 'Name' }).fill('Too late');
+  // Said at the key while it is typed; creating anyway is refused there too.
+  const field = page.getByRole('textbox', { name: 'Key' });
+  await expect(field).toHaveAccessibleDescription(
+    new RegExp(`^${key} is taken by another project or department`),
+  );
   await page.getByRole('button', { name: 'Create project' }).click();
-  await expect(page.getByRole('alert')).toHaveText(`Key ${key} is taken`);
+  await expect(field).toBeFocused();
+  await expect(page).toHaveURL(/\/projects\/new$/);
 });
 
 test('a department nobody has answers like one the user cannot see', async ({

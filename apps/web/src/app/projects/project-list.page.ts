@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { NewSpaceDialog } from './new-space-dialog';
 import { I18n } from '../i18n/i18n';
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
   PendingTasks,
   inject,
   signal,
 } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TuiButton, TuiIcon, TuiNotification } from '@taiga-ui/core';
 import {
   VecBulkBar,
@@ -37,6 +39,7 @@ export function createdElsewhere(state: unknown): CreatedElsewhere | null {
 @Component({
   selector: 'vec-project-list-page',
   imports: [
+    NewSpaceDialog,
     RouterLink,
     TuiButton,
     TuiIcon,
@@ -206,11 +209,32 @@ export function createdElsewhere(state: unknown): CreatedElsewhere | null {
         }
       }
     }
+    @if (creating()) {
+      <vec-new-space-dialog
+        kind="project"
+        [departmentKey]="null"
+        [open]="true"
+        (openChange)="closeCreate($event)"
+      />
+    }
   `,
   styleUrl: './projects.less',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ProjectListPage {
+  private readonly route = inject(ActivatedRoute);
+  private readonly navigation = inject(Router);
+  /** On the `new` route the quick create window opens over this page (docs/ux.md). */
+  protected readonly creating = computed(
+    () => this.route.snapshot.data['create'] === true && this.canCreate(),
+  );
+
+  /** Cancelled or Escape: back to this page without `new`; a created one opened its own page. */
+  protected closeCreate(open: boolean): void {
+    if (open) return;
+    void this.navigation.navigate(['/projects'], { replaceUrl: true });
+  }
+
   private readonly i18n = inject(I18n);
   protected readonly t = this.i18n.t;
   private readonly api = inject(ProjectsApi);

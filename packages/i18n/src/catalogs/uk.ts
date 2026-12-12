@@ -427,6 +427,13 @@ export const uk: Catalog = {
   'projects.ownerHint':
     'Наявний обліковий запис. Залиште порожнім, щоб власником були ви.',
   'projects.create': 'Створити проєкт',
+  'projects.keyTaken': '{key} уже має інший проєкт або відділ.',
+  'projects.keyFree': '{key} вільний: задачі будуть {key}-1, {key}-2, …',
+  'projects.keyChecking': 'Перевіряємо ключ…',
+  'projects.ownerYou': 'Ви',
+  'projects.owner': 'Власник',
+  'projects.descriptionPlaceholder': 'Додайте опис…',
+  'projects.namePlaceholder': 'Назва проєкту',
   'projects.createFailed': 'Не вдалося створити проєкт.',
   'project.page': 'Проєкт',
   'project.loading': 'Завантаження проєкту',
@@ -561,6 +568,8 @@ export const uk: Catalog = {
   'departments.ownerHint':
     'Наявний обліковий запис. Залиште порожнім, щоб власником були ви.',
   'departments.create': 'Створити департамент',
+  'departments.keyFree': '{key} вільний.',
+  'departments.namePlaceholder': 'Назва відділу',
   'departments.createFailed': 'Не вдалося створити департамент.',
   'department.page': 'Департамент',
   'department.loading': 'Завантаження департаменту',
