@@ -413,16 +413,11 @@ export const ru: Catalog = {
     'Вы пока не участвуете ни в одном проекте. Попросите администратора вас добавить.',
   'projects.select': 'Выбрать {key}',
   'projects.updated': 'Обновлён {when}',
-  'projects.newLead':
-    'Проект содержит задачи, документы, решения и работу агентов. С его ключа начинается ключ каждой задачи.',
   'projects.key': 'Ключ',
   'projects.keyHint':
     'Начало ключей задач, как VX в VX-12. Изменить позже нельзя.',
-  'projects.keyPreview': 'Задачи получат ключи',
   'projects.name': 'Название',
   'projects.description': 'Описание',
-  'projects.descriptionOptional': 'Описание (необязательно)',
-  'projects.ownerEmail': 'Email владельца (необязательно)',
   'projects.ownerHint':
     'Существующая учётная запись. Оставьте пустым, чтобы владельцем были вы.',
   'projects.create': 'Создать проект',
