@@ -184,7 +184,8 @@ export class IssueRelations {
     this.t(RELATION_LABEL[type]);
   protected readonly statusIcon = STATUS_ICON;
 
-  protected readonly relations = signal<IssueRelation[]>([]);
+  /** Read by the issue page too, which says "Blocked by" above the description. */
+  readonly relations = signal<IssueRelation[]>([]);
   protected readonly loadError = signal<string | null>(null);
   protected readonly adding = signal(false);
   protected readonly removing = signal<string | null>(null);

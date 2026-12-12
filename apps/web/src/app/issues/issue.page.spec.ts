@@ -290,21 +290,43 @@ describe('IssuePage', () => {
     });
   });
 
-  it('edits title and description with E and saves only what changed', async () => {
+  const press = (code: string, target: EventTarget = document.body) =>
+    target.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        code,
+        key: code.startsWith('Key') ? code.slice(3).toLowerCase() : code,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  const titleField = (root: HTMLElement) =>
+    root.querySelector<HTMLInputElement>('input[data-title]');
+  const type = (field: HTMLInputElement | null, value: string) => {
+    if (!field) throw new Error('no field');
+    field.value = value;
+    field.dispatchEvent(new Event('input'));
+  };
+
+  it('turns the title into a field with E or F2; Enter saves only the title', async () => {
     const { issues } = setup();
     const { harness, root } = await open();
-    document.body.dispatchEvent(
-      new KeyboardEvent('keydown', { code: 'KeyE', key: 'e', bubbles: true }),
-    );
+    expect(root.querySelector('.edit-button')).toBeNull();
+    for (const code of ['KeyE', 'F2']) {
+      press(code);
+      await harness.fixture.whenStable();
+      expect(document.activeElement).toBe(titleField(root));
+      expect(titleField(root)?.value).toBe(ISSUE.title);
+      press('Escape', titleField(root) as HTMLInputElement);
+      await harness.fixture.whenStable();
+      expect(titleField(root)).toBeNull();
+      expect(document.activeElement).toBe(root.querySelector('h1 [data-edit]'));
+    }
+    expect(issues.update).not.toHaveBeenCalled();
+
+    press('KeyE');
     await harness.fixture.whenStable();
-    const title = root.querySelector<HTMLInputElement>(
-      'input[formcontrolname="title"]',
-    );
-    expect(title?.value).toBe(ISSUE.title);
-    if (!title) return;
-    title.value = 'Fix the sign-in timing';
-    title.dispatchEvent(new Event('input'));
-    root.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
+    type(titleField(root), '  Fix the sign-in timing ');
+    press('Enter', titleField(root) as HTMLInputElement);
     await harness.fixture.whenStable();
     harness.detectChanges();
     expect(issues.update.mock.calls[0][1]).toEqual({
@@ -312,7 +334,38 @@ describe('IssuePage', () => {
       expectedVersion: 1,
     });
     expect(text(root.querySelector('h1'))).toBe('VX-12 Fix the sign-in timing');
-    expect(root.querySelector('input[formcontrolname="title"]')).toBeNull();
+    expect(titleField(root)).toBeNull();
+    expect(document.activeElement).toBe(root.querySelector('h1 [data-edit]'));
+  });
+
+  it('keeps an emptied title open on Enter, and puts the old one back when left', async () => {
+    const { issues } = setup();
+    const { harness, root } = await open();
+    press('KeyE');
+    await harness.fixture.whenStable();
+    type(titleField(root), '   ');
+    press('Enter', titleField(root) as HTMLInputElement);
+    await harness.fixture.whenStable();
+    expect(titleField(root)?.getAttribute('aria-invalid')).toBe('true');
+    titleField(root)?.dispatchEvent(new FocusEvent('blur'));
+    await harness.fixture.whenStable();
+    expect(titleField(root)).toBeNull();
+    expect(text(root.querySelector('h1'))).toBe('VX-12 Fix the login timing');
+    expect(issues.update).not.toHaveBeenCalled();
+  });
+
+  it('saves the title when focus leaves the field', async () => {
+    const { issues } = setup();
+    const { harness, root } = await open();
+    press('KeyE');
+    await harness.fixture.whenStable();
+    type(titleField(root), 'Left behind');
+    titleField(root)?.dispatchEvent(new FocusEvent('blur'));
+    await harness.fixture.whenStable();
+    expect(issues.update.mock.calls[0][1]).toEqual({
+      title: 'Left behind',
+      expectedVersion: 1,
+    });
   });
 
   it('edits what is clicked: the title or the description, but not a link in it', async () => {
@@ -331,26 +384,135 @@ describe('IssuePage', () => {
     await click('vec-markdown a');
     expect(root.querySelector('vec-markdown-editor')).toBeNull();
     await click('vec-markdown p');
-    // The editor loads with the first edit, then takes focus.
+    // The editor loads in place with the first edit, then takes focus; the text stays laid out.
     await vi.waitFor(() =>
       expect(document.activeElement).toBe(root.querySelector('.ProseMirror')),
     );
-    root
-      .querySelector<HTMLElement>('form.form .actions button[type="button"]')
-      ?.click();
+    expect(root.querySelector('vec-markdown-editor.bare')).not.toBeNull();
+    press('Escape', document.activeElement as HTMLElement);
     await harness.fixture.whenStable();
+    expect(root.querySelector('vec-markdown-editor')).toBeNull();
     await click('h1 [data-edit]');
-    expect(document.activeElement).toBe(
-      root.querySelector('input[formcontrolname="title"]'),
+    expect(document.activeElement).toBe(titleField(root));
+    expect(issues.update).not.toHaveBeenCalled();
+  });
+
+  it('saves only the description, with Ctrl+Enter or when focus leaves it', async () => {
+    const { issues } = setup();
+    const { harness, root } = await open();
+    root.querySelector<HTMLButtonElement>('.description-edit')?.click();
+    await harness.fixture.whenStable();
+    const editor = await vi.waitFor(() => {
+      const found = root.querySelector('.ProseMirror');
+      if (!found) throw new Error('no editor yet');
+      return found as HTMLElement & {
+        editor: { commands: { setContent: (v: string, o: object) => void } };
+      };
+    });
+    editor.editor.commands.setContent('Only the text', {
+      contentType: 'markdown',
+    });
+    editor.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Enter',
+        ctrlKey: true,
+        bubbles: true,
+      }),
     );
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    expect(issues.update.mock.calls[0][1]).toEqual({
+      description: 'Only the text',
+      expectedVersion: 1,
+    });
+    expect(root.querySelector('vec-markdown-editor')).toBeNull();
+    expect(text(root.querySelector('vec-markdown'))).toBe('Only the text');
+
+    root.querySelector<HTMLButtonElement>('.description-edit')?.click();
+    await harness.fixture.whenStable();
+    const again = await vi.waitFor(() => {
+      const found = root.querySelector('.ProseMirror');
+      if (!found) throw new Error('no editor yet');
+      return found as typeof editor;
+    });
+    again.editor.commands.setContent('Saved on leaving', {
+      contentType: 'markdown',
+    });
+    root
+      .querySelector('.description-editor')
+      ?.dispatchEvent(
+        new FocusEvent('focusout', { bubbles: true, relatedTarget: null }),
+      );
+    await harness.fixture.whenStable();
+    expect(issues.update.mock.calls[1][1]).toEqual({
+      description: 'Saved on leaving',
+      expectedVersion: 2,
+    });
+  });
+
+  it('says "Blocked by" above the description, with the blocking issues', async () => {
+    const { issues } = setup();
+    const blocker = {
+      id: '9a8b7c6d-1c3e-4b8f-9a4e-2f6d1c0b5e91',
+      type: 'blocked_by' as const,
+      issue: {
+        id: '8a8b7c6d-1c3e-4b8f-9a4e-2f6d1c0b5e91',
+        key: 'VX-3',
+        title: 'Rate limits',
+        status: ref('todo'),
+      },
+      version: 1,
+      createdBy: ME.id,
+      createdAt: ISSUE.createdAt,
+    };
+    issues.relations.mockResolvedValue([
+      blocker,
+      {
+        ...blocker,
+        id: '7a8b7c6d-1c3e-4b8f-9a4e-2f6d1c0b5e91',
+        type: 'relates',
+      },
+    ] as never);
+    const { harness, root } = await open();
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    const blocked = root.querySelector('.blocked');
+    expect(text(blocked)).toBe('Blocked by VX-3 Rate limits');
+    expect(blocked?.querySelector('tui-icon')).not.toBeNull();
+    // Above the description.
+    expect(
+      blocked?.compareDocumentPosition(
+        root.querySelector('.description') as Node,
+      ),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
   it('a viewer clicks on the text and nothing happens', async () => {
     setup('viewer');
     const { harness, root } = await open();
-    root.querySelector<HTMLElement>('h1 [data-edit]')?.click();
+    root.querySelector<HTMLElement>('h1 .title-text')?.click();
+    root.querySelector<HTMLElement>('vec-markdown p')?.click();
     await harness.fixture.whenStable();
-    expect(root.querySelector('form')).toBeNull();
+    expect(titleField(root)).toBeNull();
+    expect(root.querySelector('vec-markdown-editor')).toBeNull();
+  });
+
+  it('closes the title on a conflict dropped for the latest version', async () => {
+    const { issues } = setup();
+    issues.update.mockRejectedValueOnce(conflict());
+    const { harness, root, dialog } = await open();
+    press('KeyE');
+    await harness.fixture.whenStable();
+    type(titleField(root), 'Mine');
+    press('Enter', titleField(root) as HTMLInputElement);
+    await harness.fixture.whenStable();
+    expect(dialog().open()).toBe(true);
+    issues.get.mockResolvedValue({ ...ISSUE, version: 2, title: 'Theirs' });
+    dialog().discard.emit();
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    expect(titleField(root)).toBeNull();
+    expect(text(root.querySelector('h1'))).toBe('VX-12 Theirs');
   });
 
   it('on a version conflict saves nothing and offers to apply the change on top of the latest', async () => {

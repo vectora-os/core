@@ -34,13 +34,9 @@ import {
   TuiButton,
   TuiError,
   TuiIcon,
-  TuiInput,
-  TuiLabel,
   TuiLink,
   TuiNotification,
-  TuiTextfield,
 } from '@taiga-ui/core';
-import { TuiButtonLoading } from '@taiga-ui/kit';
 import {
   ISSUE_DESCRIPTION_MAX_LENGTH,
   ISSUE_PRIORITIES,
@@ -56,7 +52,6 @@ import {
 import { isTypingTarget } from '@vectora-os/ui';
 import { AuthService } from '../auth/auth.service';
 import { errorCode, errorMessage } from '../auth/error-message';
-import { revealErrors } from '../auth/form-a11y';
 import { PageCommands } from '../command-palette/page-commands';
 
 import { VecMarkdown } from '../markdown/markdown';
@@ -75,7 +70,7 @@ import { StatusLabel } from './status-label';
 import { type PickerOption, VecPicker } from '../picker/picker';
 
 type State = 'loading' | 'not-found' | 'error' | 'ready';
-type Field = 'status' | 'priority' | 'assignee' | 'text';
+type Field = 'status' | 'priority' | 'assignee' | 'title' | 'description';
 /** The fields of a change, without the version it was made at. */
 type Change = Omit<UpdateIssueRequest, 'expectedVersion'>;
 
@@ -86,8 +81,10 @@ export const UNASSIGNED = 'none';
 export const PICK_DELAY_MS = 300;
 
 /**
- * `/issues/:issueRef` (VX-124): an issue by key, any case, UUID or old key. Title and description
- * (Markdown, VX-ADR-36) are edited in place (`E`); status, priority and assignee are changed from
+ * `/issues/:issueRef` (VX-124): an issue by key, any case, UUID or old key. Reading and editing are
+ * one view (VX-163): a click, `F2` or `E` turns the title into a field of the same size (Enter
+ * saves, Escape cancels); a click turns the description (Markdown, VX-ADR-36) into the editor in
+ * the same place (leaving it or Ctrl+Enter saves, Escape cancels). Status, priority and assignee are changed from
  * the side panel (`S`, `P`, `A`) and saved at once; relations are added with `R` (VX-125), documents with `L` (VX-16). Every change carries the version it was made at;
  * if someone changed the issue meanwhile, a dialog offers the latest version or the change on top.
  */
@@ -103,14 +100,10 @@ export const PICK_DELAY_MS = 300;
     RouterLink,
     StatusLabel,
     TuiButton,
-    TuiButtonLoading,
     TuiError,
     TuiIcon,
-    TuiInput,
-    TuiLabel,
     TuiLink,
     TuiNotification,
-    TuiTextfield,
     VecMarkdown,
     VecPicker,
   ],
@@ -188,7 +181,17 @@ export class IssuePage {
   /** A status's colour token now; a deleted one (only in the history) is neutral. */
   protected readonly statusColor = (id: string | null) =>
     (id && this.statusById().get(id)?.color) || 'neutral';
-  protected readonly editing = signal(false);
+  /** The title is a field now (click, F2 or E). */
+  protected readonly editingTitle = signal(false);
+  /** The description is the editor now (a click on it). */
+  protected readonly editingDescription = signal(false);
+  /** Issues this one waits for: said above the description, with the relations' own data. */
+  protected readonly blockers = computed(
+    () =>
+      this.relationsBlock()
+        ?.relations()
+        .filter((r) => r.type === 'blocked_by') ?? [],
+  );
   /** The field being saved; only that control shows progress (docs/ux.md §2). */
   protected readonly saving = signal<Field | null>(null);
   protected readonly saveError = signal<string | null>(null);
@@ -289,7 +292,7 @@ export class IssuePage {
             label: this.t('issue.command.edit', { key: issue.key }),
             icon: '@tui.pencil',
             shortcut: 'E',
-            run: () => this.afterPalette(() => this.edit()),
+            run: () => this.afterPalette(() => this.editTitle()),
           },
           {
             id: 'issue:status',
@@ -390,23 +393,34 @@ export class IssuePage {
     }
   }
 
-  protected edit(field: 'title' | 'description' = 'title'): void {
+  /** The title becomes a field of the same size, its text selected. */
+  protected editTitle(): void {
     const issue = this.issue();
-    if (!issue || !this.canEdit()) return;
-    this.form.reset({ title: issue.title, description: issue.description });
+    if (!issue || !this.canEdit() || this.editingTitle()) return;
+    this.form.controls.title.reset(issue.title);
     this.saveError.set(null);
-    this.editing.set(true);
-    if (field === 'description') {
-      this.focusDescription.set(true);
-      return;
-    }
+    this.editingTitle.set(true);
     afterNextRender(
-      () =>
-        this.host.nativeElement
-          .querySelector<HTMLElement>('[formcontrolname="title"]')
-          ?.focus(),
+      () => {
+        const field =
+          this.host.nativeElement.querySelector<HTMLInputElement>(
+            'input[data-title]',
+          );
+        field?.focus();
+        field?.select();
+      },
       { injector: this.injector },
     );
+  }
+
+  /** The description becomes the editor in its place, focused at the end. */
+  protected editDescription(): void {
+    const issue = this.issue();
+    if (!issue || !this.canEdit() || this.editingDescription()) return;
+    this.form.controls.description.reset(issue.description);
+    this.saveError.set(null);
+    this.editingDescription.set(true);
+    this.focusDescription.set(true);
   }
 
   /** A click on the title or the description edits it; on a link or to select text, it does not. */
@@ -414,39 +428,93 @@ export class IssuePage {
     const target = event.target as Element;
     const field = target.closest<HTMLElement>('[data-edit]')?.dataset['edit'];
     if (
-      this.editing() ||
-      target.closest('a, button') ||
+      target.closest('a, input, [contenteditable]') ||
+      (target.closest('button') && field !== 'title') ||
       this.document.getSelection()?.toString()
     ) {
       return;
     }
-    if (field === 'title' || field === 'description') this.edit(field);
+    if (field === 'title') this.editTitle();
+    if (field === 'description') this.editDescription();
   }
 
-  protected cancel(): void {
-    this.editing.set(false);
-    this.focusAfterRender('.edit-button');
-  }
-
-  protected saveText(): void {
+  /**
+   * Enter saves the title; leaving the field saves it too, or puts the old one back when it is
+   * empty. Saving an empty title from Enter says why, and the field stays.
+   */
+  protected saveTitle(from: 'enter' | 'blur'): void {
     const issue = this.issue();
-    if (!issue || this.saving()) return;
-    const title = this.form.controls.title.value.trim();
-    const description = this.form.controls.description.value.trim();
-    this.form.setValue({ title, description });
-    if (this.form.invalid) {
-      revealErrors(this.form, this.host.nativeElement);
+    if (!issue || !this.editingTitle() || this.saving() === 'title') return;
+    const control = this.form.controls.title;
+    const title = control.value.trim();
+    control.setValue(title);
+    if (control.invalid) {
+      if (from === 'blur') {
+        this.editingTitle.set(false);
+        return;
+      }
+      control.markAsTouched();
       return;
     }
-    const change: Change = {
-      ...(title !== issue.title && { title }),
-      ...(description !== issue.description && { description }),
-    };
-    if (Object.keys(change).length === 0) {
-      this.cancel();
+    if (title === issue.title) {
+      this.closeTitle(from === 'enter');
       return;
     }
-    this.pending.run(() => this.save('text', change));
+    this.pending.run(() =>
+      this.save('title', { title }, { refocus: from === 'enter' }),
+    );
+  }
+
+  protected cancelTitle(): void {
+    this.closeTitle(true);
+  }
+
+  private closeTitle(refocus: boolean): void {
+    this.editingTitle.set(false);
+    if (refocus) this.focusAfterRender('[data-edit="title"]');
+  }
+
+  /** Leaving the editor (not into its own bar or menu) saves the description. */
+  protected onDescriptionFocusOut(event: FocusEvent): void {
+    const next = event.relatedTarget as Node | null;
+    const box = event.currentTarget as HTMLElement;
+    if (next && box.contains(next)) return;
+    this.saveDescription('blur');
+  }
+
+  protected saveDescription(from: 'keys' | 'blur'): void {
+    const issue = this.issue();
+    if (
+      !issue ||
+      !this.editingDescription() ||
+      this.saving() === 'description'
+    ) {
+      return;
+    }
+    const control = this.form.controls.description;
+    const description = control.value.trim();
+    control.setValue(description);
+    if (control.invalid) {
+      control.markAsTouched();
+      return;
+    }
+    if (description === issue.description) {
+      this.closeDescription(from === 'keys');
+      return;
+    }
+    this.pending.run(() =>
+      this.save('description', { description }, { refocus: from === 'keys' }),
+    );
+  }
+
+  /** Escape puts the saved description back. */
+  protected cancelDescription(): void {
+    this.closeDescription(true);
+  }
+
+  private closeDescription(refocus: boolean): void {
+    this.editingDescription.set(false);
+    if (refocus) this.focusAfterRender('[data-edit="description"]');
   }
 
   private saveProperty(field: Field, change: Change): void {
@@ -467,7 +535,11 @@ export class IssuePage {
   }
 
   /** Sends one change at the version on screen; a conflict opens the dialog, nothing is lost. */
-  private async save(field: Field, change: Change): Promise<void> {
+  private async save(
+    field: Field,
+    change: Change,
+    { refocus = false } = {},
+  ): Promise<void> {
     const issue = this.issue();
     if (!issue) return;
     const request: UpdateIssueRequest = {
@@ -485,10 +557,8 @@ export class IssuePage {
       this.attempt.done();
       this.show(updated);
       this.announcement.set(this.t('issue.saved', { key: updated.key }));
-      if (field === 'text') {
-        this.editing.set(false);
-        this.focusAfterRender('.edit-button');
-      }
+      if (field === 'title') this.closeTitle(refocus);
+      if (field === 'description') this.closeDescription(refocus);
       if (change.statusId !== undefined) {
         this.history.set(await this.api.history(updated.id));
       }
@@ -528,8 +598,10 @@ export class IssuePage {
     this.conflicted = null;
     this.conflictOpen.set(false);
     this.pending.run(async () => {
-      if ((await this.refresh()) && conflicted.field === 'text') {
-        this.editing.set(false);
+      if (!(await this.refresh())) return;
+      if (conflicted.field === 'title') this.editingTitle.set(false);
+      if (conflicted.field === 'description') {
+        this.editingDescription.set(false);
       }
     });
   }
@@ -599,7 +671,7 @@ export class IssuePage {
     );
   }
 
-  /** E edits, S / P / A go to status, priority and assignee (docs/ux.md §1). */
+  /** E or F2 edits the title, S / P / A go to status, priority and assignee (docs/ux.md §1). */
   protected onDocumentKeydown(event: KeyboardEvent): void {
     if (
       event.ctrlKey ||
@@ -611,13 +683,15 @@ export class IssuePage {
       isTypingTarget(event.target) ||
       this.state() !== 'ready' ||
       !this.canEdit() ||
-      this.editing() ||
+      this.editingTitle() ||
+      this.editingDescription() ||
       this.document.querySelector('tui-dialog')
     ) {
       return;
     }
     const action = {
-      KeyE: () => this.edit(),
+      KeyE: () => this.editTitle(),
+      F2: () => this.editTitle(),
       KeyS: () => this.focusPicker('status'),
       KeyP: () => this.focusPicker('priority'),
       KeyA: () => this.focusPicker('assignee'),
