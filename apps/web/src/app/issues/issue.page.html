@@ -35,33 +35,41 @@
         t('issue.ofProject', { project: project()?.name ?? '' }) }}</a
       >
     </p>
-    @if (!editing()) {
-    <h1 class="title">
-      <span class="key key_chip">{{ i.key }}</span>&ngsp;<span data-edit="title"
-        >{{ i.title }}</span
+    <h1 class="title" [class.title_editing]="editingTitle()">
+      <span class="key key_chip">{{ i.key }}</span>&ngsp;@if (editingTitle()) {
+      <input
+        aria-describedby="issue-title-error"
+        autocomplete="off"
+        class="title-field"
+        data-title
+        [attr.aria-invalid]="form.controls.title.invalid && form.controls.title.touched"
+        [attr.aria-label]="t('issue.titleField')"
+        [formControl]="form.controls.title"
+        (blur)="saveTitle('blur')"
+        (keydown.enter)="$event.preventDefault(); saveTitle('enter')"
+        (keydown.escape)="$event.stopPropagation(); cancelTitle()"
+      />
+      } @else if (canEdit()) {
+      <button
+        aria-keyshortcuts="e f2"
+        class="title-text"
+        data-edit="title"
+        type="button"
+        [attr.aria-description]="t('issue.editTitleHint')"
+        [attr.title]="t('issue.editTitleHint')"
       >
+        {{ i.title }}
+      </button>
+      } @else {
+      <span class="title-text">{{ i.title }}</span>
+      }
     </h1>
-    } @else {
-    <h1 class="title">
-      <span class="key key_chip">{{ i.key }}</span>&ngsp;{{ t('common.edit') }}
-    </h1>
+    <!-- Only with an error: an empty one would push the page down while the title is a field. -->
+    @if (editingTitle() && form.controls.title.invalid &&
+    form.controls.title.touched) {
+    <tui-error [formControl]="form.controls.title" id="issue-title-error" />
     }
   </div>
-  @if (canEdit() && !editing()) {
-  <button
-    appearance="secondary"
-    aria-keyshortcuts="e"
-    class="edit-button"
-    iconStart="@tui.pencil"
-    size="s"
-    [attr.title]="t('issue.editShortcut')"
-    tuiButton
-    type="button"
-    (click)="edit()"
-  >
-    {{ t('common.edit') }} <kbd class="button-kbd" aria-hidden="true">E</kbd>
-  </button>
-  }
 </header>
 
 @if (saveError(); as message) {
@@ -72,37 +80,40 @@
 
 <div class="project-layout">
   <div class="panel blocks">
-    @if (editing()) {
-    <section class="block" aria-labelledby="edit-title">
-      <h2 class="visually-hidden" id="edit-title">
-        {{ t('issue.textSection') }}
-      </h2>
-      <form
-        class="form form_wide"
-        novalidate
-        [formGroup]="form"
-        (keydown.control.enter)="saveText()"
-        (keydown.meta.enter)="saveText()"
-        (keydown.escape)="cancel()"
-        (ngSubmit)="saveText()"
+    @if (blockers().length > 0) {
+    <p class="blocked">
+      <tui-icon aria-hidden="true" class="blocked-icon" icon="@tui.octagon-x" />
+      <span class="blocked-word">{{ t('relation.blocked_by') }}</span>&ngsp;
+      @for (r of blockers(); track r.id) {
+      <span
+        ><a class="blocked-link" [routerLink]="['/issues', r.issue.key]"
+          ><span class="key">{{ r.issue.key }}</span>&ngsp;{{ r.issue.title
+          }}</a
+        >@if (!$last) {,&ngsp;}</span
       >
-        <label class="field" tuiLabel>
-          {{ t('issue.titleField') }}
-          <tui-textfield>
-            <input
-              aria-describedby="issue-title-error"
-              autocomplete="off"
-              formControlName="title"
-              tuiInput
-            />
-          </tui-textfield>
-        </label>
-        <tui-error formControlName="title" id="issue-title-error" />
-        <span class="field-label">{{ t('issue.descriptionMarkdown') }}</span>
+      }
+    </p>
+    }
+    <section class="block description" aria-labelledby="description-title">
+      <h2 class="visually-hidden" id="description-title">
+        {{ t('issue.description') }}
+      </h2>
+      @if (editingDescription()) {
+      <div
+        class="description-editor"
+        role="group"
+        [attr.aria-label]="t('issue.description')"
+        (focusout)="onDescriptionFocusOut($event)"
+        (keydown.control.enter)="saveDescription('keys')"
+        (keydown.meta.enter)="saveDescription('keys')"
+        (keydown.escape)="cancelDescription()"
+      >
         <!-- The editor is heavy and reading needs none of it: it loads with the first edit. -->
         @defer (on immediate) {
         <vec-markdown-editor
-          [label]="t('issue.descriptionMarkdown')"
+          bare
+          aria-describedby="issue-description-error"
+          [label]="t('issue.description')"
           [placeholder]="t('editor.placeholder')"
           [value]="form.controls.description.value"
           (valueChange)="form.controls.description.setValue($event)"
@@ -110,44 +121,38 @@
         } @placeholder {
         <span class="skeleton skeleton_text" aria-hidden="true"></span>
         }
-        <tui-error formControlName="description" id="issue-description-error" />
-        <div class="actions">
-          <button
-            size="m"
-            tuiButton
-            type="submit"
-            [loading]="saving() === 'text'"
-          >
-            {{ t('common.save') }}
-          </button>
-          <button
-            appearance="secondary"
-            size="m"
-            tuiButton
-            type="button"
-            (click)="cancel()"
-          >
-            {{ t('common.cancel') }}
-          </button>
-          <span class="hint" aria-hidden="true"
-            ><kbd>Ctrl</kbd><kbd>Enter</kbd>{{ t('hint.save') }}
-            <kbd>Esc</kbd>{{ t('hint.cancel') }}</span
-          >
-        </div>
-      </form>
-    </section>
-    } @else {
-    <section class="block description" aria-labelledby="description-title">
-      <h2 class="visually-hidden" id="description-title">
-        {{ t('issue.description') }}
-      </h2>
-      @if (i.description) {
-      <vec-markdown data-edit="description" [source]="i.description" />
+        <tui-error
+          id="issue-description-error"
+          [formControl]="form.controls.description"
+        />
+        <span class="hint" aria-hidden="true"
+          ><kbd>Ctrl</kbd><kbd>Enter</kbd>{{ t('hint.save') }} <kbd>Esc</kbd>{{
+          t('hint.cancel') }}</span
+        >
+      </div>
+      } @else if (i.description) {
+      <div class="description-view">
+        <vec-markdown data-edit="description" [source]="i.description" />
+        @if (canEdit()) {
+        <button
+          appearance="flat-grayscale"
+          class="description-edit"
+          iconStart="@tui.pencil"
+          size="xs"
+          tuiIconButton
+          type="button"
+          [attr.aria-label]="t('issue.editDescription')"
+          [attr.title]="t('issue.editDescription')"
+          (click)="editDescription()"
+        ></button>
+        }
+      </div>
       } @else if (canEdit()) {
       <button
         class="add-description"
+        data-edit="description"
         type="button"
-        (click)="edit('description')"
+        (click)="editDescription()"
       >
         {{ t('issue.addDescription') }}
       </button>
@@ -155,7 +160,6 @@
       <p class="text">{{ t('issue.noDescription') }}</p>
       }
     </section>
-    }
 
     <vec-issue-relations
       [canEdit]="canEdit()"

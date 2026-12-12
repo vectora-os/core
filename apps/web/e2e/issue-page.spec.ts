@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { measureContrast, settle } from './a11y';
-import { replaceWith } from './editor';
 import { ADMIN } from './global-setup';
 
 /** Opens a Taiga select and clicks the option with this label. */
@@ -170,58 +169,129 @@ test('status, priority and assignee change from the keyboard and stay after a re
   );
 });
 
-test('E edits title and description; Escape cancels and focus returns', async ({
+test('the title is edited where it is read: E or F2, Enter saves, Escape cancels', async ({
   page,
 }) => {
   const key = await issueWith(page, { title: 'Before' });
   await page.goto(`/issues/${key}`);
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('Before');
+  const heading = page.getByRole('heading', { level: 1 });
+  await expect(heading).toContainText('Before');
+  // No edit mode any more.
+  await expect(page.getByRole('button', { name: /^Edit$/ })).toHaveCount(0);
 
+  const layout = page.locator('.project-layout');
+  const top = (await layout.boundingBox())?.y;
   await page.evaluate(() => (document.activeElement as HTMLElement).blur());
   await page.keyboard.press('e');
   const title = page.getByRole('textbox', { name: 'Title' });
   await expect(title).toBeFocused();
+  // The page below the title does not move.
+  expect((await layout.boundingBox())?.y).toBe(top);
+  // A field of the same size as the heading it replaces.
+  const sizes = await page.evaluate(() => {
+    const field = document.querySelector('input[data-title]');
+    const h1 = document.querySelector('main h1');
+    return [field, h1].map((el) => el && getComputedStyle(el).fontSize);
+  });
+  expect(sizes[0]).toBe(sizes[1]);
   await title.fill('After');
-  await replaceWith(
-    page.getByRole('textbox', { name: /^Description/ }),
-    'Now with *Markdown*',
-  );
-  await page.keyboard.press('Control+Enter');
+  await title.press('Enter');
   await expect(
     page.getByRole('heading', { level: 1, name: `${key} After` }),
   ).toBeVisible();
-  await expect(
-    page.getByRole('region', { name: 'Description' }).locator('em'),
-  ).toHaveText('Markdown');
-  const edit = page.getByRole('button', { name: /^Edit/ });
-  await expect(edit).toBeFocused();
+  const text = heading.getByRole('button', { name: 'After' });
+  await expect(text).toBeFocused();
 
-  await page.keyboard.press('e');
-  await page.getByRole('textbox', { name: 'Title' }).fill('Not saved');
+  await page.keyboard.press('F2');
+  await title.fill('Not saved');
   await page.keyboard.press('Escape');
   await expect(
     page.getByRole('heading', { level: 1, name: `${key} After` }),
   ).toBeVisible();
-  await expect(edit).toBeFocused();
+  await expect(text).toBeFocused();
+
+  // A click works the same; leaving the field saves.
+  await text.click();
+  await title.fill('Saved on leaving');
+  await page.getByRole('region', { name: 'Properties' }).click();
+  await expect(
+    page.getByRole('heading', { level: 1, name: `${key} Saved on leaving` }),
+  ).toBeVisible();
+  await page.reload();
+  await expect(heading).toContainText('Saved on leaving');
 });
 
-test('the text that is clicked is the text that is edited', async ({
+test('the description is edited where it is read: Ctrl+Enter or leaving saves, Escape cancels', async ({
   page,
 }) => {
   const key = await issueWith(page, { title: 'Click me' });
   await page.goto(`/issues/${key}`);
-  await page.getByText('Click me', { exact: true }).click();
-  await expect(page.getByRole('textbox', { name: 'Title' })).toBeFocused();
-  await page.keyboard.press('Escape');
+  const description = page.getByRole('region', { name: 'Description' });
   await page.getByRole('button', { name: 'Add a description…' }).click();
-  await expect(
-    page.getByRole('textbox', { name: /^Description/ }),
-  ).toBeFocused();
+  const editor = page.getByRole('textbox', { name: /^Description/ });
+  await expect(editor).toBeFocused();
   await page.keyboard.type('Written at once');
   await page.keyboard.press('Control+Enter');
-  await expect(page.getByRole('region', { name: 'Description' })).toContainText(
+  await expect(editor).toHaveCount(0);
+  await expect(description).toContainText('Written at once');
+
+  // A click on the text opens the editor in its place; Escape puts the text back.
+  const before = await description.boundingBox();
+  await description.getByText('Written at once').click();
+  await expect(editor).toBeFocused();
+  const during = await description.boundingBox();
+  expect(Math.abs((during?.x ?? 0) - (before?.x ?? 0))).toBeLessThan(2);
+  await page.keyboard.press('End');
+  await page.keyboard.type(' and more');
+  await page.keyboard.press('Escape');
+  await expect(editor).toHaveCount(0);
+  await expect(description.locator('vec-markdown')).toHaveText(
     'Written at once',
   );
+
+  // Leaving the editor saves.
+  await description.getByRole('button', { name: 'Edit description' }).click();
+  await expect(editor).toBeFocused();
+  await page.keyboard.press('End');
+  await page.keyboard.type(', then left');
+  await page.getByRole('region', { name: 'Properties' }).click();
+  await expect(editor).toHaveCount(0);
+  await expect(description).toContainText('Written at once, then left');
+  await page.reload();
+  await expect(description).toContainText('Written at once, then left');
+});
+
+test('"Blocked by" stands above the description, as an icon and a word', async ({
+  page,
+}) => {
+  const key = await issueWith(page, {
+    title: 'Waits',
+    description: 'Some text.',
+  });
+  const project = key.split('-')[0];
+  const { issue: other } = await api(
+    page,
+    'POST',
+    `/projects/${project}/issues`,
+    {
+      title: 'Comes first',
+    },
+  );
+  await api(page, 'POST', `/issues/${key}/relations`, {
+    type: 'blocked_by',
+    target: other.key,
+  });
+  await page.goto(`/issues/${key}`);
+  const blocked = page.locator('.blocked');
+  await expect(blocked).toHaveText(`Blocked by ${other.key} Comes first`);
+  await expect(blocked.locator('tui-icon')).toBeVisible();
+  const [above, below] = await Promise.all([
+    blocked.boundingBox(),
+    page.getByRole('region', { name: 'Description' }).boundingBox(),
+  ]);
+  expect(above?.y ?? 0).toBeLessThan(below?.y ?? 0);
+  await blocked.getByRole('link').click();
+  await expect(page).toHaveURL(new RegExp(`/issues/${other.key}$`));
 });
 
 test('a change made meanwhile by someone else is not overwritten silently', async ({

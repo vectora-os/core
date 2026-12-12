@@ -1,15 +1,5 @@
 // The issue page (VX-124), on top of projects.less and issues.less. Tokens only (docs/ux.md).
 
-.form_wide {
-  max-inline-size: var(--measure);
-}
-
-.field-label {
-  margin-block-start: var(--space-3);
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-medium);
-}
-
 .hint {
   margin-inline-start: auto;
   font-size: var(--font-size-xs);
@@ -30,10 +20,6 @@
   color: var(--color-text-muted);
 }
 
-.actions {
-  align-items: center;
-}
-
 // ── Sections ─────────────────────────────────────────────────────────────────
 
 .blocks > * + * {
@@ -48,9 +34,140 @@
   margin-block-end: var(--space-2);
 }
 
-// A click on the title or the description edits it (`E` does from the keyboard).
+// A click on the title or the description edits it (`E` or `F2` the title from the keyboard).
 :host(.editable) [data-edit] {
   cursor: text;
+}
+
+// ── Title in place (VX-163) ──────────────────────────────────────────────────
+
+// Reads as the heading; a faint tint on hover and the focus outline say it can be changed.
+.title-text {
+  padding: 0 var(--space-1);
+  margin-inline-start: calc(-1 * var(--space-1));
+  border: 0;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: start;
+  color: inherit;
+  background: none;
+  user-select: text;
+
+  &:is(button):hover {
+    background: var(--color-surface-muted);
+  }
+
+  &:focus-visible {
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-outline-offset);
+  }
+}
+
+// While the title is a field, the key and the field share the heading's one line.
+.title_editing {
+  display: flex;
+  align-items: center;
+
+  .key_chip {
+    flex: none;
+    vertical-align: baseline;
+  }
+}
+
+// The same size as the heading it replaces; focus is a 2 px underline in the focus colour.
+.title-field {
+  flex: 1;
+  min-inline-size: 0;
+  padding: 0 var(--space-1);
+  margin-inline-start: calc(-1 * var(--space-1));
+  border: 0;
+  border-block-end: 2px solid var(--color-focus-ring);
+  border-radius: 0;
+  // The heading's own line: the page below does not move.
+  block-size: calc(1em * var(--line-height-tight));
+  box-sizing: content-box;
+  margin-block-end: -2px;
+  font: inherit;
+  letter-spacing: inherit;
+  color: var(--color-text);
+  background: none;
+  outline: none;
+
+  &[aria-invalid='true'] {
+    border-block-end-color: var(--color-danger);
+  }
+}
+
+// ── Description in place ─────────────────────────────────────────────────────
+
+.description-view {
+  position: relative;
+
+  vec-markdown {
+    display: block;
+    padding-inline-end: var(--space-8);
+  }
+}
+
+.description-edit {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+}
+
+.description-editor {
+  display: grid;
+  gap: var(--space-1);
+
+  .hint {
+    justify-self: end;
+  }
+}
+
+// ── Blocked by, above the description ────────────────────────────────────────
+
+// An icon and a word, never the colour alone (WCAG 1.4.1).
+.blocked {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin: 0;
+  padding-block: var(--space-3);
+  font-size: var(--font-size-sm);
+}
+
+.blocked-icon {
+  inline-size: 1rem;
+  block-size: 1rem;
+  color: var(--color-danger);
+}
+
+.blocked-word {
+  font-weight: var(--font-weight-semibold);
+}
+
+.blocked-link {
+  color: var(--color-text);
+  text-decoration: underline;
+  text-decoration-color: var(--color-border-strong);
+  text-underline-offset: 0.15em;
+
+  &:hover {
+    text-decoration-color: currentColor;
+  }
+
+  &:focus-visible {
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-outline-offset);
+    border-radius: var(--radius-sm);
+  }
+
+  .key {
+    font-family: var(--font-mono);
+    color: var(--color-text-muted);
+  }
 }
 
 .add-description {
