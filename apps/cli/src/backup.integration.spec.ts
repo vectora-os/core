@@ -20,7 +20,7 @@ import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { type Cli, run } from './cli.js';
 
-const POSTGRES_IMAGE = 'pgvector/pgvector:0.8.7-pg19-bookworm';
+const POSTGRES_IMAGE = 'pgvector/pgvector:1.0.0-pg19-bookworm';
 const SHIM = fileURLToPath(new URL('./testing/pg-shim.mjs', import.meta.url));
 const tool = (name: string) => ({
   command: process.execPath,
