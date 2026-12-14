@@ -13,7 +13,7 @@ import pg from 'pg';
 import { type Cli, run } from './cli.js';
 
 /** The image from deploy/docker-compose.yml: tests run on the Postgres that ships. */
-const POSTGRES_IMAGE = 'pgvector/pgvector:0.8.7-pg19-bookworm';
+const POSTGRES_IMAGE = 'pgvector/pgvector:1.0.0-pg19-bookworm';
 const PASSWORD = 'correct horse battery staple';
 
 let container: StartedPostgreSqlContainer;
