@@ -2,8 +2,8 @@
 # Single Vectora OS image: NestJS server (api + mcp + worker by ROLE) and the Angular web build.
 # Build from the repository root: docker build -f deploy/Dockerfile .
 
-ARG NODE_IMAGE=node:26.14.0-bookworm-slim
-ARG PNPM_VERSION=12.27.0
+ARG NODE_IMAGE=node:26.15.0-bookworm-slim
+ARG PNPM_VERSION=12.29.0
 # Major of the Postgres in docker-compose.yml; pg_dump must not be older (VX-ADR-25).
 ARG PG_MAJOR=19
 
