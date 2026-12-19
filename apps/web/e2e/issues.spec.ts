@@ -669,6 +669,9 @@ test('the quick create window: near the top, chips with S and P, readable in bot
     ).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(dialog).toBeVisible();
+    await expect(
+      page.getByRole('combobox', { name: 'Change status…' }),
+    ).toHaveCount(0);
     // A and 1: the first person of the project, here the one who created it.
     await expect(chip(dialog, 'Assignee')).toHaveAccessibleName(
       'Assignee: Unassigned',

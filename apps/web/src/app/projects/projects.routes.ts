@@ -25,11 +25,13 @@ export const projectsRoutes: Route[] = [
       import('./project-list.page').then((m) => m.ProjectListPage),
   },
   {
+    // The list, with the quick create window over it.
     path: 'new',
     title: pageTitle('projects.new'),
     canActivate: [instanceAdmin],
+    data: { create: true },
     loadComponent: () =>
-      import('./project-new.page').then((m) => m.ProjectNewPage),
+      import('./project-list.page').then((m) => m.ProjectListPage),
   },
   {
     // The page sets the title to the project's key and name once it loads.

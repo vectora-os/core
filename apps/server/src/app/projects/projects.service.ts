@@ -24,6 +24,7 @@ import {
 import {
   appUser,
   type Database,
+  department,
   departmentMember,
   project,
   projectMember,
@@ -518,6 +519,27 @@ export class ProjectsService {
         ),
       );
     this.logMemberChange(principal, projectId, userId, 'removed');
+  }
+
+  /**
+   * Whether a new project or department could take `key` (VX-ADR-37). Only someone who can create
+   * one may ask: the answer says that a project they cannot see exists.
+   */
+  async keyAvailable(principal: UserPrincipal, key: string): Promise<boolean> {
+    const creates =
+      authorize(principal, { action: 'project.create' }).allowed ||
+      authorize(principal, { action: 'department.create' }).allowed ||
+      Object.values(principal.departmentRoles).includes('owner');
+    if (!creates) throw apiError(HttpStatus.FORBIDDEN, 'NOT_ALLOWED');
+    for (const table of [project, department]) {
+      const rows = await this.db
+        .select({ id: table.id })
+        .from(table)
+        .where(eq(table.key, key))
+        .limit(1);
+      if (rows.length > 0) return false;
+    }
+    return true;
   }
 
   /**
