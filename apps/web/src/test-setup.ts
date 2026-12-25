@@ -28,3 +28,15 @@ for (const proto of [Range.prototype, Text.prototype] as object[]) {
   target.getBoundingClientRect ??= noBox;
   target.getClientRects ??= noRects;
 }
+
+// jsdom 31.1 drives animation frames with the global setTimeout, which a spec's fake timers replace:
+// Angular's zoneless scheduler then waits for a frame that never comes, and whenStable() hangs.
+// Frames run on the real timer, captured here before any spec fakes it, at about 60 per second.
+const realSetTimeout = globalThis.setTimeout;
+const realClearTimeout = globalThis.clearTimeout;
+window.requestAnimationFrame = (callback) =>
+  realSetTimeout(
+    () => callback(performance.now()),
+    1000 / 60,
+  ) as unknown as number;
+window.cancelAnimationFrame = (handle) => realClearTimeout(handle);
