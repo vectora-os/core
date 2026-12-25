@@ -286,6 +286,67 @@ test('[ puts the sidebar away, also after a reload', async ({ page }) => {
   await expect(nav).toBeVisible();
 });
 
+test('the shell is dense: sidebar entries of 32 px, a top bar of 52 px', async ({
+  page,
+}) => {
+  const nav = page.getByRole('navigation', { name: 'Main' });
+  const height = async (locator: Locator) =>
+    (await locator.boundingBox())?.height;
+  expect(await height(nav.getByRole('link', { name: 'Issues' }))).toBe(32);
+  expect(await height(page.getByRole('banner'))).toBe(52);
+  // WCAG 2.5.8: nothing to press in the shell is under 24 px.
+  const small = await page
+    .locator('aside, header')
+    .locator('a:visible, button:visible, summary:visible')
+    .evaluateAll((all) =>
+      all
+        .filter((e) => {
+          const { width, height } = e.getBoundingClientRect();
+          return width < 24 || height < 24;
+        })
+        .map((e) => e.outerHTML.slice(0, 120)),
+    );
+  expect(small).toEqual([]);
+  // 200 % zoom of a 1280 px window.
+  await page.setViewportSize({ width: 640, height: 360 });
+  expect(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    ),
+  ).toBeLessThanOrEqual(0);
+});
+
+for (const mode of ['light', 'dark'] as const) {
+  test(`the buttons of the shell say their name and key, ${mode} theme`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: mode });
+    const toggle = page.getByRole('button', { name: 'Sidebar', exact: true });
+    const tooltip = page.getByRole('tooltip');
+    await toggle.hover();
+    await expect(tooltip).toHaveText(/Show or hide the sidebar\s*\[/);
+    expect(await tooltip.evaluate(measureContrast)).toBeGreaterThanOrEqual(4.5);
+    // The pointer can move onto it.
+    await tooltip.hover();
+    await page.waitForTimeout(300);
+    await expect(tooltip).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(tooltip).toHaveCount(0);
+
+    // By keyboard, at the bottom of the window and at 320 px it stays inside.
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.getByRole('button', { name: 'Theme' }).focus();
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('button', { name: 'Sign out' })).toBeFocused();
+    await expect(tooltip).toHaveText('Sign out');
+    const box = await tooltip.boundingBox();
+    expect(box?.x).toBeGreaterThanOrEqual(0);
+    expect((box?.x ?? 0) + (box?.width ?? 999)).toBeLessThanOrEqual(320);
+  });
+}
+
 test('an unknown address shows the not-found page in the shell', async ({
   page,
 }) => {

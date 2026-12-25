@@ -2,3 +2,4 @@
 export * from './lib/theme/theme';
 export * from './lib/list/list';
 export * from './lib/list/bulk-bar';
+export * from './lib/tooltip/tooltip';

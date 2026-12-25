@@ -34,7 +34,7 @@ import {
   isShortcutsKey,
   isSidebarKey,
 } from './command-palette/shortcut';
-import { isTypingTarget } from '@vectora-os/ui';
+import { VecTooltip, isTypingTarget } from '@vectora-os/ui';
 import { NAV_GROUPS, type NavItem, sectionOf } from './navigation';
 import { NewCommands } from './new-menu/new-commands';
 import { NewMenu } from './new-menu/new-menu';
@@ -66,6 +66,7 @@ const CLOSE_TIMEOUT_MS = 2000;
     TuiButton,
     TuiIcon,
     TuiRoot,
+    VecTooltip,
   ],
   selector: 'vec-root',
   templateUrl: './app.html',

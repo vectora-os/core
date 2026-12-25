@@ -7,7 +7,12 @@ import {
   inject,
 } from '@angular/core';
 import { TuiButton } from '@taiga-ui/core';
-import { THEME_FAMILIES, themeName, type ThemeFamily } from '@vectora-os/ui';
+import {
+  THEME_FAMILIES,
+  VecTooltip,
+  themeName,
+  type ThemeFamily,
+} from '@vectora-os/ui';
 import {
   FAMILY_LABELS,
   MODE_LABELS,
@@ -22,7 +27,7 @@ import {
  */
 @Component({
   selector: 'vec-theme-menu',
-  imports: [TuiButton],
+  imports: [TuiButton, VecTooltip],
   templateUrl: './theme-menu.html',
   styleUrl: './theme-menu.less',
   changeDetection: ChangeDetectionStrategy.OnPush,

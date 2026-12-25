@@ -7,7 +7,7 @@
   tuiIconButton
   type="button"
   [attr.aria-label]="t('shell.theme')"
-  [attr.title]="
+  [vecTooltip]="
     t('shell.themeIs', {
       family: t(familyLabels[theme.family()]),
       mode: t(modeLabels[theme.mode()]).toLowerCase(),

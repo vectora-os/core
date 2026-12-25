@@ -36,7 +36,6 @@ export const uk: Catalog = {
   'theme.mode.dark': 'Темна',
   'theme.mode.system': 'Системна',
   'shell.sidebar': 'Бічна панель',
-  'shell.sidebarHint': 'Показати або сховати бічну панель ([)',
   'shortcuts.title': 'Клавіатурні скорочення',
   'shortcuts.search': 'Пошук скорочень',
   'shortcuts.close': 'Закрити скорочення',
