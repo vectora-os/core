@@ -400,7 +400,9 @@ test('S, P and A change all the selected issues; one changed meanwhile stays sel
   expect(other.status()).toBe(200);
 
   await page.keyboard.press('s');
-  await expect(page.getByRole('combobox')).toBeFocused();
+  await expect(
+    page.getByRole('combobox', { name: 'Change status…' }),
+  ).toBeFocused();
   await page.keyboard.type('todo');
   await page.keyboard.press('Enter');
   await expect(bar).toContainText('2 changed, 1 conflict');
@@ -419,7 +421,9 @@ test('S, P and A change all the selected issues; one changed meanwhile stays sel
   // With nothing selected the key is about the issue in focus.
   await link('One').focus();
   await page.keyboard.press('p');
-  await expect(page.getByRole('combobox')).toBeFocused();
+  await expect(
+    page.getByRole('combobox', { name: 'Set priority…' }),
+  ).toBeFocused();
   await page.keyboard.type('urg');
   await page.keyboard.press('Enter');
   await expect(
