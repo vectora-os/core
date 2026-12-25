@@ -7,6 +7,7 @@ import {
   CdkDropListGroup,
 } from '@angular/cdk/drag-drop';
 import { CdkScrollable } from '@angular/cdk/scrolling';
+import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
@@ -21,18 +22,22 @@ import {
   output,
   signal,
 } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { TuiButton, TuiDropdown, TuiIcon, TuiTextfield } from '@taiga-ui/core';
-import { TuiChevron, TuiDataListWrapper, TuiSelect } from '@taiga-ui/kit';
+import { TuiButton, TuiIcon } from '@taiga-ui/core';
 import {
   type Issue,
   type IssueStatus,
   type IssueStatusRef,
 } from '@vectora-os/contracts';
+import { isTypingTarget } from '@vectora-os/ui';
 import { errorCode, errorMessage } from '../auth/error-message';
+import { type PickerOption, VecPicker } from '../picker/picker';
 import { newIdempotencyKey } from '../projects/projects.api';
-import { PRIORITY_LABEL, STATUS_ICON } from './issue-display';
+import {
+  PRIORITY_LABEL,
+  STATUS_ICON,
+  STATUS_TYPE_LABEL,
+} from './issue-display';
 import { IssueInlineCreate } from './issue-inline-create';
 import { PriorityIcon } from './priority-icon';
 import { IssuesApi } from './issues.api';
@@ -43,8 +48,9 @@ type Direction = 'up' | 'down' | 'left' | 'right';
 
 /**
  * The board of a project's issues (VX-126): a column per status of the project, in its order (VX-130). A member moves an issue by
- * dragging its card, with `Shift` + `←` / `→` on a focused card, or with the status picker on the
- * card (a single-pointer alternative to dragging, WCAG 2.5.7). Every move is a change at the
+ * dragging its card (Escape puts it back), with `Shift` + `←` / `→` or `S` on a focused card, or with
+ * the status icon of the card, which opens a menu (a single-pointer alternative to dragging, WCAG
+ * 2.5.7). The last move can be undone, with the button or `Ctrl` / `⌘` + `Z` (VX-162). Every move is a change at the
  * version on screen; if someone changed the issue meanwhile, the card shows its latest state and
  * nothing is overwritten. The "+" of a column opens a line for new issues in its status.
  */
@@ -56,18 +62,14 @@ type Direction = 'up' | 'down' | 'left' | 'right';
     CdkDropList,
     CdkDropListGroup,
     CdkScrollable,
-    FormsModule,
     IssueInlineCreate,
     RouterLink,
     StatusLabel,
     TuiButton,
-    TuiChevron,
-    TuiDataListWrapper,
-    TuiDropdown,
     TuiIcon,
-    TuiSelect,
-    TuiTextfield,
+    VecPicker,
   ],
+  host: { '(document:keydown)': 'onDocumentKeydown($event)' },
   template: `
     <!-- cdkScrollable: dragging near the edge scrolls the board to the columns beyond it. -->
     <div class="board" cdkDropListGroup cdkScrollable>
@@ -128,6 +130,8 @@ type Direction = 'up' | 'down' | 'left' | 'right';
               <li
                 class="card"
                 cdkDrag
+                (cdkDragEnded)="dragging = false"
+                (cdkDragStarted)="onDragStarted()"
                 [attr.aria-busy]="saving().has(issue.id)"
                 [attr.data-issue]="issue.key"
                 [cdkDragData]="issue"
@@ -142,46 +146,38 @@ type Direction = 'up' | 'down' | 'left' | 'right';
                     />
                     {{ t(priorityLabel[issue.priority]) }}
                   </span>
+                  @if (canEdit()) {
+                    <!-- A press here picks a status, without dragging; it must not start a drag. -->
+                    <vec-picker
+                      class="card-status"
+                      shortcut="S"
+                      [busy]="saving().has(issue.id)"
+                      [emptyText]="t('common.nothingFound')"
+                      [label]="t('board.statusOf', { key: issue.key })"
+                      [optionTemplate]="statusOption"
+                      [options]="statusOptions()"
+                      [placeholder]="t('picker.status')"
+                      [triggerTemplate]="statusMark"
+                      [value]="shownStatus(issue).id"
+                      (mousedown)="$event.stopPropagation()"
+                      (picked)="pickStatus(issue, $event)"
+                      (touchstart)="$event.stopPropagation()"
+                    />
+                  }
                 </div>
                 <a
                   class="card-title"
                   [attr.aria-keyshortcuts]="
-                    canEdit() ? 'Shift+ArrowLeft Shift+ArrowRight' : null
+                    canEdit() ? 'S Shift+ArrowLeft Shift+ArrowRight' : null
                   "
                   [routerLink]="['/issues', issue.key]"
                   (keydown)="onCardKeydown($event, issue)"
                   >{{ issue.title }}</a
                 >
                 <div class="card-bottom">
-                  <span class="assignee">{{ assignee(issue) }}</span>
-                  @if (canEdit()) {
-                    <!-- Pressing here picks a status; it must not start a drag. -->
-                    <tui-textfield
-                      class="card-status"
-                      tuiChevron
-                      tuiTextfieldSize="s"
-                      [content]="statusOption"
-                      [stringify]="statusName"
-                      [tuiTextfieldCleaner]="false"
-                      (mousedown)="$event.stopPropagation()"
-                      (touchstart)="$event.stopPropagation()"
-                    >
-                      <input
-                        tuiSelect
-                        [attr.aria-label]="
-                          t('board.statusOf', { key: issue.key })
-                        "
-                        [disabled]="saving().has(issue.id)"
-                        [ngModel]="shownStatus(issue)"
-                        (ngModelChange)="move(issue, $event, false)"
-                      />
-                      <tui-data-list-wrapper
-                        *tuiDropdown
-                        [itemContent]="statusOption"
-                        [items]="choices()"
-                      />
-                    </tui-textfield>
-                  }
+                  <span class="assignee" [title]="assignee(issue)">{{
+                    assignee(issue)
+                  }}</span>
                 </div>
               </li>
             } @empty {
@@ -201,15 +197,49 @@ type Direction = 'up' | 'down' | 'left' | 'right';
           ><kbd>Shift</kbd><kbd>←</kbd><kbd>→</kbd
           >{{ t('hint.moveIssue') }}</span
         >
+        <span><kbd>S</kbd>{{ t('hint.setStatus') }}</span>
       }
       <span><kbd>Enter</kbd>{{ t('hint.open') }}</span>
     </p>
-    @if (message(); as text) {
-      <p class="board-message" role="status">{{ text }}</p>
-    }
-    <ng-template #statusOption let-status>
-      @if (status) {
+    <div class="board-message" [class.board-message_shown]="message()">
+      <p class="board-text" role="status">{{ message() }}</p>
+      @if (message()) {
+        @if (undoable() && canEdit()) {
+          <button
+            appearance="flat"
+            aria-keyshortcuts="Control+Z Meta+Z"
+            size="xs"
+            tuiButton
+            type="button"
+            (click)="undo()"
+          >
+            {{ t('board.undo') }}
+            <kbd aria-hidden="true" class="button-kbd">Ctrl Z</kbd>
+          </button>
+        }
+        <button
+          appearance="flat-grayscale"
+          iconStart="@tui.x"
+          size="xs"
+          tuiIconButton
+          type="button"
+          [attr.aria-label]="t('common.close')"
+          (click)="message.set('')"
+        ></button>
+      }
+    </div>
+    <ng-template #statusOption let-option>
+      @if (statusOf(option.id); as status) {
         <vec-status-label [status]="status" />
+      }
+    </ng-template>
+    <ng-template #statusMark let-option>
+      @if (statusOf(option.id); as status) {
+        <tui-icon
+          aria-hidden="true"
+          [class]="'status-icon status_' + status.color"
+          [icon]="statusIcon[status.type]"
+        />
       }
     </ng-template>
   `,
@@ -226,6 +256,7 @@ export class IssueBoard {
   private readonly pending = inject(PendingTasks);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
+  private readonly document = inject(DOCUMENT);
 
   readonly issues = input.required<readonly Issue[]>();
   /** The columns to show, in order: the status filter, or every status of the project. */
@@ -256,6 +287,16 @@ export class IssueBoard {
   );
   protected readonly saving = computed(() => new Set(this.moving().keys()));
   protected readonly message = signal('');
+  /** The last move, while its message is on screen: where the issue came from. */
+  private undoNext = false;
+  private readonly lastMove = signal<{
+    /** As the server answered: the list on the page may still be a step behind. */
+    issue: Issue;
+    from: IssueStatusRef;
+  } | null>(null);
+  protected readonly undoable = computed(
+    () => this.message() !== '' && this.lastMove() !== null,
+  );
 
   protected readonly columns = computed(() => {
     const moving = this.moving();
@@ -286,12 +327,60 @@ export class IssueBoard {
     return this.emails().get(issue.assigneeId) ?? this.t('issue.formerMember');
   }
 
+  protected dragging = false;
+  private dragCancelled = false;
+
+  protected onDragStarted(): void {
+    this.dragging = true;
+    this.dragCancelled = false;
+  }
+
+  protected onDocumentKeydown(event: KeyboardEvent): void {
+    if (this.dragging && event.key === 'Escape') {
+      event.preventDefault();
+      this.dragCancelled = true;
+      // CDK has no way to give a drag up: the button is let go, and the drop is ignored.
+      this.document.dispatchEvent(new MouseEvent('mouseup'));
+      return;
+    }
+    if (
+      event.code === 'KeyZ' &&
+      (event.ctrlKey || event.metaKey) &&
+      !event.shiftKey &&
+      !event.altKey &&
+      !isTypingTarget(event.target) &&
+      (this.undoable() || this.saving().size > 0) &&
+      this.canEdit()
+    ) {
+      event.preventDefault();
+      // Pressed before the server answered the move: undone as soon as it has.
+      if (this.saving().size > 0) this.undoNext = true;
+      else this.undo();
+    }
+  }
+
   protected dropped(event: CdkDragDrop<IssueStatus, IssueStatus, Issue>): void {
-    if (event.previousContainer === event.container) return;
+    if (this.dragCancelled || event.previousContainer === event.container) {
+      return;
+    }
     this.move(event.item.data, event.container.data);
   }
 
-  protected readonly statusName = (s: IssueStatusRef) => s.name;
+  protected readonly statusOptions = computed<PickerOption[]>(() =>
+    this.choices().map((s) => ({
+      id: s.id,
+      label: s.name,
+      keywords: this.t(STATUS_TYPE_LABEL[s.type]),
+    })),
+  );
+  protected statusOf(id: string): IssueStatusRef | undefined {
+    return this.choices().find((s) => s.id === id);
+  }
+
+  protected pickStatus(issue: Issue, id: string): void {
+    const status = this.statusOf(id);
+    if (status) this.move(issue, status);
+  }
 
   /** The status a card shows, as one of the picker's items: where it is moving to, or where it is. */
   protected shownStatus(issue: Issue): IssueStatusRef {
@@ -301,6 +390,15 @@ export class IssueBoard {
 
   protected onCardKeydown(event: KeyboardEvent, issue: Issue): void {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.code === 'KeyS' && !event.shiftKey && !event.repeat) {
+      const picker = this.host.nativeElement.querySelector<HTMLElement>(
+        `[data-issue="${CSS.escape(issue.key)}"] .card-status button`,
+      );
+      if (!picker) return;
+      event.preventDefault();
+      picker.click();
+      return;
+    }
     const direction = (
       {
         ArrowUp: 'up',
@@ -365,15 +463,16 @@ export class IssueBoard {
    * Moves an issue to another status: the card moves at once, the server gets the change at the
    * version on screen. Focus stays with the card when the keyboard moved it.
    */
-  protected move(issue: Issue, status: IssueStatusRef, keepFocus = true): void {
+  protected move(issue: Issue, status: IssueStatusRef): void {
+    this.lastMove.set(null);
+    this.undoNext = false;
     if (status.id === issue.status.id || this.saving().has(issue.id)) return;
+    const from = issue.status;
     this.message.set('');
     this.moving.update((m) => new Map(m).set(issue.id, status));
-    if (keepFocus) {
-      afterNextRender(() => this.focusCard(issue.key), {
-        injector: this.injector,
-      });
-    }
+    afterNextRender(() => this.focusCard(issue.key), {
+      injector: this.injector,
+    });
     this.pending.run(async () => {
       try {
         const updated = await this.api.update(
@@ -382,6 +481,7 @@ export class IssueBoard {
           newIdempotencyKey(),
         );
         this.changed.emit(updated);
+        this.lastMove.set({ issue: updated, from });
         this.message.set(
           this.t('board.moved', {
             key: updated.key,
@@ -408,8 +508,21 @@ export class IssueBoard {
           next.delete(issue.id);
           return next;
         });
+        if (this.undoNext && this.saving().size === 0) {
+          this.undoNext = false;
+          this.undo();
+        }
       }
     });
+  }
+
+  /** Back to where the last move took it from, at the version it has now. */
+  protected undo(): void {
+    const last = this.lastMove();
+    if (!last) return;
+    const shown = this.issues().find((i) => i.id === last.issue.id);
+    const newer = shown && shown.version > last.issue.version;
+    this.move(newer ? shown : last.issue, last.from);
   }
 
   /** Someone changed the issue meanwhile: show what is saved now, overwrite nothing. */

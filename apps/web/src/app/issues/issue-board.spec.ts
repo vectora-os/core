@@ -247,21 +247,114 @@ describe('IssueBoard', () => {
   it('shows a viewer no pickers and moves nothing', async () => {
     const { api } = setup();
     const { root, card } = await render(false);
-    expect(root.querySelector('[tuiSelect]')).toBeNull();
+    expect(root.querySelector('vec-picker')).toBeNull();
     card('VX-1')?.focus();
     press(card('VX-1'), 'ArrowRight', true);
     expect(api.update).not.toHaveBeenCalled();
     expect(text(root)).not.toContain('move the issue');
   });
 
-  it('offers a status picker on each card, named after the issue', async () => {
-    setup();
-    const { root } = await render();
-    const picker = root.querySelector<HTMLInputElement>(
-      '[data-issue="VX-3"] input[tuiSelect]',
+  it('has the status as an icon that opens its menu, with a press or S', async () => {
+    const { api } = setup();
+    const { fixture, root, card, column } = await render();
+    const button = root.querySelector<HTMLButtonElement>(
+      '[data-issue="VX-3"] .card-status button',
     );
-    expect(picker?.getAttribute('aria-label')).toBe('Status of VX-3');
-    expect(picker?.value).toBe('In progress');
+    expect(button?.getAttribute('aria-label')).toBe(
+      'Status of VX-3: In progress',
+    );
+    // The column says the word; the full name of the person is one hover away.
+    expect(text(button)).toBe('');
+    expect(
+      root
+        .querySelector('[data-issue="VX-3"] .assignee')
+        ?.getAttribute('title'),
+    ).toBe('Unassigned');
+
+    card('VX-3')?.focus();
+    card('VX-3')?.dispatchEvent(
+      new KeyboardEvent('keydown', { code: 'KeyS', key: 's', bubbles: true }),
+    );
+    await fixture.whenStable();
+    const option = [
+      ...document.querySelectorAll<HTMLElement>('tui-dropdown [role="option"]'),
+    ].find((o) => text(o).startsWith('Done'));
+    option?.click();
+    await fixture.whenStable();
+    expect(api.update.mock.calls[0]?.[1]).toEqual({
+      statusId: S.done.id,
+      expectedVersion: 1,
+    });
+    expect(column('Done')).toBeDefined();
+  });
+
+  it('undoes the last move at the new version, with the button or Ctrl+Z', async () => {
+    const { api } = setup();
+    const { fixture, root, card } = await render();
+    const undo = () =>
+      [...root.querySelectorAll('button')].find((b) =>
+        text(b).startsWith('Undo'),
+      );
+    const ctrlZ = () =>
+      document.dispatchEvent(
+        new KeyboardEvent('keydown', { code: 'KeyZ', ctrlKey: true }),
+      );
+    ctrlZ();
+    expect(api.update).not.toHaveBeenCalled();
+    press(card('VX-1'), 'ArrowRight', true);
+    await fixture.whenStable();
+    undo()?.click();
+    await fixture.whenStable();
+    ctrlZ();
+    await fixture.whenStable();
+    expect(api.update.mock.calls.map(([, r]) => r)).toEqual([
+      { statusId: S.in_progress.id, expectedVersion: 1 },
+      { statusId: S.todo.id, expectedVersion: 2 },
+      { statusId: S.in_progress.id, expectedVersion: 3 },
+    ]);
+    root
+      .querySelector<HTMLButtonElement>('.board-message [aria-label="Close"]')
+      ?.click();
+    await fixture.whenStable();
+    expect(undo()).toBeUndefined();
+  });
+
+  it('Ctrl+Z before the server answered waits for it, and undoes then', async () => {
+    const { api } = setup();
+    const { fixture, card, column } = await render();
+    press(card('VX-1'), 'ArrowRight', true);
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', { code: 'KeyZ', ctrlKey: true }),
+    );
+    expect(api.update).toHaveBeenCalledOnce();
+    await fixture.whenStable();
+    expect(api.update.mock.calls[1]?.[1]).toEqual({
+      statusId: S.todo.id,
+      expectedVersion: 2,
+    });
+    expect(column('Todo')?.contains(card('VX-1'))).toBe(true);
+  });
+
+  it('Escape gives a drag up: the drop moves nothing', async () => {
+    const { api } = setup();
+    const { fixture } = await render();
+    const board = fixture.componentInstance.board() as unknown as {
+      onDragStarted(): void;
+      dropped(e: Partial<CdkDragDrop<IssueStatus, IssueStatus, Issue>>): void;
+    };
+    const event = {
+      previousContainer: { data: S.todo },
+      container: { data: S.done },
+      item: { data: issue(2, 'todo') },
+    } as unknown as CdkDragDrop<IssueStatus, IssueStatus, Issue>;
+    board.onDragStarted();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    board.dropped(event);
+    expect(api.update).not.toHaveBeenCalled();
+    board.onDragStarted();
+    board.dropped(event);
+    expect(api.update).toHaveBeenCalledOnce();
+    await fixture.whenStable();
   });
 
   describe('new issues in a column', () => {

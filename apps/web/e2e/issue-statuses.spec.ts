@@ -208,11 +208,11 @@ test('an owner adds, reorders from the keyboard, renames and deletes statuses; t
       .getByRole('region', { name: /^QA/ })
       .locator(`[data-issue="${key}-1"]`),
   ).toBeVisible();
-  // The card's picker shows the status with the icon of its type, not only its name.
-  await expect(card.locator('.card-status vec-status-label')).toHaveText('QA');
+  // The card has the icon of the status; the column says its name.
   await expect(
-    card.locator('.card-status vec-status-label tui-icon'),
+    card.getByRole('button', { name: `Status of ${key}-1: QA` }),
   ).toBeVisible();
+  await expect(card.locator('.card-status tui-icon')).toBeVisible();
 
   // The issue's history keeps the deleted status's name.
   await page.goto(`/issues/${key}-1`);
