@@ -33,8 +33,26 @@ export function renderMarkdown(
   }).replace(TASK_BOX, (_, checked: string | undefined) =>
     checked
       ? `<span class="task task_done" role="img" aria-label="${labels.done}">✓</span>`
-      : `<span class="task" role="img" aria-label="${labels.notDone}">○</span>`,
+      : `<span class="task" role="img" aria-label="${labels.notDone}"></span>`,
   );
+}
+
+/**
+ * The text of each ticked item in an element of its own, to strike through: the item itself also holds
+ * the list below it, whose items may still be open.
+ */
+function wrapDone(root: ParentNode): void {
+  for (const box of root.querySelectorAll('li .task_done')) {
+    const text = document.createElement('span');
+    text.className = 'task-text';
+    let next = box.nextSibling;
+    while (next && !(next instanceof Element && next.matches('ul, ol'))) {
+      const node = next;
+      next = node.nextSibling;
+      text.append(node);
+    }
+    box.after(text);
+  }
 }
 
 /**
@@ -68,6 +86,7 @@ export class VecMarkdown {
           }),
         ) ?? '';
       this.host.innerHTML = html;
+      wrapDone(this.host);
       const seen = ++this.renders;
       if (this.host.querySelector('pre > code[class*="language-"]')) {
         void import('./code-highlight').then(({ highlightCode }) => {

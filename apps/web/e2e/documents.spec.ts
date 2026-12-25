@@ -387,6 +387,45 @@ test('the editor formats from the keyboard, as in Linear', async ({ page }) => {
   expect(await page.evaluate(() => 'pwned' in window)).toBe(false);
 });
 
+test('a checklist is read as boxes without bullets, the ticked text struck through', async ({
+  page,
+}) => {
+  const project = await createProject(page, 'Checks');
+  const key = await createDocument(
+    page,
+    project,
+    'Checks',
+    '- [x] shipped\n  - [ ] announced\n- [ ] measured\n\n- plain',
+  );
+  await page.goto(`/documents/${key}`);
+  const article = page.getByRole('article');
+  const item = (text: string) =>
+    article.getByRole('listitem').filter({ hasText: text }).last();
+  const css = (text: string, property: string) =>
+    item(text).evaluate(
+      (el, p) => getComputedStyle(el).getPropertyValue(p),
+      property,
+    );
+  await expect(item('measured')).toBeVisible();
+  expect(await css('measured', 'list-style-type')).toBe('none');
+  expect(await css('measured', 'line-height')).toBe('24px');
+  expect(await css('plain', 'list-style-type')).toBe('disc');
+  await expect(
+    item('measured').getByRole('img', { name: 'Not done' }),
+  ).toBeVisible();
+  const done = article.locator('.task-text');
+  await expect(done).toHaveText('shipped');
+  expect(await done.evaluate(measureContrast)).toBeGreaterThanOrEqual(4.5);
+  // Text starts where it does in a plain list.
+  const x = (text: string) =>
+    article.getByText(text, { exact: true }).evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return range.getBoundingClientRect().x;
+    });
+  expect(Math.abs((await x('shipped')) - (await x('plain')))).toBeLessThan(8);
+});
+
 test('Tab leaves the editor', async ({ page }) => {
   await page.goto('/documents/new');
   await editor(page).focus();
