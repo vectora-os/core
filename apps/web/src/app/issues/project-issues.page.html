@@ -164,9 +164,11 @@
   [canEdit]="canCreate()"
   [emails]="emails()"
   [issues]="issues()"
+  [projectKey]="p.key"
   [allStatuses]="projectStatuses()"
   [statuses]="statuses().length ? statuses() : projectStatuses()"
   (changed)="onBoardChanged($event)"
+  (created)="onBoardCreated($event)"
 />
 @if (nextBefore() !== null) {
 <div class="more">

@@ -175,6 +175,7 @@ export const uk: Catalog = {
   'issues.all': 'Усі',
   'issues.showAll': 'Показати всі',
   'issues.showAllIssues': 'Показати всі задачі',
+  'issues.newWithStatus': 'Нова задача: {status}',
   'issues.created': 'Створено {key}',
   'issues.createdHidden': 'Створено {key}. Її приховує фільтр за статусом.',
   'issues.emptyFiltered': 'Немає задач із цим статусом',

@@ -170,6 +170,7 @@ export const en = {
   'issues.all': 'All',
   'issues.showAll': 'Show all',
   'issues.showAllIssues': 'Show all issues',
+  'issues.newWithStatus': 'New issue in {status}',
   'issues.created': '{key} created',
   'issues.createdHidden': '{key} created. The status filter hides it.',
   'issues.emptyFiltered': 'No issues with this status',
