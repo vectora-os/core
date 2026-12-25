@@ -5,8 +5,12 @@
   <a class="skip-link" href="#main" (click.prevent)="main.focus()">
     {{ t('shell.skip') }}
   </a>
-  <div class="layout">
-    <aside class="sidebar">
+  <div
+    class="layout"
+    [class.layout_wide]="shell.sidebarCollapsed()"
+    [class.layout_help]="shell.shortcutsOpen()"
+  >
+    <aside #sidebar class="sidebar" id="sidebar">
       <div class="sidebar-head">
         <a class="brand" routerLink="/">
           <!-- The mark (docs/assets/vectora-mark.svg, copied by the build) as a mask, painted in the
@@ -81,6 +85,20 @@
 
     <div class="content">
       <header class="topbar">
+        <button
+          #sidebarToggle
+          appearance="flat-grayscale"
+          aria-controls="sidebar"
+          aria-keyshortcuts="["
+          iconStart="@tui.panel-left"
+          size="s"
+          tuiIconButton
+          type="button"
+          [attr.aria-expanded]="!shell.sidebarCollapsed()"
+          [attr.aria-label]="t('shell.sidebar')"
+          [attr.title]="t('shell.sidebarHint')"
+          (click)="shell.toggleSidebar()"
+        ></button>
         <nav class="breadcrumbs" [attr.aria-label]="t('nav.breadcrumb')">
           <ol class="crumbs">
             @if (section(); as current) { @if (current.group) {
@@ -121,6 +139,14 @@
         <router-outlet />
       </main>
     </div>
+    @defer (when shell.shortcutsOpen()) { @if (shell.shortcutsOpen()) {
+    <vec-shortcuts-panel
+      #shortcuts
+      class="shortcuts"
+      [url]="url()"
+      (closed)="closeShortcuts()"
+    />
+    } }
   </div>
   @defer (when paletteLoaded()) {
   <vec-command-palette [(open)]="paletteOpen" />

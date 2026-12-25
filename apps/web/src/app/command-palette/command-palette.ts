@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { I18n } from '../i18n/i18n';
 import { LOCALES, LOCALE_NAMES } from '@vectora-os/i18n';
+import { DOCUMENT } from '@angular/common';
 import {
   ApplicationRef,
   ChangeDetectionStrategy,
@@ -30,8 +31,10 @@ import {
 } from 'rxjs';
 import { TuiDataList, TuiDialog, TuiIcon } from '@taiga-ui/core';
 import { THEME_FAMILIES } from '@vectora-os/ui';
+import { dialogsClosed } from '../issues/dialog-focus';
 import { STATUS_ICON } from '../issues/issue-display';
 import { NAV_ITEMS } from '../navigation';
+import { ShellState } from '../shell-state';
 import { NewCommands } from '../new-menu/new-commands';
 import {
   FAMILY_LABELS,
@@ -71,6 +74,8 @@ export class CommandPalette {
   private readonly theme = inject(ThemeService);
   private readonly injector = inject(Injector);
   private readonly app = inject(ApplicationRef);
+  private readonly document = inject(DOCUMENT);
+  private readonly shell = inject(ShellState);
   // The dialog content is this component's template rendered through Taiga's portal; queries see it.
   private readonly queryInput =
     viewChild<ElementRef<HTMLInputElement>>('queryInput');
@@ -100,6 +105,27 @@ export class CommandPalette {
       icon: item.icon,
       run: () => void this.router.navigate(['/', item.path]),
     })),
+    {
+      id: 'shell:shortcuts',
+      label: this.t('shortcuts.title'),
+      icon: '@tui.keyboard',
+      shortcut: '?',
+      // The closing palette gives focus back first; the panel then takes it from there.
+      run: () =>
+        void dialogsClosed(this.document).then(() =>
+          this.shell.openShortcuts(),
+        ),
+    },
+    {
+      id: 'shell:sidebar',
+      label: this.t('shortcuts.sidebar'),
+      icon: '@tui.panel-left',
+      shortcut: '[',
+      run: () =>
+        void dialogsClosed(this.document).then(() =>
+          this.shell.toggleSidebar(),
+        ),
+    },
     {
       id: 'theme:toggle',
       label: this.theme.dark()

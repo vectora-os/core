@@ -11,6 +11,43 @@
   font-family: var(--font-sans);
 }
 
+// Put away with `[`: out of sight and out of the tab order.
+.layout_wide {
+  grid-template-columns: minmax(0, 1fr);
+
+  .sidebar {
+    display: none;
+  }
+}
+
+// The shortcuts beside the page where a list still has room for its columns, over it elsewhere.
+.layout_help {
+  grid-template-columns: 15rem minmax(0, 1fr) 22.5rem;
+
+  &.layout_wide {
+    grid-template-columns: minmax(0, 1fr) 22.5rem;
+  }
+}
+
+@media (max-width: 89.9625em) {
+  .layout_help {
+    grid-template-columns: 15rem minmax(0, 1fr);
+
+    &.layout_wide {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  .shortcuts {
+    position: fixed;
+    z-index: 2;
+    inset-block: 0;
+    inset-inline-end: 0;
+    inline-size: min(22.5rem, 100%);
+    box-shadow: var(--shadow-md);
+  }
+}
+
 // ── Sidebar ──────────────────────────────────────────────────────────────────
 
 .sidebar {
@@ -346,7 +383,8 @@
 // ── Narrow screens: the sidebar becomes a bar on top ─────────────────────────
 
 @media (max-width: 47.9625em) {
-  .layout {
+  .layout,
+  .layout_help {
     grid-template-columns: minmax(0, 1fr);
   }
 

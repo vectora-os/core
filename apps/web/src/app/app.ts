@@ -6,10 +6,13 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  ElementRef,
   computed,
   effect,
   inject,
   signal,
+  untracked,
+  viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import {
@@ -26,11 +29,17 @@ import { ProjectTree } from './departments/project-tree';
 import { TuiButton, TuiIcon, TuiRoot } from '@taiga-ui/core';
 import { CommandPalette } from './command-palette/command-palette';
 import { PageCommands } from './command-palette/page-commands';
-import { isPaletteShortcut } from './command-palette/shortcut';
+import {
+  isPaletteShortcut,
+  isShortcutsKey,
+  isSidebarKey,
+} from './command-palette/shortcut';
 import { isTypingTarget } from '@vectora-os/ui';
 import { NAV_GROUPS, type NavItem, sectionOf } from './navigation';
 import { NewCommands } from './new-menu/new-commands';
 import { NewMenu } from './new-menu/new-menu';
+import { ShellState } from './shell-state';
+import { ShortcutsPanel } from './shortcuts/shortcuts-panel';
 import { ThemeService } from './theme';
 import { ThemeMenu } from './theme-menu/theme-menu';
 
@@ -52,6 +61,7 @@ const CLOSE_TIMEOUT_MS = 2000;
     ProjectTree,
     RouterLink,
     RouterOutlet,
+    ShortcutsPanel,
     ThemeMenu,
     TuiButton,
     TuiIcon,
@@ -87,7 +97,7 @@ export class App {
   private readonly newCommands = inject(NewCommands);
   private readonly pageCommands = inject(PageCommands);
   protected readonly navGroups = NAV_GROUPS;
-  private readonly url = toSignal(
+  protected readonly url = toSignal(
     this.router.events.pipe(
       filter((event) => event instanceof NavigationEnd),
       map((event) => event.urlAfterRedirects),
@@ -109,6 +119,16 @@ export class App {
     () => this.user()?.email.charAt(0).toUpperCase() ?? '',
   );
 
+  protected readonly shell = inject(ShellState);
+  private readonly sidebar = viewChild<ElementRef<HTMLElement>>('sidebar');
+  private readonly sidebarToggle = viewChild('sidebarToggle', {
+    read: ElementRef<HTMLElement>,
+  });
+  private readonly shortcuts = viewChild('shortcuts', {
+    read: ElementRef<HTMLElement>,
+  });
+  private readonly main = viewChild<ElementRef<HTMLElement>>('main');
+
   /** The palette's code loads on first use (`@defer`), not with the initial bundle. */
   protected readonly paletteLoaded = signal(false);
   protected readonly paletteOpen = signal(false);
@@ -120,12 +140,29 @@ export class App {
   constructor() {
     // Created with the shell, so `data-theme` follows the user's choice from the first render.
     inject(ThemeService);
+    // The sidebar takes focus away with it: the button that brings it back gets it.
+    effect(() => {
+      if (!this.shell.sidebarCollapsed()) return;
+      const sidebar = untracked(this.sidebar)?.nativeElement;
+      if (sidebar?.contains(this.document.activeElement)) {
+        untracked(this.sidebarToggle)?.nativeElement.focus();
+      }
+    });
     effect(() => {
       if (!this.paletteOpen()) {
         this.restoreFocusAfterClose();
       }
     });
     inject(DestroyRef).onDestroy(() => clearTimeout(this.restoreTimer));
+  }
+
+  /** Focus goes back where it was, unless the user has moved it out of the panel since. */
+  protected closeShortcuts(): void {
+    const inside = this.shortcuts()?.nativeElement.contains(
+      this.document.activeElement,
+    );
+    const before = this.shell.closeShortcuts();
+    if (inside) (before ?? this.main()?.nativeElement)?.focus();
   }
 
   protected openPalette(): void {
@@ -163,7 +200,7 @@ export class App {
   protected onDocumentKeydown(event: KeyboardEvent): void {
     if (this.bare() !== false) return;
     if (!isPaletteShortcut(event)) {
-      this.onNewKey(event);
+      this.onPlainKey(event);
       return;
     }
     event.preventDefault();
@@ -175,15 +212,15 @@ export class App {
   }
 
   /**
-   * `N` and a letter create something from any page (docs/ux.md §1). The shell listens before the
-   * page does, so the letter after `N` is not the page's own shortcut too.
+   * `N` and a letter create something from any page, `?` lists the shortcuts, `[` puts the sidebar
+   * away (docs/ux.md §1). The shell listens before the page does, so the letter after `N` is not the
+   * page's own shortcut too.
    */
-  private onNewKey(event: KeyboardEvent): void {
+  private onPlainKey(event: KeyboardEvent): void {
     if (
       event.ctrlKey ||
       event.metaKey ||
       event.altKey ||
-      event.shiftKey ||
       event.repeat ||
       event.defaultPrevented ||
       isTypingTarget(event.target) ||
@@ -191,7 +228,19 @@ export class App {
     ) {
       return;
     }
-    if (this.newCommands.onKey(event.code)) event.preventDefault();
+    if (this.runPlainKey(event)) event.preventDefault();
+  }
+
+  private runPlainKey(event: KeyboardEvent): boolean {
+    const open = this.shell.shortcutsOpen();
+    if (isShortcutsKey(event) && !open) this.shell.openShortcuts();
+    else if (open && (isShortcutsKey(event) || event.key === 'Escape')) {
+      this.closeShortcuts();
+    } else if (event.shiftKey) return false;
+    else if (this.newCommands.onKey(event.code)) return true;
+    else if (isSidebarKey(event)) this.shell.toggleSidebar();
+    else return false;
+    return true;
   }
 
   /**

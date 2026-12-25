@@ -16,6 +16,7 @@ import { AuthService } from './auth/auth.service';
 import { HARD_NAVIGATE } from './auth/hard-navigate';
 import { DepartmentsApi } from './departments/departments.api';
 import { PageCommands } from './command-palette/page-commands';
+import { SHORTCUTS } from './shortcuts/shortcuts';
 import { type Found, PaletteSearch } from './command-palette/palette-search';
 import { IssuesApi } from './issues/issues.api';
 import { NAV_ITEMS } from './navigation';
@@ -260,6 +261,110 @@ describe('App shell', () => {
     const focused = document.activeElement;
     expect(focused?.getAttribute('role')).toBe('option');
     expect(focused?.textContent).toContain('Go to Knowledge');
+  });
+
+  describe('the shortcuts panel and the sidebar', () => {
+    const press = (target: EventTarget, init: KeyboardEventInit) =>
+      target.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          bubbles: true,
+          cancelable: true,
+          ...init,
+        }),
+      );
+    const HELP = { code: 'Slash', key: '?', shiftKey: true };
+    const BRACKET = { code: 'BracketLeft', key: '[' };
+
+    it('? opens the shortcuts with a search; Escape closes and gives focus back', async () => {
+      const { fixture, root } = await render('/settings');
+      const panel = () => root.querySelector('vec-shortcuts-panel');
+      const link = root.querySelector<HTMLElement>('a.crumb-link');
+      link?.focus();
+      press(link as HTMLElement, HELP);
+      await fixture.whenStable();
+      await vi.waitFor(() => expect(panel()).not.toBeNull());
+      const field = panel()?.querySelector('input') as HTMLInputElement;
+      await vi.waitFor(() => expect(document.activeElement).toBe(field));
+      expect(panel()?.querySelector('h3')?.textContent).toBe('Anywhere');
+
+      field.value = 'undo ctrl';
+      field.dispatchEvent(new Event('input'));
+      await fixture.whenStable();
+      expect(
+        [...(panel()?.querySelectorAll('li') ?? [])].map((li) =>
+          li.textContent?.replace(/\s+/g, ' ').trim(),
+        ),
+      ).toEqual(['Undo the last move Ctrl Z ⌘ Z']);
+      // Typed in the field, ? and [ are text.
+      press(field, HELP);
+      press(field, BRACKET);
+      field.value = 'zzz';
+      field.dispatchEvent(new Event('input'));
+      await fixture.whenStable();
+      expect(panel()?.textContent).toContain('Nothing found for “zzz”');
+      expect(root.querySelector('.layout_wide')).toBeNull();
+
+      press(field, { key: 'Escape' });
+      await fixture.whenStable();
+      expect(panel()).toBeNull();
+      expect(document.activeElement).toBe(link);
+    });
+
+    it('leaves focus where the user has put it since', async () => {
+      const { fixture, root } = await render('/settings');
+      press(document.body, HELP);
+      await fixture.whenStable();
+      await vi.waitFor(() =>
+        expect(document.activeElement?.tagName).toBe('INPUT'),
+      );
+      const link = root.querySelector<HTMLElement>('a.crumb-link');
+      link?.focus();
+      press(link as HTMLElement, { key: 'Escape' });
+      await fixture.whenStable();
+      expect(root.querySelector('vec-shortcuts-panel')).toBeNull();
+      expect(document.activeElement).toBe(link);
+    });
+
+    it('[ puts the sidebar away and the browser remembers it', async () => {
+      const { fixture, root } = await render('/settings');
+      const toggle = () =>
+        root.querySelector<HTMLElement>('[aria-controls="sidebar"]');
+      expect(toggle()?.getAttribute('aria-expanded')).toBe('true');
+      const inSidebar = root.querySelector<HTMLElement>('aside a.nav-link');
+      inSidebar?.focus();
+      press(inSidebar as HTMLElement, BRACKET);
+      await fixture.whenStable();
+      expect(toggle()?.getAttribute('aria-expanded')).toBe('false');
+      expect(root.querySelector('.layout_wide')).not.toBeNull();
+      // Its links are gone with it.
+      expect(document.activeElement).toBe(toggle());
+      expect(localStorage.getItem('vecSidebarCollapsed')).toBe('true');
+
+      toggle()?.click();
+      await fixture.whenStable();
+      expect(toggle()?.getAttribute('aria-expanded')).toBe('true');
+      expect(localStorage.getItem('vecSidebarCollapsed')).toBe('false');
+    });
+
+    it('starts without the sidebar when it was put away before', async () => {
+      localStorage.setItem('vecSidebarCollapsed', 'true');
+      const { root } = await render('/settings');
+      expect(root.querySelector('.layout_wide')).not.toBeNull();
+    });
+
+    it('lists every key the palette shows', async () => {
+      const { fixture } = await render('/settings');
+      press(document.body, { code: 'KeyK', key: 'k', ctrlKey: true });
+      await fixture.whenStable();
+      const listed = SHORTCUTS.flatMap((s) => s.shortcuts).flatMap(
+        (s) => s.keys,
+      );
+      const shown = [...document.querySelectorAll('tui-dialog kbd')].map(
+        (k) => k.textContent?.trim() ?? '',
+      );
+      expect(shown).toEqual(expect.arrayContaining(['?', '[']));
+      for (const key of shown) expect(listed).toContain(key);
+    });
   });
 
   describe('finding issues and documents from the palette', () => {
