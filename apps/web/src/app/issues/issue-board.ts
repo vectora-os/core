@@ -287,8 +287,10 @@ export class IssueBoard {
   );
   protected readonly saving = computed(() => new Set(this.moving().keys()));
   protected readonly message = signal('');
-  /** The last move, while its message is on screen: where the issue came from. */
   private undoNext = false;
+  /** A move asked for while the issue's last one was on its way. */
+  private waiting: { id: string; status: IssueStatusRef } | null = null;
+  /** The last move, while its message is on screen: where the issue came from. */
   private readonly lastMove = signal<{
     /** As the server answered: the list on the page may still be a step behind. */
     issue: Issue;
@@ -354,8 +356,12 @@ export class IssueBoard {
     ) {
       event.preventDefault();
       // Pressed before the server answered the move: undone as soon as it has.
-      if (this.saving().size > 0) this.undoNext = true;
-      else this.undo();
+      if (this.saving().size > 0) {
+        this.undoNext = true;
+        this.waiting = null;
+      } else {
+        this.undo();
+      }
     }
   }
 
@@ -420,7 +426,7 @@ export class IssueBoard {
 
   /** Shift + ← / →: to the column beside, if there is one and the user may move issues. */
   private moveBeside(issue: Issue, step: -1 | 1): void {
-    if (!this.canEdit() || this.saving().has(issue.id)) return;
+    if (!this.canEdit()) return;
     const shown = this.columns().map((c) => c.status);
     const current = (this.moving().get(issue.id) ?? issue.status).id;
     const at = shown.findIndex((s) => s.id === current);
@@ -466,7 +472,16 @@ export class IssueBoard {
   protected move(issue: Issue, status: IssueStatusRef): void {
     this.lastMove.set(null);
     this.undoNext = false;
-    if (status.id === issue.status.id || this.saving().has(issue.id)) return;
+    if (this.saving().has(issue.id)) {
+      // Moved on before the server answered the last move: this one follows it, at its version.
+      this.waiting = { id: issue.id, status };
+      this.moving.update((m) => new Map(m).set(issue.id, status));
+      afterNextRender(() => this.focusCard(issue.key), {
+        injector: this.injector,
+      });
+      return;
+    }
+    if (status.id === issue.status.id) return;
     const from = issue.status;
     this.message.set('');
     this.moving.update((m) => new Map(m).set(issue.id, status));
@@ -508,6 +523,13 @@ export class IssueBoard {
           next.delete(issue.id);
           return next;
         });
+        const waiting = this.waiting;
+        if (waiting?.id === issue.id) {
+          this.waiting = null;
+          // Only on top of a move that was saved; a refused one has its message.
+          const saved = this.lastMove()?.issue;
+          if (saved?.id === issue.id) this.move(saved, waiting.status);
+        }
         if (this.undoNext && this.saving().size === 0) {
           this.undoNext = false;
           this.undo();
