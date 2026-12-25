@@ -2,6 +2,7 @@
 import { I18n } from '../i18n/i18n';
 import { LOCALES, LOCALE_NAMES } from '@vectora-os/i18n';
 import {
+  ApplicationRef,
   ChangeDetectionStrategy,
   Component,
   ElementRef,
@@ -47,6 +48,7 @@ export class CommandPalette {
   private readonly router = inject(Router);
   private readonly theme = inject(ThemeService);
   private readonly injector = inject(Injector);
+  private readonly app = inject(ApplicationRef);
   // The dialog content is this component's template rendered through Taiga's portal; queries see it.
   private readonly queryInput =
     viewChild<ElementRef<HTMLInputElement>>('queryInput');
@@ -181,6 +183,9 @@ export class CommandPalette {
   }
 
   protected focusList(): void {
+    // ↓ right after typing: the list on screen is still the one before it, and its options are about
+    // to go, focus with them. Render first.
+    this.app.tick();
     const list = this.list()?.nativeElement as HTMLElement | undefined;
     list?.querySelector<HTMLElement>('[tuiOption]')?.focus();
   }

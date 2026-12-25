@@ -237,6 +237,24 @@ describe('App shell', () => {
     row.remove();
   });
 
+  it('keeps focus in the palette when ↓ comes right after typing, before a render', async () => {
+    const { fixture } = await render();
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', { code: 'KeyK', key: 'k', ctrlKey: true }),
+    );
+    await fixture.whenStable();
+    const field = document.querySelector<HTMLInputElement>('tui-dialog input');
+    if (!field) throw new Error('No field');
+    field.value = 'knowledge';
+    field.dispatchEvent(new Event('input'));
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+    await fixture.whenStable();
+    // Not an option of the list before it was filtered, which is gone by now.
+    const focused = document.activeElement;
+    expect(focused?.getAttribute('role')).toBe('option');
+    expect(focused?.textContent).toContain('Go to Knowledge');
+  });
+
   describe('creating from any page', () => {
     const PROJECT = {
       id: '0b6f3c1e-7a52-4d8e-9f1a-3c5e7b9d1f20',
