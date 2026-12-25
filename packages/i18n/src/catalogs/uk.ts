@@ -437,7 +437,6 @@ export const uk: Catalog = {
   'project.saveFailed': 'Не вдалося зберегти зміни.',
   'project.key': 'Ключ проєкту',
   'project.saved': 'Зміни збережено.',
-  'project.edit': 'Редагування проєкту',
   'project.conflict':
     'Хтось змінив цей проєкт, поки ви його редагували. Оновіть його, щоб побачити останню версію, і внесіть зміну ще раз.',
   'project.reload': 'Оновити',
@@ -569,6 +568,11 @@ export const uk: Catalog = {
   'department.page': 'Департамент',
   'department.loading': 'Завантаження департаменту',
   'department.loadFailed': 'Не вдалося завантажити департамент.',
+  'department.saveFailed': 'Не вдалося зберегти зміни.',
+  'department.reloadFailed': 'Не вдалося оновити департамент.',
+  'department.conflict':
+    'Хтось змінив цей департамент, поки ви його редагували. Оновіть його, щоб побачити останню версію, і внесіть зміну ще раз.',
+  'department.reload': 'Оновити',
   'department.notFound': 'Департамент не знайдено',
   'department.notFoundText': 'Його не існує або ви не маєте в ньому ролі.',
   'department.back': 'До департаментів',

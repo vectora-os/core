@@ -424,7 +424,6 @@ export const en = {
   'project.saveFailed': 'Could not save the changes.',
   'project.key': 'Project key',
   'project.saved': 'Changes saved.',
-  'project.edit': 'Edit project',
   'project.conflict':
     'Someone changed this project while you were editing. Reload it to see the latest version, then make your change again.',
   'project.reload': 'Reload',
@@ -548,6 +547,11 @@ export const en = {
   'department.page': 'Department',
   'department.loading': 'Loading the department',
   'department.loadFailed': 'Could not load the department.',
+  'department.saveFailed': 'Could not save the changes.',
+  'department.reloadFailed': 'Could not reload the department.',
+  'department.conflict':
+    'Someone changed this department while you were editing. Reload it to see the latest version, then make your change again.',
+  'department.reload': 'Reload',
   'department.notFound': 'Department not found',
   'department.notFoundText': 'It does not exist or you have no role in it.',
   'department.back': 'Back to Departments',

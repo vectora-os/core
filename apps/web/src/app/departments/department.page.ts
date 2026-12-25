@@ -10,6 +10,7 @@ import {
   input,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -19,21 +20,25 @@ import type {
   IssueCounts,
   Project,
   ProjectMember,
+  UpdateDepartmentRequest,
 } from '@vectora-os/contracts';
 import { VecList, VecListPrimary, VecListRow } from '@vectora-os/ui';
-import { errorMessage } from '../auth/error-message';
+import { errorCode, errorMessage } from '../auth/error-message';
 import { PageCommands } from '../command-palette/page-commands';
 import { NewSpaceDialog } from '../projects/new-space-dialog';
 import { I18n } from '../i18n/i18n';
 import { ROLE_LABEL } from '../projects/role-label';
-import { ProjectsApi } from '../projects/projects.api';
+import { IdempotentAttempt, ProjectsApi } from '../projects/projects.api';
+import { SpaceHeading, type SpaceChange } from '../projects/space-heading';
+import { Workspace } from './workspace';
 import { DepartmentsApi } from './departments.api';
 import { IssueProgress } from './issue-progress';
 import { pageShortcut } from './page-shortcut';
 
 /**
  * `/departments/:departmentRef` (its key, such as `ENG`, or its UUID): the department's projects
- * with their progress, and its members (VX-133). An owner creates projects here.
+ * with their progress, and its members (VX-133). An owner creates projects here and changes the
+ * name and description in place (VX-173).
  */
 @Component({
   selector: 'vec-department-page',
@@ -41,6 +46,7 @@ import { pageShortcut } from './page-shortcut';
     NewSpaceDialog,
     IssueProgress,
     RouterLink,
+    SpaceHeading,
     TuiButton,
     TuiIcon,
     TuiLink,
@@ -89,17 +95,14 @@ import { pageShortcut } from './page-shortcut';
       @default {
         @if (department(); as d) {
           <header class="page-header">
-            <div class="page-heading">
-              <p class="eyebrow eyebrow_key">
-                <span class="visually-hidden">{{
-                  t('department.key')
-                }}</span>&ngsp;{{ d.key }}
-              </p>
-              <h1 class="title">{{ d.name }}</h1>
-              @if (d.description) {
-                <p class="lead description">{{ d.description }}</p>
-              }
-            </div>
+            <vec-space-heading
+              [canEdit]="isOwner()"
+              [description]="d.description"
+              [keyLabel]="t('department.key')"
+              [name]="d.name"
+              [save]="saveChange"
+              [spaceKey]="d.key"
+            />
             @if (isOwner()) {
               <a
                 appearance="primary"
@@ -114,6 +117,37 @@ import { pageShortcut } from './page-shortcut';
               </a>
             }
           </header>
+          @if (conflict()) {
+            <div
+              appearance="warning"
+              class="alert"
+              role="alert"
+              size="m"
+              tuiNotification
+            >
+              {{ t('department.conflict') }}
+              <button
+                appearance="secondary"
+                size="s"
+                tuiButton
+                type="button"
+                (click)="reload()"
+              >
+                {{ t('department.reload') }}
+              </button>
+            </div>
+          }
+          @if (saveError(); as message) {
+            <div
+              appearance="negative"
+              class="alert"
+              role="alert"
+              size="m"
+              tuiNotification
+            >
+              {{ message }}
+            </div>
+          }
           <div class="project-layout">
             <section class="panel" aria-labelledby="projects-title">
               <div class="panel-header">
@@ -223,6 +257,9 @@ export class DepartmentPage {
   private readonly pending = inject(PendingTasks);
   private readonly title = inject(Title);
   private readonly router = inject(Router);
+  private readonly workspace = inject(Workspace);
+  private readonly heading = viewChild(SpaceHeading);
+  private readonly attempt = new IdempotentAttempt();
 
   /** Bound from the route parameter (withComponentInputBinding). */
   readonly departmentRef = input.required<string>();
@@ -232,6 +269,8 @@ export class DepartmentPage {
     'loading' | 'not-found' | 'error' | 'ready'
   >('loading');
   protected readonly loadError = signal('');
+  protected readonly conflict = signal(false);
+  protected readonly saveError = signal<string | null>(null);
   protected readonly department = signal<Department | null>(null);
   protected readonly members = signal<ProjectMember[]>([]);
   protected readonly projects = signal<Project[]>([]);
@@ -284,16 +323,13 @@ export class DepartmentPage {
         this.api.progress(),
       ]);
       if (ref !== this.departmentRef()) return;
-      this.department.set(department);
+      this.show(department);
       this.members.set(members);
       this.projects.set(
         projects.filter((p) => p.department?.id === department.id),
       );
       this.progress.set(progress);
       this.state.set('ready');
-      this.title.setTitle(
-        this.t('page.title', { page: `${department.key} ${department.name}` }),
-      );
       if (ref !== department.key) {
         void this.router
           .navigate(['/departments', department.key], { replaceUrl: true })
@@ -314,6 +350,65 @@ export class DepartmentPage {
       );
       this.state.set('error');
     }
+  }
+
+  /** The name or the description, changed in place, at the version on screen. */
+  protected readonly saveChange = async (
+    change: SpaceChange,
+  ): Promise<boolean> => {
+    const d = this.department();
+    if (!d || this.conflict()) return false;
+    const request: UpdateDepartmentRequest = {
+      ...change,
+      expectedVersion: d.version,
+    };
+    this.saveError.set(null);
+    try {
+      const updated = await this.api.update(
+        d.id,
+        request,
+        this.attempt.keyFor(request),
+      );
+      this.attempt.done();
+      this.show(updated);
+      void this.workspace.refresh();
+      return true;
+    } catch (error) {
+      if (errorCode(error) === 'VERSION_CONFLICT') {
+        this.conflict.set(true);
+      } else {
+        this.saveError.set(
+          errorMessage(this.t, error, this.t('department.saveFailed')),
+        );
+      }
+      return false;
+    }
+  };
+
+  /** After a version conflict: the latest department, the field closed; the change is made again. */
+  protected reload(): void {
+    this.pending.run(async () => {
+      const d = this.department();
+      if (!d) return;
+      try {
+        this.show(await this.api.get(d.id));
+        this.conflict.set(false);
+        this.saveError.set(null);
+        this.heading()?.close('name');
+        this.heading()?.close('description');
+      } catch (error) {
+        this.saveError.set(
+          errorMessage(this.t, error, this.t('department.reloadFailed')),
+        );
+      }
+    });
+  }
+
+  private show(department: Department): void {
+    this.department.set(department);
+    this.title.setTitle(
+      this.t('page.title', { page: `${department.key} ${department.name}` }),
+    );
   }
 
   private create(): void {

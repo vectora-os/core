@@ -53,18 +53,30 @@ test('an admin creates a project, finds it in the list, opens and renames it', a
   await expect(item).toContainText('Created by the e2e smoke');
   await item.getByRole('link', { name: 'Smoke project' }).click();
 
-  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  // The name changes in place (VX-173): a click turns it into a field, Enter saves.
+  await page
+    .getByRole('heading', { level: 1 })
+    .getByRole('button', { name: 'Smoke project' })
+    .click();
   const name = page.getByRole('textbox', { name: 'Name' });
   await expect(name).toBeFocused();
   await name.fill('Renamed smoke project');
-  await page.getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByRole('status')).toHaveText('Changes saved.');
+  await name.press('Enter');
   await expect(
     page.getByRole('heading', {
       level: 1,
       name: 'Renamed smoke project',
     }),
   ).toBeVisible();
+  await expect(name).toBeHidden();
+  // So does the description: leaving the field saves it.
+  await page.getByRole('button', { name: 'Created by the e2e smoke' }).click();
+  const description = page.getByRole('textbox', { name: 'Description' });
+  await expect(description).toBeFocused();
+  await description.fill('Changed in place');
+  await page.keyboard.press('Control+Enter');
+  await expect(description).toBeHidden();
+  await expect(page.getByText('Changed in place')).toBeVisible();
 
   await page.reload();
   await expect(
