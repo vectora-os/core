@@ -160,11 +160,15 @@ test('an issue moves from the keyboard, by dragging and with the picker; it stay
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(column(page, 'Todo')).toContainText('By picker');
   await expect(card(page, `${key}-3`).getByRole('link')).toBeFocused();
+  // The menu before this one has finished closing.
+  await expect(page.getByRole('option')).toHaveCount(0);
   await page.keyboard.press('s');
   await page.getByRole('option', { name: 'Canceled' }).click();
   await expect(column(page, 'Canceled')).toContainText('By picker');
   await page.keyboard.press('Control+z');
   await expect(column(page, 'Todo')).toContainText('By picker');
+  // The menu before this one has finished closing.
+  await expect(page.getByRole('option')).toHaveCount(0);
   await page.keyboard.press('s');
   await page.getByRole('option', { name: 'In review' }).click();
   await expect(column(page, 'In review')).toContainText('By picker');
