@@ -189,6 +189,10 @@ test('the command palette works from the keyboard', async ({ page }) => {
   const query = dialog.getByLabel('Type a command');
   await expect(query).toBeFocused();
 
+  expect(
+    (await dialog.getByRole('option').first().boundingBox())?.height,
+  ).toBeGreaterThanOrEqual(36);
+
   await query.fill('knowledge');
   await expect(dialog.getByRole('option')).toHaveText(['Go to Knowledge']);
   await page.keyboard.press('Enter');
@@ -365,8 +369,8 @@ for (const family of THEME_FAMILIES) {
       await expect(dialog.getByLabel('Type a command')).toBeFocused();
       await settle(page);
       await check(
-        'dialog heading',
-        dialog.getByRole('heading', { name: 'Command palette' }),
+        'palette option icon',
+        dialog.locator('.command-icon').first(),
       );
       await check('option', dialog.getByRole('option').first());
       await page.keyboard.press('ArrowDown');
@@ -424,7 +428,8 @@ test('a new issue from a project page starts in that project', async ({
   });
   expect(reply.status()).toBe(201);
   await page.goto(`/projects/${key}`);
-  await expect(page.getByRole('button', { name: 'New…' })).toBeVisible();
+  // What the user may create is known once the projects of the sidebar are.
+  await expect(page.locator('vec-project-tree a').first()).toBeVisible();
   await page.keyboard.press('n');
   await page.keyboard.press('i');
   await expect(page).toHaveURL(new RegExp(`/issues\\?project=${key}$`));

@@ -38,3 +38,12 @@
   margin-block-start: 12vh;
   padding: var(--space-5) var(--space-6) var(--space-4);
 }
+
+/* The command palette (VX-159): 640 px, its field always at the same place, whatever it finds. */
+:root tui-dialog[data-appearance~='palette'][data-size] {
+  inline-size: min(40rem, 100%);
+  align-self: flex-start;
+  margin-block-start: 15vh;
+  padding: 0;
+  overflow: hidden;
+}

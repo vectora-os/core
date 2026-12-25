@@ -5,6 +5,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { TuiRoot, provideTaiga } from '@taiga-ui/core';
 import type { Issue, UpdateIssueRequest } from '@vectora-os/contracts';
+import { PageCommands } from '../command-palette/page-commands';
 import { IssueList } from './issue-list';
 import { IssuesApi } from './issues.api';
 import { S, STATUSES, STATUS_PROJECT_ID, ref } from './statuses.testing';
@@ -177,6 +178,38 @@ describe('IssueList: changing the selection', () => {
     await pick(ANA.email);
     expect(sent(api)).toEqual([
       ['id-2', { assigneeId: ANA.userId, expectedVersion: 1 }],
+    ]);
+  });
+
+  it('tells the palette about the issue in focus, and changes that one', async () => {
+    const { api, host, press, pick, link, fixture, selected } = await setup();
+    const pages = TestBed.inject(PageCommands);
+    expect(pages.subjectFor(document.body)).toBeNull();
+    await press(1, 'KeyX');
+    link(2)?.focus();
+    const subject = pages.subjectFor(document.activeElement);
+    expect([subject?.key, subject?.title]).toEqual(['VX-2', 'Issue 2']);
+    expect(subject?.commands.map((c) => [c.label, c.shortcut])).toEqual([
+      ['Open', 'Enter'],
+      ['Change status…', 'S'],
+      ['Set priority…', 'P'],
+      ['Assign to…', 'A'],
+      ['Copy key', undefined],
+    ]);
+    subject?.commands[2]?.run();
+    await vi.waitFor(() =>
+      expect(document.querySelector('tui-dropdown')).not.toBeNull(),
+    );
+    expect(selected()).toEqual(['VX-2']);
+    await pick('Low');
+    expect(sent(api)).toEqual([
+      ['id-2', { priority: 'low', expectedVersion: 1 }],
+    ]);
+    host.canEdit.set(false);
+    await fixture.whenStable();
+    expect(pages.subjectFor(link(3))?.commands.map((c) => c.label)).toEqual([
+      'Open',
+      'Copy key',
     ]);
   });
 

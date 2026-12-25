@@ -1,43 +1,72 @@
 <ng-template
-  [tuiDialogOptions]="{ label: t('palette.title'), size: 's' }"
+  let-id="id"
+  [tuiDialogOptions]="{
+    appearance: 'taiga palette',
+    closable: false,
+    size: 'm',
+  }"
   [(tuiDialog)]="open"
 >
-  <tui-textfield class="query">
-    <label tuiLabel for="vec-palette-query">{{ t('palette.query') }}</label>
+  <!-- The field says what this is; the name is for screen readers. -->
+  <h2 class="visually-hidden" [id]="id">{{ t('palette.title') }}</h2>
+  @if (subject(); as s) {
+  <div class="subject">
+    <span class="subject-key">{{ s.key }}</span>
+    <span class="subject-title">{{ s.title }}</span>
+    <button
+      class="subject-forget"
+      type="button"
+      [attr.aria-label]="t('palette.forget', { key: s.key })"
+      (click)="forgetSubject()"
+    >
+      <tui-icon aria-hidden="true" icon="@tui.x" />
+    </button>
+  </div>
+  }
+  <div class="query">
+    <tui-icon aria-hidden="true" class="query-icon" icon="@tui.search" />
     <input
       #queryInput
-      id="vec-palette-query"
       autocomplete="off"
-      tuiInput
+      class="query-field"
+      type="text"
+      [attr.aria-label]="t('palette.query')"
+      [placeholder]="t('palette.query')"
       [value]="query()"
       (input)="onQuery($event)"
       (keydown.arrowDown.prevent)="focusList()"
+      (keydown.backspace)="onBackspace()"
       (keydown.enter.prevent)="onEnter($event)"
     />
-  </tui-textfield>
+  </div>
+  @if (matches().length > 0) {
   <tui-data-list
     #list
+    class="commands"
     [attr.aria-label]="t('palette.commands')"
-    size="l"
-    [emptyContent]="empty"
+    size="s"
   >
     @for (command of matches(); track command.id) {
     <button
+      class="command"
       tuiOption
       type="button"
       [attr.aria-keyshortcuts]="ariaKey(command)"
       (click)="run(command)"
     >
-      <tui-icon [icon]="command.icon" />
-      {{ command.label }} @if (command.shortcut) {
+      <tui-icon class="command-icon" [icon]="command.icon" />
+      <span class="command-label">{{ command.label }}</span>&ngsp; @if
+      (command.shortcut) {
       <kbd class="shortcut" aria-hidden="true">{{ command.shortcut }}</kbd>
       }
     </button>
     }
   </tui-data-list>
-</ng-template>
-
-<!-- Taiga renders its empty state in the tertiary text colour, which is below AA on the dialog. -->
-<ng-template #empty>
-  <span class="empty">{{ t('palette.empty') }}</span>
+  } @else {
+  <p class="empty" role="status">
+    {{ t('palette.empty') }}<br /><span class="empty-hint"
+      >{{ t('palette.emptyHint') }}</span
+    >
+  </p>
+  }
 </ng-template>

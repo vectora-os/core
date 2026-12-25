@@ -31,6 +31,8 @@ import {
 } from '@vectora-os/contracts';
 import { isTypingTarget } from '@vectora-os/ui';
 import { errorCode, errorMessage } from '../auth/error-message';
+import { PageCommands } from '../command-palette/page-commands';
+import { subjectCommands } from '../command-palette/subject-commands';
 import { type PickerOption, VecPicker } from '../picker/picker';
 import { newIdempotencyKey } from '../projects/projects.api';
 import {
@@ -310,6 +312,29 @@ export class IssueBoard {
     }));
   });
 
+  constructor() {
+    const { copyKey, open, properties } = subjectCommands();
+    inject(PageCommands).registerSubject((focused) => {
+      const key = focused?.closest('[data-issue]')?.getAttribute('data-issue');
+      const issue =
+        focused && this.host.nativeElement.contains(focused)
+          ? this.issues().find((i) => i.key === key)
+          : undefined;
+      if (!issue) return null;
+      return {
+        key: issue.key,
+        title: issue.title,
+        commands: [
+          open(issue),
+          ...(this.canEdit()
+            ? properties(() => this.openStatus(issue), ['status'])
+            : []),
+          copyKey(issue.key, (text) => this.message.set(text)),
+        ],
+      };
+    });
+  }
+
   protected toggleCreate(statusId: string): void {
     if (this.creatingIn() === statusId) this.closeCreate();
     else this.creatingIn.set(statusId);
@@ -397,12 +422,7 @@ export class IssueBoard {
   protected onCardKeydown(event: KeyboardEvent, issue: Issue): void {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.code === 'KeyS' && !event.shiftKey && !event.repeat) {
-      const picker = this.host.nativeElement.querySelector<HTMLElement>(
-        `[data-issue="${CSS.escape(issue.key)}"] .card-status button`,
-      );
-      if (!picker) return;
-      event.preventDefault();
-      picker.click();
+      if (this.openStatus(issue)) event.preventDefault();
       return;
     }
     const direction = (
@@ -422,6 +442,15 @@ export class IssueBoard {
       return;
     }
     this.moveFocus(issue, direction);
+  }
+
+  /** The status menu of a card; `false` when it has none. */
+  private openStatus(issue: Issue): boolean {
+    const button = this.host.nativeElement.querySelector<HTMLElement>(
+      `[data-issue="${CSS.escape(issue.key)}"] .card-status button`,
+    );
+    button?.click();
+    return button !== null;
   }
 
   /** Shift + ← / →: to the column beside, if there is one and the user may move issues. */

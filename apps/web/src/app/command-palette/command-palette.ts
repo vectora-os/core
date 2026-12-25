@@ -16,14 +16,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { Router } from '@angular/router';
-import {
-  TuiDataList,
-  TuiDialog,
-  TuiIcon,
-  TuiInput,
-  TuiLabel,
-  TuiTextfield,
-} from '@taiga-ui/core';
+import { TuiDataList, TuiDialog, TuiIcon } from '@taiga-ui/core';
 import { THEME_FAMILIES } from '@vectora-os/ui';
 import { NAV_ITEMS } from '../navigation';
 import { NewCommands } from '../new-menu/new-commands';
@@ -34,7 +27,7 @@ import {
   ThemeService,
 } from '../theme';
 import { filterCommands, type PaletteCommand } from './commands';
-import { PageCommands } from './page-commands';
+import { type CommandSubject, PageCommands } from './page-commands';
 
 /**
  * A dialog that filters commands as you type. Enter runs the first match, the arrow keys move through
@@ -43,7 +36,7 @@ import { PageCommands } from './page-commands';
  */
 @Component({
   selector: 'vec-command-palette',
-  imports: [TuiDataList, TuiDialog, TuiIcon, TuiInput, TuiLabel, TuiTextfield],
+  imports: [TuiDataList, TuiDialog, TuiIcon],
   templateUrl: './command-palette.html',
   styleUrl: './command-palette.less',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -65,7 +58,11 @@ export class CommandPalette {
   private readonly pageCommands = inject(PageCommands);
   private readonly newCommands = inject(NewCommands);
 
+  /** What the palette was opened on; Backspace in the empty field lets it go. */
+  protected readonly subject = signal<CommandSubject | null>(null);
+
   private readonly commands = computed<readonly PaletteCommand[]>(() => [
+    ...(this.subject()?.commands ?? []),
     ...this.pageCommands.commands(),
     // The page's own "New …" is above already, with its own key.
     ...this.newCommands
@@ -128,6 +125,7 @@ export class CommandPalette {
       if (this.open()) {
         untracked(() => {
           this.query.set('');
+          this.subject.set(this.pageCommands.subject());
           this.focusQueryOnOpen();
         });
       }
@@ -156,6 +154,15 @@ export class CommandPalette {
   protected ariaKey(command: PaletteCommand): string | null {
     const key = command.shortcut;
     return key && !key.includes(' ') ? key.toLowerCase() : null;
+  }
+
+  protected onBackspace(): void {
+    if (this.query() === '') this.forgetSubject();
+  }
+
+  protected forgetSubject(): void {
+    this.subject.set(null);
+    this.queryInput()?.nativeElement.focus();
   }
 
   protected onQuery(event: Event): void {

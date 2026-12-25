@@ -53,11 +53,11 @@ import { isTypingTarget } from '@vectora-os/ui';
 import { AuthService } from '../auth/auth.service';
 import { errorCode, errorMessage } from '../auth/error-message';
 import { PageCommands } from '../command-palette/page-commands';
+import { subjectCommands } from '../command-palette/subject-commands';
 
 import { VecMarkdown } from '../markdown/markdown';
 import { IdempotentAttempt, ProjectsApi } from '../projects/projects.api';
 import { IssueConflictDialog } from './conflict-dialog';
-import { dialogsClosed } from './dialog-focus';
 import { IssueRelations, RELATION_KINDS } from './issue-relations';
 import {
   PRIORITY_LABEL,
@@ -287,58 +287,43 @@ export class IssuePage {
       .pipe(takeUntilDestroyed())
       .subscribe(([field, change]) => this.saveProperty(field, change));
 
-    inject(PageCommands).register(
-      computed(() => {
-        const issue = this.issue();
-        if (!issue || !this.canEdit()) return [];
-        return [
+    const { after, properties, copyKey } = subjectCommands();
+    inject(PageCommands).registerSubject(() => {
+      const issue = this.issue();
+      if (!issue || this.state() !== 'ready') return null;
+      const { key, title } = issue;
+      const copy = copyKey(key, (text) => this.announcement.set(text));
+      if (!this.canEdit()) return { key, title, commands: [copy] };
+      return {
+        key,
+        title,
+        commands: [
+          ...properties((property) => this.focusPicker(property)),
           {
             id: 'issue:edit',
-            label: this.t('issue.command.edit', { key: issue.key }),
+            label: this.t('issue.command.edit', { key }),
             icon: '@tui.pencil',
             shortcut: 'E',
-            run: () => this.afterPalette(() => this.editTitle()),
-          },
-          {
-            id: 'issue:status',
-            label: this.t('issue.command.status', { key: issue.key }),
-            icon: '@tui.circle-dot',
-            shortcut: 'S',
-            run: () => this.afterPalette(() => this.focusPicker('status')),
-          },
-          {
-            id: 'issue:priority',
-            label: this.t('issue.command.priority', { key: issue.key }),
-            icon: '@tui.signal-high',
-            shortcut: 'P',
-            run: () => this.afterPalette(() => this.focusPicker('priority')),
+            run: after(() => this.editTitle()),
           },
           {
             id: 'issue:relate',
-            label: this.t('issue.command.relate', { key: issue.key }),
+            label: this.t('issue.command.relate', { key }),
             icon: '@tui.link',
             shortcut: 'R',
-            run: () =>
-              this.afterPalette(() => this.relationsBlock()?.focusAdd()),
+            run: after(() => this.relationsBlock()?.focusAdd()),
           },
           {
             id: 'issue:link',
-            label: this.t('links.command.document', { key: issue.key }),
+            label: this.t('links.command.document', { key }),
             icon: '@tui.file-text',
             shortcut: 'L',
-            run: () =>
-              this.afterPalette(() => this.documentLinks()?.focusAdd()),
+            run: after(() => this.documentLinks()?.focusAdd()),
           },
-          {
-            id: 'issue:assign',
-            label: this.t('issue.command.assign', { key: issue.key }),
-            icon: '@tui.user-round',
-            shortcut: 'A',
-            run: () => this.afterPalette(() => this.focusPicker('assignee')),
-          },
-        ];
-      }),
-    );
+          copy,
+        ],
+      };
+    });
     inject(DestroyRef).onDestroy(() => this.conflictOpen.set(false));
     effect(() => {
       const editor = this.descriptionEditor();
@@ -643,14 +628,6 @@ export class IssuePage {
       },
       { emitEvent: false },
     );
-  }
-
-  /**
-   * A palette command runs while the palette is closing; Taiga gives focus back to where it was once
-   * the dialog leaves, so the command moves focus only after that.
-   */
-  private afterPalette(action: () => void): void {
-    void dialogsClosed(this.document).then(action);
   }
 
   /** `S`, `P`, `A` and the palette open a property's menu, with its field focused. */

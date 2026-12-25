@@ -32,6 +32,11 @@ import {
   isTypingTarget,
 } from '@vectora-os/ui';
 import { errorCode } from '../auth/error-message';
+import { PageCommands } from '../command-palette/page-commands';
+import {
+  type IssueProperty,
+  subjectCommands,
+} from '../command-palette/subject-commands';
 import { I18n } from '../i18n/i18n';
 import { type PickerOption, VecPicker } from '../picker/picker';
 import { IdempotentAttempt } from '../projects/projects.api';
@@ -308,6 +313,32 @@ export class IssueList {
     effect(() => {
       if (this.selectedIssues().length === 0) this.bulkResult.set('');
     });
+    const { copyKey, open, properties } = subjectCommands();
+    inject(PageCommands).registerSubject((focused) => {
+      const id = focused
+        ?.closest<HTMLElement>('[data-issue]')
+        ?.getAttribute('data-issue');
+      const issue =
+        focused && this.host.contains(focused)
+          ? this.issues().find((i) => i.key === id)
+          : undefined;
+      if (!issue) return null;
+      return {
+        key: issue.key,
+        title: issue.title,
+        commands: [
+          open(issue),
+          ...(this.canChange()
+            ? properties((property) => {
+                // The chip names this issue: it alone is changed, whatever else was selected.
+                this.rows()?.select([issue.id]);
+                this.openPicker(property);
+              })
+            : []),
+          copyKey(issue.key, (text) => this.announced.emit(text)),
+        ],
+      };
+    });
   }
 
   protected clearSelection(): void {
@@ -329,19 +360,27 @@ export class IssueList {
     ) {
       return;
     }
+    const property = (
+      { KeyS: 'status', KeyP: 'priority', KeyA: 'assignee' } as const
+    )[event.code];
+    if (property && this.openPicker(property)) event.preventDefault();
+  }
+
+  /** The picker for the selection, or for the issue in focus; `false` when there is none. */
+  private openPicker(property: IssueProperty): boolean {
     const picker = {
-      KeyS: this.statusPicker,
-      KeyP: this.priorityPicker,
-      KeyA: this.assigneePicker,
-    }[event.code];
+      status: this.statusPicker,
+      priority: this.priorityPicker,
+      assignee: this.assigneePicker,
+    }[property];
     const list = this.rows();
-    if (!picker || !list) return;
+    if (!list) return false;
     const active = list.active();
     if (list.selected().length === 0 && active) list.select([active]);
-    if (list.selected().length === 0) return;
-    event.preventDefault();
+    if (list.selected().length === 0) return false;
     // The bar comes with the selection.
     afterNextRender(() => picker()?.openMenu(), { injector: this.injector });
+    return true;
   }
 
   protected change(change: Change): void {

@@ -32,8 +32,8 @@ import { map } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
 import { errorCode, errorMessage } from '../auth/error-message';
 import { PageCommands } from '../command-palette/page-commands';
+import { subjectCommands } from '../command-palette/subject-commands';
 import { I18n } from '../i18n/i18n';
-import { dialogsClosed } from '../issues/dialog-focus';
 import { VecMarkdown } from '../markdown/markdown';
 import { IdempotentAttempt, ProjectsApi } from '../projects/projects.api';
 import {
@@ -188,37 +188,43 @@ export class DocumentPage implements MayLeave {
         }
       });
     });
-    inject(PageCommands).register(
-      computed(() => {
-        const document = this.document();
-        if (!document || !this.canEdit() || this.editing() || this.old()) {
-          return [];
-        }
-        const { key } = document;
-        return [
+    const { after, copyKey } = subjectCommands();
+    inject(PageCommands).registerSubject(() => {
+      const document = this.document();
+      if (!document || this.state() !== 'ready') return null;
+      const { key, title } = document;
+      const copy = copyKey(key, (text) => this.announcement.set(text));
+      if (!this.canEdit() || this.editing() || this.old()) {
+        return { key, title, commands: [copy] };
+      }
+      return {
+        key,
+        title,
+        commands: [
           {
             id: 'document:edit',
             label: this.t('issue.command.edit', { key }),
             icon: '@tui.pencil',
             shortcut: 'E',
-            run: () => this.afterPalette(() => this.edit()),
+            run: after(() => this.edit()),
           },
           {
             id: 'document:link',
             label: this.t('links.command.issue', { key }),
             icon: '@tui.link',
             shortcut: 'L',
-            run: () => this.afterPalette(() => this.links()?.focusAdd()),
+            run: after(() => this.links()?.focusAdd()),
           },
+          copy,
           {
             id: 'document:delete',
             label: this.t('document.command.delete', { key }),
             icon: '@tui.trash-2',
-            run: () => this.afterPalette(() => this.deleting.set(true)),
+            run: after(() => this.deleting.set(true)),
           },
-        ];
-      }),
-    );
+        ],
+      };
+    });
   }
 
   /** Leaving with something written saves it as a new version first; if that fails, the page stays. */
@@ -544,11 +550,6 @@ export class DocumentPage implements MayLeave {
         this.deleting.set(false);
       }
     });
-  }
-
-  /** A palette command runs while the palette closes; Taiga then gives focus back, so wait for it. */
-  private afterPalette(action: () => void): void {
-    void dialogsClosed(this.page).then(action);
   }
 
   private focusAfterRender(selector: string): void {
