@@ -36,11 +36,12 @@ export const ru: Catalog = {
   'theme.mode.dark': 'Тёмная',
   'theme.mode.system': 'Системная',
   'palette.title': 'Палитра команд',
-  'palette.query': 'Введите команду',
+  'palette.query': 'Найдите или введите команду',
   'palette.commands': 'Команды',
-  'palette.empty': 'Нет подходящих команд',
-  'palette.emptyHint':
-    'Попробуйте другие слова или очистите поле, чтобы увидеть все команды.',
+  'palette.nothing': 'Ничего не найдено: «{query}»',
+  'palette.nothingHint': 'Попробуйте другие слова или ключ, например VX-12.',
+  'palette.searchFailed':
+    'Не удалось выполнить поиск задач и документов. Команды работают.',
   'palette.copyKey': 'Копировать ключ',
   'palette.open': 'Открыть',
   'palette.forget': 'Убрать {key}: все команды',

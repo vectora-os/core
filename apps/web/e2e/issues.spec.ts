@@ -475,6 +475,58 @@ test('the palette is about the issue in focus, on the list and on its page', asy
   );
 });
 
+for (const mode of ['light', 'dark'] as const) {
+  test(`the palette finds issues and documents, ${mode} theme`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: mode });
+    const key = await createProject(page, 'Search');
+    const word = `w${key.toLowerCase()}`;
+    await createIssue(page, key, { title: `Fix ${word} now` });
+    const reply = await page.request.post(`/api/projects/${key}/documents`, {
+      data: { title: `Guide to ${word}`, body: '' },
+      headers: {
+        'Idempotency-Key': crypto.randomUUID(),
+        'X-XSRF-TOKEN': await xsrf(page),
+      },
+    });
+    expect(reply.status()).toBe(201);
+
+    await page.keyboard.press('Control+k');
+    const palette = page.getByRole('dialog', { name: 'Command palette' });
+    const field = palette.getByLabel('Search or type a command');
+    await expect(field).toBeFocused();
+    await field.fill(word);
+    await expect(palette.getByRole('option')).toHaveText([
+      new RegExp(`${key}-1\\s*Fix ${word} now`),
+      new RegExp(`Guide to ${word}`),
+    ]);
+    await expect(
+      palette.getByRole('group', { name: 'Documents' }).getByRole('option'),
+    ).toHaveCount(1);
+    await settle(page);
+    for (const part of ['.command-key', '.command-label']) {
+      expect(
+        await palette.locator(part).first().evaluate(measureContrast),
+        part,
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+    await page.setViewportSize({ width: 320, height: 640 });
+    expect(
+      await palette.evaluate((e) => e.scrollWidth - e.clientWidth),
+    ).toBeLessThanOrEqual(0);
+
+    await field.fill(`no${word}`);
+    await expect(palette.getByRole('status')).toContainText(
+      `Nothing found for “no${word}”`,
+    );
+    // By key, with Enter right after typing.
+    await field.fill(`${key}-1`);
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(new RegExp(`/issues/${key}-1$`));
+  });
+}
+
 test('the issues screen switches between projects without leaving it', async ({
   page,
 }) => {

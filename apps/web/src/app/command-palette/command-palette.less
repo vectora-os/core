@@ -112,17 +112,31 @@
   min-inline-size: 0;
 }
 
-.empty {
-  margin: 0;
-  padding: var(--space-4);
-  font-size: var(--font-size-md);
-  line-height: var(--line-height-normal);
-  color: var(--color-text);
-}
-
-.empty-hint {
+.command-key {
+  flex: none;
+  font-family: var(--font-mono);
   font-size: var(--font-size-sm);
   color: var(--color-text-muted);
+}
+
+// The heading of what was found, readable on the dialog in every theme.
+.section {
+  --tui-text-tertiary: var(--color-text-muted);
+}
+
+.note {
+  margin: 0;
+  font-size: var(--font-size-md);
+  line-height: var(--line-height-normal);
+  color: var(--color-text-muted);
+}
+
+.note_shown {
+  padding: var(--space-3) var(--space-4);
+}
+
+.note-hint {
+  font-size: var(--font-size-sm);
 }
 
 // The page's own key for the same action (docs/ux.md §1), at the end of the row.

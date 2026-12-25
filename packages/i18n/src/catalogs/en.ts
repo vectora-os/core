@@ -37,11 +37,12 @@ export const en = {
   'theme.mode.dark': 'Dark',
   'theme.mode.system': 'System',
   'palette.title': 'Command palette',
-  'palette.query': 'Type a command',
+  'palette.query': 'Search or type a command',
   'palette.commands': 'Commands',
-  'palette.empty': 'No matching commands',
-  'palette.emptyHint':
-    'Try other words, or clear the field to see every command.',
+  'palette.nothing': 'Nothing found for “{query}”',
+  'palette.nothingHint': 'Try other words, or a key such as VX-12.',
+  'palette.searchFailed':
+    'Could not search issues and documents. The commands still work.',
   'palette.copyKey': 'Copy key',
   'palette.open': 'Open',
   'palette.forget': 'Remove {key}: all commands',

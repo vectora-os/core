@@ -36,11 +36,12 @@ export const uk: Catalog = {
   'theme.mode.dark': 'Темна',
   'theme.mode.system': 'Системна',
   'palette.title': 'Палітра команд',
-  'palette.query': 'Введіть команду',
+  'palette.query': 'Знайдіть або введіть команду',
   'palette.commands': 'Команди',
-  'palette.empty': 'Немає відповідних команд',
-  'palette.emptyHint':
-    'Спробуйте інші слова або очистьте поле, щоб побачити всі команди.',
+  'palette.nothing': 'Нічого не знайдено: «{query}»',
+  'palette.nothingHint': 'Спробуйте інші слова або ключ, наприклад VX-12.',
+  'palette.searchFailed':
+    'Не вдалося виконати пошук задач і документів. Команди працюють.',
   'palette.copyKey': 'Копіювати ключ',
   'palette.open': 'Відкрити',
   'palette.forget': 'Прибрати {key}: усі команди',

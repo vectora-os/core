@@ -8,7 +8,7 @@ Order of precedence when rules disagree: [accessibility](#accessibility) → thi
 
 ## 1. Keyboard first
 
-- Every action a page offers can be done without a pointer: through a shortcut, or through the [command palette](glossary.md) (`Ctrl K` / `⌘ K`). Opened on an issue or a document, on its page or with its row or card in focus, the palette names it and puts its actions first; `Backspace` in the empty field lets it go.
+- Every action a page offers can be done without a pointer: through a shortcut, or through the [command palette](glossary.md) (`Ctrl K` / `⌘ K`). Opened on an issue or a document, on its page or with its row or card in focus, the palette names it and puts its actions first; `Backspace` in the empty field lets it go. From two letters on it also finds issues and documents, by words of the title or by key, below the commands.
 - Shortcuts are matched by physical key (`KeyboardEvent.code`), so they work on any layout, including Cyrillic. They never fire while focus is in a text field, except `Esc` and the palette shortcut.
 - A shortcut is discoverable: shown in the tooltip of its button and next to its command in the palette. `?` opens the list of all shortcuts on the current page.
 - Sequences follow one pattern: `g` + letter to go somewhere (`g p` — projects, `g i` — issues), a single letter to act on the focused item (`c` — create, `e` — edit, `a` — assign), `n` + letter to create from any page (`n i` — issue, `n d` — document, `n p` — project, `n t` — department; the "+" menu of the sidebar shows them).

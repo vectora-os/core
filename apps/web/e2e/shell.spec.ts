@@ -194,7 +194,9 @@ test('the command palette works from the keyboard', async ({ page }) => {
   ).toBeGreaterThanOrEqual(36);
 
   await query.fill('knowledge');
-  await expect(dialog.getByRole('option')).toHaveText(['Go to Knowledge']);
+  await expect(dialog.getByRole('option').first()).toHaveText(
+    'Go to Knowledge',
+  );
   await page.keyboard.press('Enter');
   // The closing dialog restores focus when it leaves the DOM: let it go before reopening.
   await expect(page.locator('tui-dialog')).toHaveCount(0);
@@ -377,7 +379,8 @@ for (const family of THEME_FAMILIES) {
       await settle(page);
       await check('option, focused', dialog.getByRole('option').first());
       await dialog.getByLabel('Type a command').fill('zzzz');
-      await check('no matches', dialog.getByText('No matching commands'));
+      await check('no matches, hint', dialog.locator('.note-hint'));
+      await check('no matches', dialog.getByText('Nothing found for “zzzz”'));
 
       const failing = results.filter((r) => r.ratio < 4.5);
       expect(failing, JSON.stringify(results)).toEqual([]);

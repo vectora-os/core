@@ -16,9 +16,21 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
+import {
+  EMPTY,
+  catchError,
+  distinctUntilChanged,
+  map,
+  of,
+  switchMap,
+  tap,
+  timer,
+} from 'rxjs';
 import { TuiDataList, TuiDialog, TuiIcon } from '@taiga-ui/core';
 import { THEME_FAMILIES } from '@vectora-os/ui';
+import { STATUS_ICON } from '../issues/issue-display';
 import { NAV_ITEMS } from '../navigation';
 import { NewCommands } from '../new-menu/new-commands';
 import {
@@ -27,11 +39,21 @@ import {
   THEME_MODES,
   ThemeService,
 } from '../theme';
-import { filterCommands, type PaletteCommand } from './commands';
+import {
+  filterCommands,
+  type PaletteCommand,
+  type PaletteSection,
+} from './commands';
 import { type CommandSubject, PageCommands } from './page-commands';
+import { type Found, PALETTE_DELAY_MS, PaletteSearch } from './palette-search';
+
+/** One letter would find almost everything. */
+const SEARCH_FROM = 2;
 
 /**
- * A dialog that filters commands as you type. Enter runs the first match, the arrow keys move through
+ * A dialog that filters commands as you type and finds issues and documents by words or key (VX-160).
+ * What is found comes below the commands, so it never takes the place of the entry Enter is about to
+ * run. Enter runs the first match, the arrow keys move through
  * the list, Escape closes it (Taiga's dialog traps focus and restores it on close). The shell opens it
  * (Ctrl/Cmd+K or the header button) and loads it lazily on first use.
  */
@@ -117,11 +139,90 @@ export class CommandPalette {
     ),
   ]);
 
-  protected readonly matches = computed(() =>
+  private readonly matches = computed(() =>
     filterCommands(this.commands(), this.query()),
   );
 
+  private readonly search = inject(PaletteSearch);
+  /** What was found for the text in the field; `null` before a search and while one runs. */
+  private readonly found = signal<Found | null>(null);
+  protected readonly searching = signal(false);
+  protected readonly searchFailed = signal(false);
+  /** Enter was pressed with nothing to run yet: the first thing found is opened. */
+  private enterWaits = false;
+
+  protected readonly sections = computed<PaletteSection[]>(() => {
+    const entry = (
+      kind: 'issues' | 'documents',
+      icon: string,
+      { key, title }: { key: string; title: string },
+    ): PaletteCommand => ({
+      id: `${kind}:${key}`,
+      key,
+      label: title,
+      icon,
+      run: () => void this.router.navigate([`/${kind}`, key]),
+    });
+    const { issues = [], documents = [] } = this.found() ?? {};
+    return [
+      { title: '', entries: this.matches() },
+      {
+        title: this.t('nav.issues'),
+        entries: issues.map((i) =>
+          entry('issues', STATUS_ICON[i.status.type], i),
+        ),
+      },
+      {
+        title: this.t('nav.documents'),
+        entries: documents.map((d) => entry('documents', '@tui.file-text', d)),
+      },
+    ].filter((section) => section.entries.length > 0);
+  });
+
+  /** Said below the list: a search running, failed, or with nothing found at all. */
+  protected readonly note = computed(() => {
+    if (this.searching()) return this.t('links.searching');
+    if (this.searchFailed()) return this.t('palette.searchFailed');
+    return this.sections().length === 0
+      ? this.t('palette.nothing', { query: this.query().trim() })
+      : '';
+  });
+  protected readonly hint = computed(() =>
+    !this.searching() && !this.searchFailed() && this.note()
+      ? this.t('palette.nothingHint')
+      : '',
+  );
+
   constructor() {
+    toObservable(this.query)
+      .pipe(
+        map((query) => query.trim()),
+        distinctUntilChanged(),
+        tap((text) => {
+          this.enterWaits = false;
+          this.found.set(null);
+          this.searchFailed.set(false);
+          this.searching.set(text.length >= SEARCH_FROM);
+        }),
+        // Typing on cancels the wait and the requests on their way.
+        switchMap((text) =>
+          text.length < SEARCH_FROM
+            ? EMPTY
+            : timer(PALETTE_DELAY_MS).pipe(
+                switchMap(() => this.search.find(text)),
+                catchError(() => {
+                  this.searchFailed.set(true);
+                  return of(null);
+                }),
+              ),
+        ),
+        takeUntilDestroyed(),
+      )
+      .subscribe((found) => {
+        this.searching.set(false);
+        this.found.set(found);
+        if (this.enterWaits && this.open()) this.runFirst();
+      });
     // A fresh query and a focused field every time the palette opens.
     effect(() => {
       if (this.open()) {
@@ -176,10 +277,13 @@ export class CommandPalette {
     if ((event as KeyboardEvent).isComposing) {
       return;
     }
-    const [first] = this.matches();
-    if (first) {
-      this.run(first);
-    }
+    if (!this.runFirst()) this.enterWaits = this.searching();
+  }
+
+  private runFirst(): boolean {
+    const first = this.sections()[0]?.entries[0];
+    if (first) this.run(first);
+    return first !== undefined;
   }
 
   protected focusList(): void {
