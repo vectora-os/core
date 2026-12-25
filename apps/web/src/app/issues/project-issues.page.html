@@ -216,11 +216,15 @@
 <vec-issue-list
   [busy]="refreshing()"
   [canCreate]="canCreate()"
+  [canEdit]="canCreate()"
   [emails]="emails()"
   [groups]="groups()"
   [issues]="issues()"
+  [people]="members()"
   [projectKey]="p.key"
+  [statuses]="projectStatuses()"
   (announced)="announcement.set($event)"
+  (changed)="onListChanged($event)"
   (created)="onCreatedInPlace($event)"
   (more)="loadGroup($event)"
 />

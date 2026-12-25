@@ -111,6 +111,12 @@ export class VecList {
     if (!extend || this.anchor === null) this.anchor = id;
   }
 
+  /** Selects exactly these rows. */
+  select(ids: readonly string[]): void {
+    this.selection.set(keepPresent(this.ids(), new Set(ids)));
+    this.anchor = ids.at(-1) ?? null;
+  }
+
   clear(): void {
     this.selection.set(new Set());
     this.anchor = null;
