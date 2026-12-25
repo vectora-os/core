@@ -29,7 +29,7 @@ minimumReleaseAgeExclude:
 # dependency, used only by its schematics (ng update) to read templates; the app does not load it.
 # parse5 8 keeps the parse and serialize API. Remove when @taiga-ui/cdk allows parse5 >= 8.1.1.
 overrides:
-  'ng-morph>minimatch': 11.0.12
-  '@ts-morph/common>minimatch': 11.0.12
-  'multimatch>minimatch': 11.0.12
+  'ng-morph>minimatch': 11.0.21
+  '@ts-morph/common>minimatch': 11.0.21
+  'multimatch>minimatch': 11.0.21
   '@taiga-ui/cdk>parse5': 8.1.1
