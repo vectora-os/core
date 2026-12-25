@@ -102,7 +102,7 @@ function setup(role: ProjectPerson['role'] = 'member') {
   const issues = {
     list: vi.fn<
       (project: string, options?: IssueListOptions) => Promise<IssuePage>
-    >(async () => ({
+    >(async (_, options) => ({
       issues: [
         issue(2, {
           status: ref('in_progress'),
@@ -110,7 +110,10 @@ function setup(role: ProjectPerson['role'] = 'member') {
           assigneeId: OTHER.id,
         }),
         issue(1),
-      ],
+      ].filter(
+        (i) =>
+          !options?.statuses?.length || options.statuses.includes(i.status.id),
+      ),
       nextBefore: null as number | null,
     })),
     create: vi.fn(),
@@ -184,7 +187,8 @@ describe('ProjectIssuesPage', () => {
   it('lists issues with key, status and priority as icon and word, assignee and age', async () => {
     setup();
     const { root } = await open('/projects/VX/issues');
-    const rows = root.querySelectorAll('li.issue');
+    // By status, in the project's order: Todo before In progress.
+    const rows = [...root.querySelectorAll('li.issue')].reverse();
     expect(rows).toHaveLength(2);
     expect(text(rows[0])).toContain('VX-2');
     expect(text(rows[0])).toContain('In progress');
@@ -204,9 +208,10 @@ describe('ProjectIssuesPage', () => {
     const { root } = await open(
       `/projects/VX/issues?status=${S.done.id},${S.todo.id}`,
     );
-    expect(issues.list).toHaveBeenCalledWith('VX', {
-      statuses: [S.todo.id, S.done.id],
-    });
+    expect(issues.list.mock.calls).toEqual([
+      ['VX', { statuses: [S.todo.id] }],
+      ['VX', { statuses: [S.done.id] }],
+    ]);
     const pressed = [
       ...root.querySelectorAll('.filters button[aria-pressed="true"]'),
     ].map((b) => text(b));
@@ -395,22 +400,108 @@ describe('ProjectIssuesPage', () => {
     );
   });
 
-  it('loads the next page below the last number', async () => {
+  it('groups by status with counts; a group folds and loads its own next page', async () => {
     const { issues } = setup();
-    issues.list.mockResolvedValueOnce({ issues: [issue(2)], nextBefore: 2 });
-    issues.list.mockResolvedValueOnce({ issues: [issue(1)], nextBefore: null });
+    issues.list.mockImplementation(async (_, options) => {
+      if (options?.statuses?.[0] !== S.todo.id)
+        return { issues: [], nextBefore: null };
+      return options.before
+        ? { issues: [issue(1)], nextBefore: null }
+        : { issues: [issue(2)], nextBefore: 2 };
+    });
     const { harness, root } = await open('/projects/VX/issues');
-    [...root.querySelectorAll<HTMLButtonElement>('button')]
-      .find((b) => text(b) === 'Show more')
-      ?.click();
-    await harness.fixture.whenStable();
-    harness.detectChanges();
+    const settle = async () => {
+      await harness.fixture.whenStable();
+      harness.detectChanges();
+    };
+    const heads = () =>
+      [...root.querySelectorAll('.group-toggle')].map((b) => text(b));
+    // Empty ones too: their "+" is where the first issue of a status is written.
+    expect(heads()).toEqual([
+      'Backlog 0',
+      'Todo 1+',
+      'In progress 0',
+      'In review 0',
+      'Done 0',
+      'Canceled 0',
+    ]);
+    issues.list.mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }));
+    const more = () =>
+      root.querySelector<HTMLButtonElement>('.group-more button');
+    more()?.click();
+    await settle();
+    expect(text(root.querySelector('[role="alert"]') as Element)).toContain(
+      'Cannot reach the server',
+    );
+    more()?.click();
+    await settle();
     expect(issues.list).toHaveBeenLastCalledWith('VX', {
-      statuses: [],
+      statuses: [S.todo.id],
       before: 2,
     });
     expect(root.querySelectorAll('li.issue')).toHaveLength(2);
-    expect(text(root)).not.toContain('Show more');
+    expect(more()).toBeNull();
+    expect(heads()[1]).toBe('Todo 2');
+
+    const todo = root.querySelector<HTMLButtonElement>(
+      `[data-group="${S.todo.id}"]`,
+    );
+    todo?.click();
+    await settle();
+    expect(todo?.getAttribute('aria-expanded')).toBe('false');
+    expect(root.querySelectorAll('li.issue')).toHaveLength(0);
+    expect(heads()[1]).toBe('Todo 2');
+  });
+
+  it('goes through the groups with one set of keys', async () => {
+    setup();
+    const { harness, root } = await open('/projects/VX/issues');
+    const link = (key: string) =>
+      root.querySelector<HTMLElement>(`[data-issue="${key}"] a`);
+    link('VX-1')?.focus();
+    link('VX-1')?.dispatchEvent(
+      new KeyboardEvent('keydown', { code: 'KeyJ', bubbles: true }),
+    );
+    await harness.fixture.whenStable();
+    expect(document.activeElement).toBe(link('VX-2'));
+  });
+
+  it('writes a new issue in the group it belongs to', async () => {
+    const { issues } = setup();
+    issues.create.mockResolvedValue(issue(7, { status: ref('done') }));
+    const { harness, root } = await open('/projects/VX/issues');
+    const settle = async () => {
+      await harness.fixture.whenStable();
+      harness.detectChanges();
+    };
+    // Folded: the "+" opens it.
+    root.querySelector<HTMLElement>(`[data-group="${S.done.id}"]`)?.click();
+    await settle();
+    root.querySelector<HTMLElement>(`[data-add="${S.done.id}"]`)?.click();
+    await settle();
+    const field = root.querySelector<HTMLInputElement>(
+      'vec-issue-inline-create input',
+    );
+    expect(document.activeElement).toBe(field);
+    if (field) {
+      field.value = 'Done already';
+      field.dispatchEvent(new Event('input'));
+      field.form?.requestSubmit();
+    }
+    await settle();
+    expect(issues.create).toHaveBeenCalledWith(
+      'VX',
+      expect.objectContaining({
+        title: 'Done already',
+        statusId: S.done.id,
+      }),
+      expect.any(String),
+    );
+    expect(
+      root.querySelector('ul[aria-label="Done"] [data-issue="VX-7"]'),
+    ).not.toBeNull();
+    expect(text(root)).toContain('VX-7 created');
+    expect(field?.isConnected).toBe(true);
   });
 
   it('reads a project without a role like one that does not exist', async () => {

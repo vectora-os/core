@@ -25,71 +25,151 @@
   } }
 </div>
 }
-<ul
-  [attr.aria-label]="t('issues.title')"
-  class="panel list issues"
+<!-- One keyboard list over all the groups: j, k and x go through them. -->
+<div
+  class="panel issues"
   vecList
   #list="vecList"
   [attr.aria-busy]="busy()"
   [class.list_busy]="busy()"
 >
-  @for (issue of issues(); track issue.id) {
-  <li
-    class="row item issue"
-    [attr.data-issue]="issue.key"
-    [class.item_selected]="list.isSelected(issue.id)"
-    [vecListRow]="issue.id"
-  >
-    <!-- Out of the tab order: x selects from the keyboard (hint below the list). -->
-    <label class="select-target">
-      <input
-        class="select"
-        tabindex="-1"
-        type="checkbox"
-        [attr.aria-label]="t('issues.select', { key: issue.key })"
-        [checked]="list.isSelected(issue.id)"
-        (click)="list.toggle(issue.id, $event.shiftKey)"
-      />
-    </label>
-    <span class="key issue-key">{{ issue.key }}</span>
-    <a
-      class="row-link issue-title"
-      vecListPrimary
-      [routerLink]="['/issues', issue.key]"
-      >{{ issue.title }}</a
+  @for (group of shown(); track group.status?.id) { @if (group.status; as
+  status) {
+  <div class="group-head">
+    <h2 class="group-title">
+      <button
+        class="group-toggle"
+        type="button"
+        [attr.aria-expanded]="!isCollapsed(status.id)"
+        [attr.data-group]="status.id"
+        (click)="toggleGroup(status.id)"
+      >
+        <tui-icon
+          aria-hidden="true"
+          class="group-chevron"
+          icon="@tui.chevron-down"
+        />
+        <tui-icon
+          aria-hidden="true"
+          class="status-icon"
+          [class]="'status_' + status.color"
+          [icon]="statusIcon[status.type]"
+        />
+        <span class="group-name">{{ status.name }}</span>&ngsp;
+        <!-- "50+": more of them are not loaded yet. -->
+        <span class="group-count"
+          >{{ group.issues.length }}{{ group.more ? '+' : '' }}</span
+        >
+      </button>
+    </h2>
+    @if (canCreate() && projectKey()) {
+    <button
+      appearance="flat-grayscale"
+      iconStart="@tui.plus"
+      size="xs"
+      tuiIconButton
+      type="button"
+      [attr.aria-expanded]="creatingIn() === status.id"
+      [attr.aria-label]="t('issues.newWithStatus', { status: status.name })"
+      [attr.data-add]="status.id"
+      [attr.title]="t('issues.newWithStatus', { status: status.name })"
+      (click)="toggleCreate(status.id)"
+    ></button>
+    }
+  </div>
+  @if (creatingIn() === status.id && projectKey(); as key) {
+  <vec-issue-inline-create
+    class="group-create"
+    [projectKey]="key"
+    [status]="status"
+    (closed)="closeCreate()"
+    (created)="created.emit($event)"
+  />
+  } } @if (group.issues.length && !isCollapsed(group.status?.id)) {
+  <ul class="rows" [attr.aria-label]="group.status?.name ?? t('issues.title')">
+    @for (issue of group.issues; track issue.id) {
+    <li
+      class="row item issue"
+      [attr.data-issue]="issue.key"
+      [class.item_selected]="list.isSelected(issue.id)"
+      [vecListRow]="issue.id"
     >
-    <span class="status">
-      <tui-icon
-        class="status-icon"
-        [class]="'status_' + issue.status.color"
-        [icon]="statusIcon[issue.status.type]"
-      />
-      <span class="status-label">{{ issue.status.name }}</span>
-    </span>
-    <span class="meta">
-      <span class="priority" [class.priority_none]="issue.priority === 'none'">
-        <vec-priority-icon class="priority-icon" [priority]="issue.priority" />
-        <span class="priority-label"
-          >{{ t(priorityLabel[issue.priority]) }}</span
-        >
+      <!-- Out of the tab order: x selects from the keyboard (hint below the list). -->
+      <label class="select-target">
+        <input
+          class="select"
+          tabindex="-1"
+          type="checkbox"
+          [attr.aria-label]="t('issues.select', { key: issue.key })"
+          [checked]="list.isSelected(issue.id)"
+          (click)="list.toggle(issue.id, $event.shiftKey)"
+        />
+      </label>
+      <span class="key issue-key">{{ issue.key }}</span>
+      <a
+        class="row-link issue-title"
+        vecListPrimary
+        [routerLink]="['/issues', issue.key]"
+        >{{ issue.title }}</a
+      >
+      <span class="status">
+        <tui-icon
+          class="status-icon"
+          [class]="'status_' + issue.status.color"
+          [icon]="statusIcon[issue.status.type]"
+        />
+        <span class="status-label">{{ issue.status.name }}</span>
       </span>
-      @if (assignee(issue); as email) {
-      <span class="assignee" [title]="email">
-        <span class="avatar avatar_s" aria-hidden="true"
-          >{{ email.charAt(0).toUpperCase() }}</span
+      <span class="meta">
+        <span
+          class="priority"
+          [class.priority_none]="issue.priority === 'none'"
         >
-        <span class="assignee-email">{{ email }}</span>
+          <vec-priority-icon
+            class="priority-icon"
+            [priority]="issue.priority"
+          />
+          <span class="priority-label"
+            >{{ t(priorityLabel[issue.priority]) }}</span
+          >
+        </span>
+        @if (assignee(issue); as email) {
+        <span class="assignee" [title]="email">
+          <span class="avatar avatar_s" aria-hidden="true"
+            >{{ email.charAt(0).toUpperCase() }}</span
+          >
+          <span class="assignee-email">{{ email }}</span>
+        </span>
+        } @else {
+        <span class="assignee assignee_none">{{ t('issue.unassigned') }}</span>
+        }
+        <time class="updated" [attr.datetime]="issue.updatedAt">
+          {{ updated(issue.updatedAt) }}
+        </time>
       </span>
-      } @else {
-      <span class="assignee assignee_none">{{ t('issue.unassigned') }}</span>
-      }
-      <time class="updated" [attr.datetime]="issue.updatedAt">
-        {{ updated(issue.updatedAt) }}
-      </time>
-    </span>
-  </li>
-  }
-</ul>
+    </li>
+    }
+  </ul>
+  } @if (group.status && (group.more || group.error) &&
+  !isCollapsed(group.status.id)) {
+  <div class="group-more">
+    @if (group.error; as message) {
+    <p class="more-error" role="alert">{{ message }}</p>
+    }
+    <button
+      appearance="secondary"
+      size="xs"
+      tuiButton
+      type="button"
+      [attr.aria-label]="t('issues.showMoreOf', { status: group.status.name })"
+      [disabled]="group.loading"
+      (click)="more.emit(group.status.id)"
+    >
+      {{ group.loading ? t('common.loading') : t('common.showMore') }}
+    </button>
+  </div>
+  } }
+</div>
 <ng-content />
 <p class="list-hint">
   <span><kbd>J</kbd><kbd>K</kbd>{{ t('hint.move') }}</span>

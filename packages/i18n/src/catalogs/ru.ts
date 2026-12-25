@@ -175,6 +175,7 @@ export const ru: Catalog = {
   'issues.all': 'Все',
   'issues.showAll': 'Показать все',
   'issues.showAllIssues': 'Показать все задачи',
+  'issues.showMoreOf': 'Показать ещё: {status}',
   'issues.newWithStatus': 'Новая задача: {status}',
   'issues.created': 'Создана {key}',
   'issues.createdHidden': 'Создана {key}. Её скрывает фильтр по статусу.',
