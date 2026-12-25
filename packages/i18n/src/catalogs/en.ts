@@ -350,9 +350,17 @@ export const en = {
   'statuses.loading': 'Loading the statuses',
   'statuses.loadFailed': 'Could not load the statuses.',
   'statuses.default': 'Default',
-  'statuses.moveUp': 'Move {status} up',
-  'statuses.moveDown': 'Move {status} down',
-  'statuses.editOne': 'Edit {status}',
+  'statuses.moveUp': 'Move up',
+  'statuses.moveDown': 'Move down',
+  'statuses.actions': 'Actions for {status}',
+  'statuses.makeDefault': 'Make default',
+  'statuses.nameHint': 'Click to rename; Alt + ↑ or ↓ moves the status',
+  'statuses.typeOf': 'Type of {status}',
+  'statuses.colourOf': 'Colour of {status}',
+  'statuses.changeType': 'Change type…',
+  'statuses.changeColour': 'Change colour…',
+  'statuses.namePlaceholder': 'Status name',
+  'statuses.addOne': 'Add',
   'statuses.deleteOne': 'Delete {status}',
   'statuses.hint':
     'New issues start in the default status. Views across projects and progress count statuses by their type.',
@@ -360,20 +368,9 @@ export const en = {
     one: 'A project has at most {count} status.',
     other: 'A project has at most {count} statuses.',
   },
-  'statuses.editTitle': 'Edit status',
-  'statuses.newTitle': 'New status',
   'statuses.name': 'Name',
   'statuses.type': 'Type',
-  'statuses.typeHint':
-    'The type sets the icon and how views across projects count the status.',
   'statuses.colour': 'Colour',
-  'statuses.defaultField': 'Default status',
-  'statuses.isDefaultHint':
-    'New issues start here. To change it, make another status the default.',
-  'statuses.willBeDefaultHint':
-    'New issues will start here instead of in the current default.',
-  'statuses.cannotBeDefaultHint':
-    'Only a Backlog or Not started status can be the default.',
   'statuses.deleteDefault':
     'New issues start in {status}. Make another status the default first, then delete this one.',
   'statuses.deleteLastDone':

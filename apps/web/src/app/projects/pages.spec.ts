@@ -328,7 +328,8 @@ describe('ProjectPage', () => {
       const root = fixture.nativeElement as HTMLElement;
       expect(root.querySelectorAll('.status-row')).toHaveLength(6);
       expect(
-        root.querySelector('[aria-label="Edit Todo"]') !== null,
+        root.querySelector('[data-status="Todo"] [data-action="name"]') !==
+          null,
         role,
       ).toBe(canChange);
     }

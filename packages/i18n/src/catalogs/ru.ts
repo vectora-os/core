@@ -360,9 +360,18 @@ export const ru: Catalog = {
   'statuses.loading': 'Загрузка статусов',
   'statuses.loadFailed': 'Не удалось загрузить статусы.',
   'statuses.default': 'По умолчанию',
-  'statuses.moveUp': 'Переместить {status} вверх',
-  'statuses.moveDown': 'Переместить {status} вниз',
-  'statuses.editOne': 'Изменить {status}',
+  'statuses.moveUp': 'Переместить вверх',
+  'statuses.moveDown': 'Переместить вниз',
+  'statuses.actions': 'Действия со статусом {status}',
+  'statuses.makeDefault': 'Сделать статусом по умолчанию',
+  'statuses.nameHint':
+    'Нажмите, чтобы переименовать; Alt + ↑ или ↓ перемещает статус',
+  'statuses.typeOf': 'Тип статуса {status}',
+  'statuses.colourOf': 'Цвет статуса {status}',
+  'statuses.changeType': 'Изменить тип…',
+  'statuses.changeColour': 'Изменить цвет…',
+  'statuses.namePlaceholder': 'Название статуса',
+  'statuses.addOne': 'Добавить',
   'statuses.deleteOne': 'Удалить {status}',
   'statuses.hint':
     'Новые задачи начинаются со статуса по умолчанию. Общие виды проектов и прогресс считают статусы по типу.',
@@ -372,20 +381,9 @@ export const ru: Catalog = {
     many: 'В проекте может быть не более {count} статусов.',
     other: 'В проекте может быть не более {count} статуса.',
   },
-  'statuses.editTitle': 'Изменение статуса',
-  'statuses.newTitle': 'Новый статус',
   'statuses.name': 'Название',
   'statuses.type': 'Тип',
-  'statuses.typeHint':
-    'Тип определяет значок и то, как статус считают в общих видах проектов.',
   'statuses.colour': 'Цвет',
-  'statuses.defaultField': 'Статус по умолчанию',
-  'statuses.isDefaultHint':
-    'Новые задачи начинаются здесь. Чтобы изменить это, сделайте статусом по умолчанию другой.',
-  'statuses.willBeDefaultHint':
-    'Новые задачи будут начинаться здесь, а не в текущем статусе по умолчанию.',
-  'statuses.cannotBeDefaultHint':
-    'По умолчанию может быть только статус типа «Бэклог» или «Не начато».',
   'statuses.deleteDefault':
     'Новые задачи начинаются с {status}. Сначала сделайте статусом по умолчанию другой, затем удалите этот.',
   'statuses.deleteLastDone':
