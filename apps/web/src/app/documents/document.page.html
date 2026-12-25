@@ -36,26 +36,9 @@
         t('nav.documents') }}</a
       >
     </p>
-    <h1 class="title">
-      <span class="key key_chip">{{ d.key }}</span>&ngsp;{{ shown()?.title ??
-      d.title }}
-    </h1>
   </div>
   @if (canEdit() && !editing() && !old()) {
   <div class="header-actions">
-    <button
-      appearance="secondary"
-      aria-keyshortcuts="e"
-      class="edit-button"
-      iconStart="@tui.pencil"
-      size="s"
-      [attr.title]="t('issue.editShortcut')"
-      tuiButton
-      type="button"
-      (click)="edit()"
-    >
-      {{ t('common.edit') }} <kbd class="button-kbd" aria-hidden="true">E</kbd>
-    </button>
     <button
       appearance="secondary-destructive"
       class="delete-button"
@@ -101,32 +84,83 @@
     >
   </span>
 </div>
-} @if (editing()) {
-<section class="panel panel_padded">
-  <!-- The editor is heavy and reading needs none of it: it loads with the first edit. -->
-  @defer (on immediate) {
-  <vec-document-form
-    #form
-    [saving]="saving()"
-    [start]="{ title: d.title, body: d.body }"
-    [submitLabel]="t('common.save')"
-    (cancelled)="stopEditing()"
-    (submitted)="save($event)"
-  />
-  } @placeholder {
-  <span class="skeleton skeleton_title" aria-hidden="true"></span>
-  } @error {
-  <p class="text" role="alert">{{ t('document.loadFailed') }}</p>
-  }
-</section>
-} @else {
+}
+
 <div class="project-layout">
-  <article class="panel panel_padded project-main">
+  <article class="project-main sheet" [class.editable]="canEdit() && !old()">
+    @if (editing()) {
+    <!-- Being written: the heading stays for screen readers, the field shows the title. -->
+    <h1 class="visually-hidden">{{ d.key }} {{ d.title }}</h1>
+    <!-- The editor is heavy and reading needs none of it: it loads with the first edit. -->
+    @defer (on immediate) {
+    <vec-document-form
+      #form
+      [draft]="{ name: draftName(d), version: base() }"
+      [focusOn]="focusOn()"
+      [saved]="{ title: d.title, body: d.body }"
+      [saving]="saving()"
+      [start]="restored() ?? { title: d.title, body: d.body }"
+      [submitLabel]="t('common.save')"
+      (cancelled)="stopEditing()"
+      (submitted)="save($event)"
+    >
+      <p class="key-line">
+        <span class="key key_chip">{{ d.key }}</span>
+        @if (restored()) {
+        <span class="draft" role="status">
+          {{ t('issue.draftKept') }}
+          <button
+            appearance="flat"
+            size="xs"
+            tuiButton
+            type="button"
+            (click)="discardDraft()"
+          >
+            {{ t('issue.draftDiscard') }}
+          </button>
+        </span>
+        }
+      </p>
+    </vec-document-form>
+    } @placeholder {
+    <span class="skeleton skeleton_title" aria-hidden="true"></span>
+    } @error {
+    <p class="text" role="alert">{{ t('document.loadFailed') }}</p>
+    } } @else {
+    <h1 class="title">
+      <span class="key key_chip">{{ d.key }}</span>&ngsp;@if (canEdit() &&
+      !old()) {
+      <button
+        aria-keyshortcuts="e f2"
+        class="title-text"
+        data-edit="title"
+        type="button"
+        [attr.aria-description]="t('issue.editTitleHint')"
+        [attr.title]="t('issue.editTitleHint')"
+        (click)="onClick($event, 'title')"
+      >
+        {{ shown()?.title ?? d.title }}
+      </button>
+      } @else {
+      <span>{{ shown()?.title ?? d.title }}</span>
+      }
+    </h1>
     @if (shown()?.body; as body) {
-    <vec-markdown [source]="body" />
+    <div class="body" [attr.data-edit]="canEdit() && !old() ? 'text' : null">
+      <vec-markdown [source]="body" />
+    </div>
+    } @else if (canEdit() && !old()) {
+    <button
+      class="add-text"
+      data-edit="text"
+      type="button"
+      (click)="edit('text')"
+    >
+      {{ t('document.addText') }}
+    </button>
     } @else {
     <p class="text">{{ t('document.noText') }}</p>
-    }
+    } }
   </article>
 
   <div class="side">
@@ -184,7 +218,6 @@
     </div>
   </div>
 </div>
-}
 
 <span class="visually-hidden" aria-live="polite">{{ announcement() }}</span>
 

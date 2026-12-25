@@ -2,9 +2,9 @@
 import type { CanDeactivateFn, Route } from '@angular/router';
 import { pageTitle } from '../i18n/page-title';
 
-/** A page where something may be written that is not saved yet. */
+/** A page where something may be written that is not saved yet; it may save it before it lets go. */
 export interface MayLeave {
-  mayLeave(): boolean;
+  mayLeave(): boolean | Promise<boolean>;
 }
 
 export const unsaved: CanDeactivateFn<MayLeave> = (page) => page.mayLeave();

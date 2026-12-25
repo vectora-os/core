@@ -145,7 +145,7 @@ describe('DocumentForm', () => {
 
   it('asks before what is written is lost, and only then', async () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
-    const { host, write, button } = await setup();
+    const { host, root, write } = await setup();
     expect(host.form().mayLeave()).toBe(true);
     expect(confirm).not.toHaveBeenCalled();
     const unload = () => {
@@ -157,11 +157,17 @@ describe('DocumentForm', () => {
 
     await write('new');
     expect(unload()).toBe(true);
-    button('Cancel').click();
+    const escape = () =>
+      root
+        .querySelector('input')
+        ?.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+        );
+    escape();
     expect(confirm).toHaveBeenCalledOnce();
     expect(host.cancelled()).toBe(false);
     confirm.mockReturnValue(true);
-    button('Cancel').click();
+    escape();
     expect(host.cancelled()).toBe(true);
   });
 });

@@ -67,3 +67,82 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+// ── Written where it is read (the create-and-edit plan, step 6) ──────────────
+
+// No card: the title and the text stand on the page, as they are read.
+.sheet {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  min-inline-size: 0;
+}
+
+.editable [data-edit] {
+  cursor: text;
+}
+
+// Reads as the heading; a faint tint on hover and the focus outline say it can be changed.
+.title-text {
+  padding: 0 var(--space-1);
+  margin-inline-start: calc(-1 * var(--space-1));
+  border: 0;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: start;
+  color: inherit;
+  background: none;
+  user-select: text;
+
+  &:hover {
+    background: var(--color-surface-muted);
+  }
+
+  &:focus-visible {
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-outline-offset);
+  }
+}
+
+.add-text {
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  font: inherit;
+  color: var(--color-text-muted);
+  background: none;
+
+  &:hover {
+    color: var(--color-text);
+  }
+
+  &:focus-visible {
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-outline-offset);
+    border-radius: var(--radius-sm);
+  }
+}
+
+// The key, or the project chip, over the title; a restored draft says so beside it.
+.key-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-2);
+}
+
+.draft {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.too-long {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-danger);
+}

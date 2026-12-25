@@ -20,7 +20,7 @@ Order of precedence when rules disagree: [accessibility](#accessibility) → thi
 - On a network error the change rolls back visibly, and retrying reuses the same key, so nothing is created twice.
 - On `409 VERSION_CONFLICT` nothing is overwritten silently: the user sees that someone else changed the record and chooses — reload theirs, or reapply their change on top of the latest version.
 - Nothing blocks the whole page while saving; only the control being saved shows progress.
-- Nothing a user wrote is lost silently. An unfinished new issue stays a draft in the browser tab (sessionStorage, never sent anywhere) across pages and reloads, until it is created or discarded; the dialog says when it brings a draft back. Every sign-in and sign-out clears the drafts.
+- Nothing a user wrote is lost silently. An unfinished new issue stays a draft in the browser tab (sessionStorage, never sent anywhere) across pages and reloads, until it is created or discarded; the dialog says when it brings a draft back. A document works the same way: a new one stays a draft until it is created, and a change to an existing one becomes a new version with `Ctrl` / `⌘` + `Enter` or on leaving the page, and is a draft until then. Every sign-in and sign-out clears the drafts.
 - Lists and pages load with skeletons in the shape of the content, not with a centred spinner. A request that takes longer than ~10 seconds says so and offers to retry.
 
 ## 3. Density and calm
@@ -94,7 +94,7 @@ The interface is in English, Ukrainian and Russian (VX-151). The language is the
 ## Not yet
 
 - Design tokens in `packages/ui` — VX-97; until then pages use Taiga UI variables directly.
-- The shortcut registry and `?` help — VX-98; today there are `Ctrl K`, `C` (new issue) on a project's issues, `E`, `S`, `P`, `A`, `R`, `L` on an issue, `C` (new document) on documents, `E`, `L` on a document, and `Shift` + `←` / `→` on a board card.
+- The shortcut registry and `?` help — VX-98; today there are `Ctrl K`, `C` (new issue) on a project's issues, `E`, `S`, `P`, `A`, `R`, `L` on an issue, `C` (new document) on documents, `E` or `F2`, `L` on a document, `E` or `F2` (the name) on a project or a department, and `Shift` + `←` / `→` on a board card.
 - The list component with `j` / `k` and selection — VX-99; the project list is a plain list.
 - Optimistic updates — VX-101; the project page waits for the server and offers a reload on a version conflict.
 - Skeletons; the project screens still show a loader.

@@ -67,7 +67,8 @@ test('a document is written, saved and changed; its versions stay', async ({
   await page.keyboard.press('c');
   await expect(page).toHaveURL(/\/documents\/new$/);
 
-  // Which project comes first; nothing is created without one.
+  // An empty page, no card: the project is a chip over the title, and nothing is created without one.
+  await expect(page.getByRole('textbox', { name: 'Title' })).toBeFocused();
   await page.getByRole('textbox', { name: 'Title' }).fill('Launch plan');
   // Markdown pasted turns into formatting at once.
   await replaceWith(editor(page), '# Steps\n\n- one\n- two');
@@ -75,9 +76,9 @@ test('a document is written, saved and changed; its versions stay', async ({
     editor(page).getByRole('heading', { name: 'Steps' }),
   ).toBeVisible();
   await page.getByRole('button', { name: 'Create document' }).click();
-  const field = page.getByRole('combobox', { name: 'Project' });
-  await expect(field).toBeFocused();
-  await field.click();
+  await expect(
+    page.getByText('Choose the project the document goes into.'),
+  ).toBeVisible();
   await page.getByRole('option', { name: `${project} · Writing` }).click();
 
   await page.getByRole('button', { name: 'Create document' }).click();
@@ -85,13 +86,18 @@ test('a document is written, saved and changed; its versions stay', async ({
   await expect(page).toHaveURL(new RegExp(`/documents/${key}$`));
   await expect(page.getByRole('article')).toContainText('two');
 
-  // E edits; Ctrl+Enter in the editor saves, and adds no line.
+  // E writes in place: the title is a field where it stood, the text the editor below it;
+  // Ctrl+Enter in the editor saves a new version, and adds no line.
+  const heading = page.getByRole('heading', { level: 1 });
   await page.keyboard.press('e');
+  await expect(page.getByRole('textbox', { name: 'Title' })).toBeFocused();
   await expect(editor(page)).toBeVisible();
   await replaceWith(editor(page), '# Steps\n\n- three');
   await page.keyboard.press('Control+Enter');
   await expect(editor(page)).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /^Edit/ })).toBeFocused();
+  await expect(
+    heading.getByRole('button', { name: 'Launch plan' }),
+  ).toBeFocused();
   const versions = page.getByRole('region', { name: 'Versions' });
   await expect(versions.getByRole('link')).toHaveCount(2);
 
@@ -107,27 +113,36 @@ test('a document is written, saved and changed; its versions stay', async ({
   await expect(page.getByRole('article')).toContainText('two');
 });
 
-test('what is written is not lost by leaving or by someone else saving', async ({
+test('leaving the page saves a version; someone else saving loses nothing', async ({
   page,
 }) => {
   const project = await createProject(page, 'Careful');
   const key = await createDocument(page, project, 'Shared', 'first');
   await page.goto(`/documents/${key}`);
-  await page.getByRole('button', { name: /^Edit/ }).click();
+  const versions = page
+    .getByRole('region', { name: 'Versions' })
+    .getByRole('link');
+  // A click on the text writes it there.
+  await page.getByRole('article').getByText('first').click();
+  await expect(editor(page)).toBeFocused();
   await editor(page).fill('mine');
 
-  // The browser asks; no keeps the page and the text.
-  page.once('dialog', (dialog) => void dialog.dismiss());
+  // Leaving is a new version, with nothing to answer.
   await page
     .getByRole('navigation', { name: 'Main' })
     .getByRole('link', { name: 'Projects' })
     .click();
-  await expect(page).toHaveURL(new RegExp(`/documents/${key}$`));
-  await expect(editor(page)).toHaveText('mine');
+  await expect(page).toHaveURL(/\/projects$/);
+  await page.goto(`/documents/${key}`);
+  await expect(page.getByRole('article')).toContainText('mine');
+  await expect(versions).toHaveCount(2);
 
+  // Written on version 2 while someone saves version 3.
+  await page.getByRole('article').getByText('mine').click();
+  await editor(page).fill('mine again');
   const other = await api(page, 'patch', `/api/documents/${key}`, {
     body: 'theirs',
-    expectedVersion: 1,
+    expectedVersion: 2,
   });
   expect(other.status()).toBe(200);
   await page.getByRole('button', { name: 'Save' }).click();
@@ -135,15 +150,28 @@ test('what is written is not lost by leaving or by someone else saving', async (
   await expect(dialog).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
-  await expect(editor(page)).toHaveText('mine');
+  await expect(editor(page)).toHaveText('mine again');
   await page.getByRole('button', { name: 'Save' }).click();
   await dialog
     .getByRole('button', { name: 'Save mine as the next version' })
     .click();
-  await expect(page.getByRole('article')).toHaveText('mine');
-  await expect(
-    page.getByRole('region', { name: 'Versions' }).getByRole('link'),
-  ).toHaveCount(3);
+  await expect(page.getByRole('article')).toContainText('mine again');
+  await expect(versions).toHaveCount(4);
+});
+
+test('a new document stays a draft when the page is left', async ({ page }) => {
+  const project = await createProject(page, 'Drafts');
+  await page.goto(`/documents/new?project=${project}`);
+  await page.getByRole('textbox', { name: 'Title' }).fill('Half written');
+  await page.keyboard.press('Escape');
+  await expect(page).toHaveURL(/\/documents$/);
+  await page.goto('/documents/new');
+  await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue(
+    'Half written',
+  );
+  await expect(page.getByText('Draft restored.')).toBeVisible();
+  await page.getByRole('button', { name: 'Discard draft' }).click();
+  await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('');
 });
 
 test('a deleted document can be brought back at once or later', async ({
@@ -173,7 +201,7 @@ test('a deleted document can be brought back at once or later', async ({
   await page.getByRole('button', { name: `Bring back ${key}` }).click();
   await expect(row(page, key)).toHaveCount(0);
   await page.goto(`/documents/${key}`);
-  await expect(page.getByRole('article')).toHaveText('text');
+  await expect(page.getByRole('article').locator('.body')).toHaveText('text');
 });
 
 test('the list shows every project and filters by one', async ({ page }) => {
@@ -252,7 +280,7 @@ test('a document and an issue are linked from either side', async ({
   await expect(issues.getByRole('link')).toHaveCount(1);
 });
 
-test('the / menu is never cut off by the card around a short text', async ({
+test('the / menu is never cut off by what is around a short text', async ({
   page,
 }) => {
   await page.goto('/documents/new');
@@ -263,15 +291,8 @@ test('the / menu is never cut off by the card around a short text', async ({
   await page.keyboard.type('/');
   const menu = page.getByRole('listbox', { name: 'Insert' });
   await expect(menu).toBeVisible();
-  // The card hides what overflows it: the whole menu has to be inside it.
-  const card = page.locator('.panel').filter({ has: text });
-  const [inner, outer] = await Promise.all([
-    menu.boundingBox(),
-    card.boundingBox(),
-  ]);
-  if (!inner || !outer) throw new Error('not on screen');
-  expect(inner.y).toBeGreaterThanOrEqual(outer.y);
-  expect(inner.y + inner.height).toBeLessThanOrEqual(outer.y + outer.height);
+  // Nothing around the text cuts it off: the whole menu is on screen.
+  await expect(menu).toBeInViewport({ ratio: 1 });
   // Every item can still be reached.
   await page.keyboard.press('ArrowUp');
   await expect(menu.getByRole('option', { selected: true })).toBeInViewport();
@@ -437,7 +458,7 @@ for (const mode of ['Light', 'Dark'] as const) {
     // Highlighted code: the highlighter loads with the first code block.
     await expect(page.locator('article .hljs-keyword').first()).toBeVisible();
     await measure('code', 'article [class^="hljs-"]');
-    await page.getByRole('button', { name: /^Edit/ }).click();
+    await page.keyboard.press('e');
     await expect(editor(page)).toBeVisible();
     await settle(page);
     await measure(
