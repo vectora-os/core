@@ -10,7 +10,8 @@ Order of precedence when rules disagree: [accessibility](#accessibility) → thi
 
 - Every action a page offers can be done without a pointer: through a shortcut, or through the [command palette](glossary.md) (`Ctrl K` / `⌘ K`). Opened on an issue or a document, on its page or with its row or card in focus, the palette names it and puts its actions first; `Backspace` in the empty field lets it go. From two letters on it also finds issues and documents, by words of the title or by key, below the commands.
 - Shortcuts are matched by physical key (`KeyboardEvent.code`), so they work on any layout, including Cyrillic. They never fire while focus is in a text field, except `Esc` and the palette shortcut.
-- A shortcut is discoverable: shown in the tooltip of its button and next to its command in the palette. `?` opens the list of all shortcuts on the current page.
+- A shortcut is discoverable: shown in the tooltip of its button and next to its command in the palette. `?` opens the list of all shortcuts beside the page, those of the page first, with a search; `Esc` or `?` closes it. A new shortcut goes into that list (`apps/web/src/app/shortcuts/shortcuts.ts`) together with its handler.
+- `[` puts the sidebar away and brings it back, as does the button in the top bar; the browser remembers it.
 - Sequences follow one pattern: `g` + letter to go somewhere (`g p` — projects, `g i` — issues), a single letter to act on the focused item (`c` — create, `e` — edit, `a` — assign), `n` + letter to create from any page (`n i` — issue, `n d` — document, `n p` — project, `n t` — department; the "+" menu of the sidebar shows them).
 - Focus is always visible and never lost: closing a dialog or panel returns focus to the element that opened it.
 
@@ -95,7 +96,7 @@ The interface is in English, Ukrainian and Russian (VX-151). The language is the
 ## Not yet
 
 - Design tokens in `packages/ui` — VX-97; until then pages use Taiga UI variables directly.
-- The shortcut registry and `?` help — VX-98; today there are `Ctrl K`, `C` (new issue) and `F` (filter) on the issues, `S`, `P`, `A` on the selected issues of a project or the one in focus, `E`, `S`, `P`, `A`, `R`, `L` on an issue, `C` (new document) on documents, `E` or `F2`, `L` on a document, `E` or `F2` (the name) on a project or a department, and `Shift` + `←` / `→`, `S` and `Ctrl Z` (undo the last move) on the board.
+- `g` + letter to go somewhere: until then the palette (`Go to …`) does it.
 - The list component with `j` / `k` and selection — VX-99; the project list is a plain list.
 - Optimistic updates — VX-101; the project page waits for the server and offers a reload on a version conflict.
 - Skeletons; the project screens still show a loader.

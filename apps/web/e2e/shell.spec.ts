@@ -218,6 +218,74 @@ test('the command palette works from the keyboard', async ({ page }) => {
   await expect(dialog).toBeHidden();
 });
 
+for (const mode of ['light', 'dark'] as const) {
+  test(`? lists the shortcuts beside the page, ${mode} theme`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: mode });
+    await page.setViewportSize({ width: 1440, height: 800 });
+    await page.goto('/issues');
+    const link = page
+      .getByRole('navigation', { name: 'Main' })
+      .getByRole('link', { name: 'Issues' });
+    await link.focus();
+    await page.keyboard.press('?');
+    const panel = page.getByRole('region', { name: 'Keyboard shortcuts' });
+    await expect(panel.getByLabel('Search shortcuts')).toBeFocused();
+    // Beside the page, not over it.
+    const [main, side] = await Promise.all([
+      page.locator('main').boundingBox(),
+      panel.boundingBox(),
+    ]);
+    expect(side?.width).toBe(360);
+    expect((main?.x ?? 0) + (main?.width ?? 0)).toBeLessThanOrEqual(
+      side?.x ?? 0,
+    );
+    await settle(page);
+    for (const part of ['.section-title', '.row > span', '.key']) {
+      expect(
+        await panel.locator(part).first().evaluate(measureContrast),
+        part,
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+    await page.keyboard.type('sidebar');
+    await expect(panel.getByRole('listitem')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(panel).toBeHidden();
+    await expect(link).toBeFocused();
+
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.keyboard.press('?');
+    await expect(panel.getByLabel('Search shortcuts')).toBeFocused();
+    expect((await panel.boundingBox())?.width).toBe(320);
+    expect(
+      await page.evaluate(
+        () =>
+          document.documentElement.scrollWidth -
+          document.documentElement.clientWidth,
+      ),
+    ).toBeLessThanOrEqual(0);
+  });
+}
+
+test('[ puts the sidebar away, also after a reload', async ({ page }) => {
+  const nav = page.getByRole('navigation', { name: 'Main' });
+  const toggle = page.getByRole('button', { name: 'Sidebar', exact: true });
+  await expect(nav).toBeVisible();
+  await page.keyboard.press('[');
+  await expect(nav).toBeHidden();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await page.reload();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(nav).toBeHidden();
+  // From the palette it comes back.
+  await page.keyboard.press('Control+k');
+  await expect(page.getByLabel('Search or type a command')).toBeFocused();
+  await page.keyboard.type('hide the sidebar');
+  await page.keyboard.press('Enter');
+  await expect(nav).toBeVisible();
+});
+
 test('an unknown address shows the not-found page in the shell', async ({
   page,
 }) => {
