@@ -115,14 +115,39 @@
     border-block-start: 1px solid var(--color-border);
   }
 
-  .task {
-    display: inline-block;
-    inline-size: 1.2em;
-    color: var(--color-text-muted);
+  // A checklist item (VX-156): the box stands where the bullet would, in 24 px lines.
+  li:has(> .task),
+  li:has(> p:first-child > .task) {
+    position: relative;
+    line-height: 1.5rem;
+    list-style: none;
   }
 
+  .task {
+    position: absolute;
+    inset-block-start: 0.25rem;
+    inset-inline-start: calc(-1 * var(--space-6) + var(--space-1));
+    display: grid;
+    box-sizing: border-box;
+    place-items: center;
+    inline-size: 1rem;
+    block-size: 1rem;
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-sm);
+    font-size: 0.75rem;
+    font-weight: var(--font-weight-semibold);
+    line-height: 1;
+  }
+
+  // Never colour alone: the tick, and the text struck through.
   .task_done {
+    border-color: var(--color-success);
     color: var(--color-success);
+  }
+
+  .task-text {
+    color: var(--color-text-muted);
+    text-decoration: line-through;
   }
 
   // Highlighted code (VX-ADR-45): the status colours, which keep 4.5:1 in every theme; the word is

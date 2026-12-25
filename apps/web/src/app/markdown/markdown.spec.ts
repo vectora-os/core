@@ -43,6 +43,22 @@ describe('renderMarkdown', () => {
 });
 
 describe('VecMarkdown', () => {
+  it('strikes through a ticked item, not the open ones below it', async () => {
+    const root = await render(
+      '- [x] done **now**\n  - [ ] still open\n- [ ] open\n\n1. [x] loose\n\n   more\n',
+    );
+    expect(
+      [...root.querySelectorAll('.task-text')].map((e) =>
+        e.textContent?.trim(),
+      ),
+    ).toEqual(['done now', 'loose']);
+    const [done, open] = root.querySelectorAll('.task');
+    expect(done?.getAttribute('aria-label')).toBe('Done');
+    expect(open?.getAttribute('aria-label')).toBe('Not done');
+    // An open box is drawn: there is nothing in it to read.
+    expect(open?.textContent).toBe('');
+  });
+
   it('turns raw HTML into text, so nothing in it runs', async () => {
     const root = await render(
       '<script>window.pwned = 1</script>\n\n<img src=x onerror="window.pwned = 1">\n\n<b onclick="x()">b</b>',
