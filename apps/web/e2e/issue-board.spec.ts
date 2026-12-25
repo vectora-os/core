@@ -147,20 +147,75 @@ test('an issue moves from the keyboard, by dragging and with the picker; it stay
   expect((await reply).status()).toBe(200);
   await expect(column(page, 'Backlog')).toContainText('By mouse');
 
-  // The picker on the card: one press, no dragging (WCAG 2.5.7).
-  const picker = card(page, `${key}-3`).getByRole('combobox', {
-    name: `Status of ${key}-3`,
-  });
-  await picker.click();
+  // The status icon of the card: a press and a choice, no dragging (WCAG 2.5.7).
+  await card(page, `${key}-3`)
+    .getByRole('button', { name: `Status of ${key}-3: Todo` })
+    .click();
   reply = patched(page);
   await page.getByRole('option', { name: 'In review' }).click();
   expect((await reply).status()).toBe(200);
+  await expect(column(page, 'In review')).toContainText('By picker');
+
+  // Undo from the message, then from the keyboard once S moved it again.
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(column(page, 'Todo')).toContainText('By picker');
+  await expect(card(page, `${key}-3`).getByRole('link')).toBeFocused();
+  await page.keyboard.press('s');
+  await page.getByRole('option', { name: 'Canceled' }).click();
+  await expect(column(page, 'Canceled')).toContainText('By picker');
+  await page.keyboard.press('Control+z');
+  await expect(column(page, 'Todo')).toContainText('By picker');
+  await page.keyboard.press('s');
+  await page.getByRole('option', { name: 'In review' }).click();
   await expect(column(page, 'In review')).toContainText('By picker');
 
   await page.reload();
   await expect(column(page, 'In progress')).toContainText('By keyboard');
   await expect(column(page, 'Backlog')).toContainText('By mouse');
   await expect(column(page, 'In review')).toContainText('By picker');
+});
+
+test('Escape gives a drag up, and the card goes back', async ({ page }) => {
+  const key = await projectWith(page, [{ title: 'Stays', status: 'Todo' }]);
+  await page.goto(`/projects/${key}/issues?view=board`);
+  let changes = 0;
+  page.on('request', (r) => (changes += r.method() === 'PATCH' ? 1 : 0));
+  const box = await boxOf(card(page, `${key}-1`).locator('.card-title'));
+  const target = await boxOf(column(page, 'Backlog').locator('ul'));
+  await page.mouse.move(box.x + 5, box.y + 5);
+  await page.mouse.down();
+  await page.mouse.move(target.x + target.width / 2, target.y + 20, {
+    steps: 12,
+  });
+  await expect(page.locator('.cdk-drag-preview')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.cdk-drag-preview')).toHaveCount(0);
+  await page.mouse.up();
+  await expect(column(page, 'Todo')).toContainText('Stays');
+  await expect(page).toHaveURL(/view=board$/);
+  expect(changes).toBe(0);
+});
+
+test('the columns beyond the edge are in reach, and nobody is cut short', async ({
+  page,
+}) => {
+  const key = await projectWith(page, [
+    { title: 'Near', status: 'Backlog' },
+    { title: 'Far', status: 'Canceled' },
+  ]);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/projects/${key}/issues?view=board`);
+  const far = card(page, `${key}-2`);
+  await expect(far).not.toBeInViewport();
+  await card(page, `${key}-1`).getByRole('link').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(far.getByRole('link')).toBeFocused();
+  await expect(far).toBeInViewport({ ratio: 1 });
+  const assignee = far.locator('.assignee');
+  await expect(assignee).toHaveText('Unassigned');
+  expect(
+    await assignee.evaluate((el) => el.scrollWidth <= el.clientWidth),
+  ).toBe(true);
 });
 
 test('a move after someone else changed the issue overwrites nothing', async ({

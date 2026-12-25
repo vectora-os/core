@@ -82,7 +82,7 @@ export class PickerField {
     >
       @if (current(); as chosen) {
         <ng-container
-          [ngTemplateOutlet]="optionTemplate() ?? plain"
+          [ngTemplateOutlet]="triggerTemplate() ?? optionTemplate() ?? plain"
           [ngTemplateOutletContext]="{ $implicit: chosen }"
         />
       } @else {
@@ -185,6 +185,8 @@ export class VecPicker {
   readonly chip = input(false, { transform: booleanAttribute });
   /** How an option looks, on the button and in the list; the label alone without it. */
   readonly optionTemplate = input<TemplateRef<PickerContext> | null>(null);
+  /** How the chosen option looks on the button, when it is not as in the list (an icon alone). */
+  readonly triggerTemplate = input<TemplateRef<PickerContext> | null>(null);
   readonly picked = output<string>();
 
   protected readonly listId = `picker-${++pickers}`;
