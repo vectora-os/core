@@ -134,7 +134,10 @@ describe('App shell', () => {
       },
     });
     TestBed.overrideProvider(IssuesApi, {
-      useValue: { list: async () => ({ issues: [], nextBefore: null }) },
+      useValue: {
+        list: async () => ({ issues: [], nextBefore: null }),
+        counts: async () => null,
+      },
     });
     const { root } = await render('/projects/VX/issues');
     const current = root.querySelectorAll(

@@ -110,17 +110,43 @@
     </button>
     }
   </div>
+  <div class="filters" role="group" [attr.aria-label]="t('issues.filters')">
+    <vec-filter-finder
+      [groups]="menus()"
+      [selected]="selected()"
+      (toggled)="toggleFilter($event)"
+    />
+    @for (menu of activeMenus(); track menu.id) {
+    <vec-filter-menu
+      [name]="menu.name"
+      [options]="menu.options"
+      [selected]="selected()[menu.id] ?? []"
+      (selectedChange)="setValues(menu.id, $event)"
+    />
+    } @if (filtered()) {
+    <button
+      appearance="flat-grayscale"
+      iconStart="@tui.x"
+      size="xs"
+      tuiButton
+      type="button"
+      (click)="clearFilters()"
+    >
+      {{ t('issues.clearFilters') }}
+    </button>
+    }
+  </div>
 </div>
 
 @if (hiddenCreated(); as key) {
 <div appearance="info" class="alert" role="status" size="m" tuiNotification>
-  {{ t('issues.createdHidden', { key }) }}
+  {{ t('issues.createdFiltered', { key }) }}
   <button
     appearance="secondary"
     size="s"
     tuiButton
     type="button"
-    (click)="setFilter([])"
+    (click)="clearFilters()"
   >
     {{ t('issues.showAll') }}
   </button>
@@ -128,17 +154,17 @@
 } @if (issues().length === 0) {
 <div class="empty">
   <tui-icon class="empty-icon" icon="@tui.list-todo" />
-  @if (statuses().length) {
-  <h2 class="empty-title">{{ t('issues.emptyFiltered') }}</h2>
+  @if (filtered()) {
+  <h2 class="empty-title">{{ t('issues.noneFiltered') }}</h2>
   <p class="text">{{ t('issues.emptyFilteredText') }}</p>
   <button
     appearance="secondary"
     size="m"
     tuiButton
     type="button"
-    (click)="setFilter([])"
+    (click)="clearFilters()"
   >
-    {{ t('issues.showAllIssues') }}
+    {{ t('issues.clearFilters') }}
   </button>
   } @else {
   <h2 class="empty-title">{{ t('issues.empty') }}</h2>

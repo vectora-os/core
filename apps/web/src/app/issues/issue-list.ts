@@ -29,6 +29,8 @@ import { PriorityIcon } from './priority-icon';
 export interface IssueGroup {
   readonly status: IssueStatus;
   readonly issues: readonly Issue[];
+  /** How many there are, loaded or not; `null` while it is not known. */
+  readonly total: number | null;
   /** More of them are not loaded yet. */
   readonly more: boolean;
   readonly loading: boolean;
@@ -137,12 +139,20 @@ export class IssueList {
         {
           status: null,
           issues: this.issues(),
+          total: null,
           more: false,
           loading: false,
           error: null,
         },
       ],
   );
+
+  /** All of the group's; "50+" when that is not known and more of them are not loaded. */
+  protected countOf(group: Omit<IssueGroup, 'status'>): string {
+    const loaded = group.issues.length;
+    if (group.total !== null) return String(Math.max(group.total, loaded));
+    return group.more ? `${loaded}+` : String(loaded);
+  }
 
   protected isCollapsed(statusId: string | undefined): boolean {
     return statusId !== undefined && this.collapsed().has(statusId);

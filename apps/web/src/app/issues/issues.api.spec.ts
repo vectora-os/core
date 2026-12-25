@@ -128,6 +128,40 @@ describe('IssuesApi', () => {
     expect(await page).toEqual({ issues: [ISSUE], nextBefore: 12 });
   });
 
+  it('sends the other filters of a project, and counts with them', async () => {
+    const filters = {
+      statuses: [],
+      priority: ['urgent', 'high'],
+      assignee: ['me', 'none'],
+      creator: [],
+    };
+    const read = api.list('VX', filters);
+    http
+      .expectOne(
+        '/api/projects/VX/issues?priority=urgent,high&assignee=me,none',
+      )
+      .flush({ issues: [], nextBefore: null });
+    await read;
+    const counts = api.counts('V/X', filters);
+    const answer = {
+      status: [{ id: 's', count: 2 }],
+      priority: [{ id: 'urgent', count: 2 }],
+      assignee: [{ id: null, count: 2 }],
+      creator: [],
+    };
+    http
+      .expectOne(
+        '/api/projects/V%2FX/issue-counts?priority=urgent,high&assignee=me,none',
+      )
+      .flush(answer);
+    expect(await counts).toEqual(answer);
+    const wrong = api.counts('VX');
+    http
+      .expectOne('/api/projects/VX/issue-counts')
+      .flush({ ...answer, status: [{ id: 's', count: 'x' }] });
+    await expect(wrong).rejects.toThrow('Unexpected issue counts');
+  });
+
   it('lists the issues of all projects, sending only the filters that are set', async () => {
     const page = api.listAll(
       {
