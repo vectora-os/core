@@ -528,10 +528,16 @@ export class ProjectIssuesPage {
 
   /** A card moved on the board, or its latest state after a conflict. */
   protected onBoardChanged(changed: Issue): void {
+    this.onListChanged([changed]);
+  }
+
+  /** Changed in the list, or their latest state: those the filters hide now leave it. */
+  protected onListChanged(changed: readonly Issue[]): void {
+    const now = new Map(changed.map((i) => [i.id, i]));
     this.issues.update((all) =>
-      !this.shows(changed)
-        ? all.filter((i) => i.id !== changed.id)
-        : all.map((i) => (i.id === changed.id ? changed : i)),
+      all
+        .map((i) => now.get(i.id) ?? i)
+        .filter((i) => !now.has(i.id) || this.shows(i)),
     );
     this.refreshCounts();
   }

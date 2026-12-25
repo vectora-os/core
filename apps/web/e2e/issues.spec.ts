@@ -373,6 +373,60 @@ test('F filters by any value, with counts; the filters live in the URL and on th
   await expect(page.locator('.card')).toHaveCount(3);
 });
 
+test('S, P and A change all the selected issues; one changed meanwhile stays selected', async ({
+  page,
+}) => {
+  const key = await createProject(page, 'Bulk');
+  for (const title of ['One', 'Two', 'Three']) {
+    await createIssue(page, key, { title });
+  }
+  await page.goto(`/projects/${key}/issues`);
+  const link = (title: string) => rows(page).getByRole('link', { name: title });
+  await link('Three').focus();
+  await page.keyboard.press('x');
+  await page.keyboard.press('Shift+j');
+  await page.keyboard.press('Shift+j');
+  const bar = page.getByRole('region', { name: 'Selection' });
+  await expect(bar).toContainText('3 selected');
+
+  // Someone else changes one of them while the list shows its first version.
+  const other = await page.request.patch(`/api/issues/${key}-2`, {
+    data: { title: 'Two, renamed', expectedVersion: 1 },
+    headers: {
+      'Idempotency-Key': crypto.randomUUID(),
+      'X-XSRF-TOKEN': await xsrf(page),
+    },
+  });
+  expect(other.status()).toBe(200);
+
+  await page.keyboard.press('s');
+  await expect(page.getByRole('combobox')).toBeFocused();
+  await page.keyboard.type('todo');
+  await page.keyboard.press('Enter');
+  await expect(bar).toContainText('2 changed, 1 conflict');
+  await expect(bar).toContainText('1 selected');
+  const todo = page.getByRole('list', { name: 'Todo' });
+  await expect(todo.getByRole('listitem')).toHaveCount(2);
+  // The one left shows its latest state; the same choice again changes it.
+  await expect(link('Two, renamed')).toBeVisible();
+  await bar.getByRole('button', { name: /^Status/ }).click();
+  await page.getByRole('option', { name: /^Todo/ }).click();
+  await expect(todo.getByRole('listitem')).toHaveCount(3);
+  await expect(bar).toBeHidden();
+
+  // With nothing selected the key is about the issue in focus.
+  await link('One').focus();
+  await page.keyboard.press('p');
+  await expect(page.getByRole('combobox')).toBeFocused();
+  await page.keyboard.type('urg');
+  await page.keyboard.press('Enter');
+  await expect(
+    rows(page).filter({ hasText: 'One' }).getByText('Urgent'),
+  ).toBeVisible();
+  await expect(bar).toBeHidden();
+  await expect(link('One')).toBeFocused();
+});
+
 test('the issues screen switches between projects without leaving it', async ({
   page,
 }) => {
@@ -605,6 +659,30 @@ test('on a wide screen the list uses the whole width, the issue text a readable 
     return { width: el.getBoundingClientRect().width, ch };
   });
   expect(width).toBeLessThanOrEqual(72 * ch + 1);
+});
+
+test('the selection bar fits at 320 px, in the longest language', async ({
+  page,
+}) => {
+  const key = await createProject(page, 'Narrow bar');
+  await createIssue(page, key, { title: 'Selected' });
+  await page.addInitScript(() => localStorage.setItem('vecLocale', 'ru'));
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto(`/projects/${key}/issues`);
+  await rows(page).getByRole('link').focus();
+  await page.keyboard.press('x');
+  const bar = page.getByRole('region', { name: 'Выбранное' });
+  await expect(bar).toBeVisible();
+  for (const button of await bar.getByRole('button').all()) {
+    await expect(button).toBeInViewport({ ratio: 1 });
+  }
+  expect(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    ),
+  ).toBeLessThanOrEqual(0);
 });
 
 test('the issues screen reflows at 320 px without horizontal scrolling', async ({

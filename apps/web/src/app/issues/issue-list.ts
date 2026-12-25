@@ -3,7 +3,11 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
+  Injector,
+  PendingTasks,
+  afterNextRender,
   computed,
+  effect,
   inject,
   input,
   output,
@@ -12,18 +16,34 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TuiButton, TuiIcon } from '@taiga-ui/core';
-import type { Issue, IssueSort, IssueStatus } from '@vectora-os/contracts';
+import {
+  ISSUE_PRIORITIES,
+  type Issue,
+  type IssueSort,
+  type IssueStatus,
+  type UpdateIssueRequest,
+} from '@vectora-os/contracts';
 import type { MessageKey } from '@vectora-os/i18n';
 import {
   VecBulkBar,
   VecList,
   VecListPrimary,
   VecListRow,
+  isTypingTarget,
 } from '@vectora-os/ui';
+import { errorCode } from '../auth/error-message';
 import { I18n } from '../i18n/i18n';
-import { PRIORITY_LABEL, STATUS_ICON } from './issue-display';
+import { type PickerOption, VecPicker } from '../picker/picker';
+import { IdempotentAttempt } from '../projects/projects.api';
+import {
+  PRIORITY_LABEL,
+  STATUS_ICON,
+  STATUS_TYPE_LABEL,
+} from './issue-display';
 import { IssueInlineCreate } from './issue-inline-create';
+import { IssuesApi } from './issues.api';
 import { PriorityIcon } from './priority-icon';
+import { StatusLabel } from './status-label';
 
 /** The issues of one status, under its own heading. */
 export interface IssueGroup {
@@ -36,6 +56,13 @@ export interface IssueGroup {
   readonly loading: boolean;
   readonly error: string | null;
 }
+
+type Change = Omit<UpdateIssueRequest, 'expectedVersion'>;
+
+/** Of the assignee picker: nobody. */
+const UNASSIGNED = 'none';
+/** Changes on their way at once, so a long selection does not flood the server. */
+const AT_ONCE = 5;
 
 interface Column {
   readonly field: string;
@@ -89,13 +116,16 @@ const COLUMNS: readonly Column[] = [
     IssueInlineCreate,
     PriorityIcon,
     RouterLink,
+    StatusLabel,
     TuiButton,
     TuiIcon,
     VecBulkBar,
     VecList,
     VecListPrimary,
     VecListRow,
+    VecPicker,
   ],
+  host: { '(keydown)': 'onKeydown($event)' },
   templateUrl: './issue-list.html',
   styleUrls: ['../projects/projects.less', './issues.less'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -207,6 +237,187 @@ export class IssueList {
     } else {
       this.sortChange.emit(column.first);
     }
+  }
+
+  // ── Changing the selection (VX-158) ────────────────────────────────────────
+
+  /** What the selected issues may be changed to; without them the selection is only copied. */
+  readonly statuses = input<readonly IssueStatus[]>([]);
+  readonly people = input<readonly { userId: string; email: string }[]>([]);
+  readonly canEdit = input(false);
+  /** The issues as they are now: changed here, or by someone else meanwhile. */
+  readonly changed = output<readonly Issue[]>();
+
+  private readonly api = inject(IssuesApi);
+  private readonly pending = inject(PendingTasks);
+  private readonly injector = inject(Injector);
+  private readonly statusPicker = viewChild<VecPicker>('statusPicker');
+  private readonly priorityPicker = viewChild<VecPicker>('priorityPicker');
+  private readonly assigneePicker = viewChild<VecPicker>('assigneePicker');
+  /** One per issue: picking the same again after a lost answer repeats the request, not the change. */
+  private readonly attempts = new Map<string, IdempotentAttempt>();
+
+  protected readonly unassigned = UNASSIGNED;
+  protected readonly canChange = computed(
+    () => this.canEdit() && this.statuses().length > 0,
+  );
+  protected readonly changing = signal(false);
+  /** What came of the last change, while some of it did not go through. */
+  protected readonly bulkResult = signal('');
+
+  protected readonly statusOptions = computed<PickerOption[]>(() =>
+    this.statuses().map((s) => ({
+      id: s.id,
+      label: s.name,
+      keywords: this.t(STATUS_TYPE_LABEL[s.type]),
+    })),
+  );
+  protected readonly priorityOptions = computed<PickerOption[]>(() =>
+    (['none', ...ISSUE_PRIORITIES.filter((p) => p !== 'none')] as const).map(
+      (id) => ({ id, label: this.t(PRIORITY_LABEL[id]) }),
+    ),
+  );
+  protected readonly assigneeOptions = computed<PickerOption[]>(() => [
+    { id: UNASSIGNED, label: this.t('issue.unassigned') },
+    ...this.people().map((p) => ({ id: p.userId, label: p.email })),
+  ]);
+  protected statusOf(id: string): IssueStatus | undefined {
+    return this.statuses().find((s) => s.id === id);
+  }
+
+  private readonly selectedIssues = computed(() => {
+    const ids = new Set(this.rows()?.selected());
+    return this.issues().filter((i) => ids.has(i.id));
+  });
+  /** The value all the selected issues share, for the pickers; empty when they differ. */
+  protected readonly common = computed(() => {
+    const issues = this.selectedIssues();
+    const shared = (of: (issue: Issue) => string) => {
+      const [first, ...more] = new Set(issues.map(of));
+      return more.length === 0 ? (first ?? '') : '';
+    };
+    return {
+      status: shared((i) => i.status.id),
+      priority: shared((i) => i.priority),
+      assignee: shared((i) => i.assigneeId ?? UNASSIGNED),
+    };
+  });
+
+  constructor() {
+    // What came of a change is about that selection, not the next one.
+    effect(() => {
+      if (this.selectedIssues().length === 0) this.bulkResult.set('');
+    });
+  }
+
+  protected clearSelection(): void {
+    this.rows()?.clear();
+    this.focusActive();
+  }
+
+  /** `S`, `P` and `A` change the selection, or the issue in focus, which is selected for it. */
+  protected onKeydown(event: KeyboardEvent): void {
+    if (
+      event.ctrlKey ||
+      event.metaKey ||
+      event.altKey ||
+      event.shiftKey ||
+      event.repeat ||
+      event.defaultPrevented ||
+      isTypingTarget(event.target) ||
+      !this.canChange()
+    ) {
+      return;
+    }
+    const picker = {
+      KeyS: this.statusPicker,
+      KeyP: this.priorityPicker,
+      KeyA: this.assigneePicker,
+    }[event.code];
+    const list = this.rows();
+    if (!picker || !list) return;
+    const active = list.active();
+    if (list.selected().length === 0 && active) list.select([active]);
+    if (list.selected().length === 0) return;
+    event.preventDefault();
+    // The bar comes with the selection.
+    afterNextRender(() => picker()?.openMenu(), { injector: this.injector });
+  }
+
+  protected change(change: Change): void {
+    if (!this.changing()) this.pending.run(() => this.runChange(change));
+  }
+
+  /**
+   * Each issue on its own, at the version on screen. Those that went through leave the selection;
+   * one that someone changed meanwhile shows its latest state and stays selected, as does one that
+   * failed: the same choice again tries those.
+   */
+  private async runChange(change: Change): Promise<void> {
+    const queue = this.selectedIssues().filter(
+      (i) =>
+        (change.statusId !== undefined && change.statusId !== i.status.id) ||
+        (change.priority !== undefined && change.priority !== i.priority) ||
+        (change.assigneeId !== undefined && change.assigneeId !== i.assigneeId),
+    );
+    const now: Issue[] = [];
+    const conflicts: string[] = [];
+    const failed: string[] = [];
+    let done = 0;
+    const one = async (issue: Issue) => {
+      const attempt = this.attempts.get(issue.id) ?? new IdempotentAttempt();
+      this.attempts.set(issue.id, attempt);
+      const request = { ...change, expectedVersion: issue.version };
+      try {
+        now.push(
+          await this.api.update(issue.id, request, attempt.keyFor(request)),
+        );
+        this.attempts.delete(issue.id);
+        done++;
+      } catch (error) {
+        if (errorCode(error) !== 'VERSION_CONFLICT') {
+          failed.push(issue.id);
+          return;
+        }
+        conflicts.push(issue.id);
+        const latest = await this.api.get(issue.id).catch(() => null);
+        if (latest) now.push(latest);
+      }
+    };
+    this.changing.set(true);
+    this.bulkResult.set('');
+    try {
+      await Promise.all(
+        Array.from({ length: AT_ONCE }, async () => {
+          for (let next = queue.shift(); next; next = queue.shift()) {
+            await one(next);
+          }
+        }),
+      );
+    } finally {
+      this.changing.set(false);
+    }
+    this.changed.emit(now);
+    const result = [
+      this.t('bulk.changed', { count: done }),
+      ...(conflicts.length
+        ? [this.t('bulk.conflicts', { count: conflicts.length })]
+        : []),
+      ...(failed.length
+        ? [this.t('bulk.failed', { count: failed.length })]
+        : []),
+    ].join(', ');
+    this.announced.emit(result);
+    const left = [...conflicts, ...failed];
+    if (left.length > 0) this.bulkResult.set(result);
+    // Once the changed rows are where they belong now.
+    afterNextRender(
+      () => {
+        this.rows()?.select(left);
+        if (left.length === 0) this.focusActive();
+      },
+      { injector: this.injector },
+    );
   }
 
   protected readonly statusIcon = STATUS_ICON;
