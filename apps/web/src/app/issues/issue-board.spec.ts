@@ -335,6 +335,38 @@ describe('IssueBoard', () => {
     expect(column('Todo')?.contains(card('VX-1'))).toBe(true);
   });
 
+  it('a second move before the server answered follows the first, at its version', async () => {
+    const { api } = setup();
+    const { fixture, card, column } = await render();
+    press(card('VX-1'), 'ArrowRight', true);
+    fixture.detectChanges();
+    press(card('VX-1'), 'ArrowRight', true);
+    fixture.detectChanges();
+    // Shown at once where it is going.
+    expect(column('In review')?.contains(card('VX-1'))).toBe(true);
+    expect(api.update).toHaveBeenCalledOnce();
+    await fixture.whenStable();
+    expect(api.update.mock.calls.map(([, r]) => r)).toEqual([
+      { statusId: S.in_progress.id, expectedVersion: 1 },
+      { statusId: S.in_review.id, expectedVersion: 2 },
+    ]);
+    expect(column('In review')?.contains(card('VX-1'))).toBe(true);
+    expect(document.activeElement).toBe(card('VX-1'));
+  });
+
+  it('a move that waited is dropped when the one before it is refused', async () => {
+    const { api } = setup();
+    api.update.mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }));
+    const { fixture, card, column } = await render();
+    press(card('VX-1'), 'ArrowRight', true);
+    fixture.detectChanges();
+    press(card('VX-1'), 'ArrowRight', true);
+    await fixture.whenStable();
+    expect(api.update).toHaveBeenCalledOnce();
+    expect(column('Todo')?.contains(card('VX-1'))).toBe(true);
+    expect(text(fixture.nativeElement)).toContain('Cannot reach the server');
+  });
+
   it('Escape gives a drag up: the drop moves nothing', async () => {
     const { api } = setup();
     const { fixture } = await render();
