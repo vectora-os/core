@@ -409,6 +409,8 @@ test('S, P and A change all the selected issues; one changed meanwhile stays sel
   await expect(todo.getByRole('listitem')).toHaveCount(2);
   // The one left shows its latest state; the same choice again changes it.
   await expect(link('Two, renamed')).toBeVisible();
+  // The first menu has finished closing.
+  await expect(page.getByRole('option')).toHaveCount(0);
   await bar.getByRole('button', { name: /^Status/ }).click();
   await page.getByRole('option', { name: /^Todo/ }).click();
   await expect(todo.getByRole('listitem')).toHaveCount(3);
