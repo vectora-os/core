@@ -65,6 +65,28 @@ describe('VecMarkdown', () => {
     }
   });
 
+  it('leaves only links to the web, mail and this instance, as the editor does', async () => {
+    const root = await render(
+      [
+        '[irc](irc://chat.example)',
+        '[ircs](ircs://chat.example)',
+        '[xmpp](xmpp:a@b.example)',
+        '[host](//evil.example)',
+        '[file](docs/a.md)',
+        '[web](https://a.example)',
+        '[mail](mailto:a@b.example)',
+        '[page](/issues/VX-1)',
+        '[top](#top)',
+      ].join(' '),
+    );
+    const links = [...root.querySelectorAll('a')];
+    // The text of the others stays, but leads nowhere.
+    expect(root.textContent).toContain('irc ircs xmpp host file');
+    expect(
+      links.filter((l) => l.hasAttribute('href')).map((l) => l.textContent),
+    ).toEqual(['web', 'mail', 'page', 'top']);
+  });
+
   it('loads no images: an image is shown as a link to it', async () => {
     const root = await render('![logo](https://tracker.example/pixel.png)');
     expect(root.querySelector('img')).toBeNull();

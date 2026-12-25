@@ -27,17 +27,7 @@ import { TuiButton, TuiIcon } from '@taiga-ui/core';
 import type { MessageKey } from '@vectora-os/i18n';
 import { I18n } from '../i18n/i18n';
 import { lowlight } from '../markdown/code-highlight';
-
-/** Where a link may lead: the web, mail, or a page of this instance (VX-ADR-36). */
-export function isAllowedLink(url: string): boolean {
-  const href = url.trim();
-  if (/^\/(?!\/)/.test(href) || href.startsWith('#')) return true;
-  try {
-    return ['http:', 'https:', 'mailto:'].includes(new URL(href).protocol);
-  } catch {
-    return false;
-  }
-}
+import { codeLanguage, isAllowedLink } from '../markdown/links';
 
 /** The editor's Markdown, without the blank lines it may put around blocks at the ends. */
 export function markdownOf(editor: Editor): string {
@@ -171,6 +161,31 @@ const LinearKeys = Extension.create({
   },
 });
 
+/**
+ * Code with the language as one word, and coloured only when it is a known one, as in the view:
+ * nothing guesses what the rest is written in.
+ */
+const CodeBlock = CodeBlockLowlight.extend({
+  parseMarkdown(token, helpers) {
+    const node = this.parent?.(token, helpers) ?? [];
+    if (!Array.isArray(node) && node.attrs) {
+      node.attrs['language'] = codeLanguage(
+        token['lang'] as string | undefined,
+      );
+    }
+    return node;
+  },
+}).configure({
+  lowlight: {
+    ...lowlight,
+    highlightAuto: (value: string) => ({
+      type: 'root',
+      children: [{ type: 'text', value }],
+    }),
+  },
+  defaultLanguage: null,
+});
+
 /** Everything the editor knows how to write, and how it reads and writes Markdown. */
 export function editorExtensions(placeholder: () => string = () => '') {
   return [
@@ -188,7 +203,7 @@ export function editorExtensions(placeholder: () => string = () => '') {
         HTMLAttributes: { rel: 'noopener noreferrer nofollow', target: null },
       },
     }),
-    CodeBlockLowlight.configure({ lowlight, defaultLanguage: null }),
+    CodeBlock,
     TaskList,
     TaskItem.configure({ nested: true }),
     TableKit.configure({ table: { resizable: false } }),

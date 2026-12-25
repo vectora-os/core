@@ -3,13 +3,13 @@ import { Editor } from '@tiptap/core';
 import { renderMarkdown } from '../markdown/markdown';
 import {
   editorExtensions,
-  isAllowedLink,
   looksLikeMarkdown,
   SLASH_ITEMS,
   slashPlacement,
   tableFromTsv,
   markdownOf,
 } from './markdown-editor';
+import { codeLanguage, isAllowedLink } from '../markdown/links';
 
 /** Markdown through the editor and back, as a save without a change would write it. */
 function roundTrip(markdown: string): string {
@@ -114,9 +114,51 @@ describe('the Markdown editor shows nothing that runs', () => {
       '//evil.example',
       'vbscript:x',
       'file:///etc/passwd',
+      // The browser reads these as another host.
+      '/\\evil.example',
+      '/\t/evil.example',
+      '/\n/evil.example',
+      '\\\\evil.example',
+      'irc://chat.example',
+      'xmpp:a@b.example',
+      '',
     ]) {
       expect(isAllowedLink(bad), bad).toBe(false);
     }
+  });
+});
+
+describe('code in the Markdown editor', () => {
+  it('has one word for its language, or none', () => {
+    expect(codeLanguage('ts')).toBe('ts');
+    expect(codeLanguage(' c++  title="x"')).toBe('c++');
+    expect(codeLanguage('c#')).toBe('c#');
+    for (const none of ['', null, '"><img', 'x'.repeat(33), '{.js}']) {
+      expect(codeLanguage(none), String(none)).toBeNull();
+    }
+    expect(roundTrip('```ts title="a.ts"\nconst a = 1;\n```')).toBe(
+      '```ts\nconst a = 1;\n```',
+    );
+    expect(roundTrip('```"><img\nx\n```')).toBe('```\nx\n```');
+  });
+
+  it('is coloured only in a known language; nothing is guessed', () => {
+    const colours = (markdown: string) => {
+      const element = document.createElement('div');
+      const editor = new Editor({
+        element,
+        extensions: editorExtensions(),
+        content: markdown,
+        contentType: 'markdown',
+      });
+      const count = element.querySelectorAll('[class*="hljs-"]').length;
+      editor.destroy();
+      return count;
+    };
+    const code = 'const a = "text"; // note';
+    expect(colours('```ts\n' + code + '\n```')).toBeGreaterThan(0);
+    expect(colours('```nosuch\n' + code + '\n```')).toBe(0);
+    expect(colours('```\n' + code + '\n```')).toBe(0);
   });
 });
 

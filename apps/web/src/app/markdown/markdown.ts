@@ -12,6 +12,7 @@ import {
 import { DomSanitizer } from '@angular/platform-browser';
 import { micromark } from 'micromark';
 import { gfm, gfmHtml } from 'micromark-extension-gfm';
+import { isAllowedLink } from './links';
 
 /** Images would make the browser fetch from any host and reveal who reads (VX-ADR-36). */
 const NO_IMAGES = { disable: { null: ['labelStartImage'] } };
@@ -77,6 +78,11 @@ export class VecMarkdown {
       }
       for (const link of this.host.querySelectorAll('a')) {
         const href = link.getAttribute('href') ?? '';
+        // Text only: not the web, mail or a page of this instance (`irc:`, `//host`).
+        if (!isAllowedLink(href)) {
+          link.removeAttribute('href');
+          continue;
+        }
         link.rel = 'noopener noreferrer nofollow';
         link.target = '_blank';
         link.title = href;
