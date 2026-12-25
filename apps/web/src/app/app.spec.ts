@@ -173,6 +173,126 @@ describe('App shell', () => {
     expect(first?.getAttribute('aria-keyshortcuts')).toBe('c');
   });
 
+  describe('creating from any page', () => {
+    const PROJECT = {
+      id: '0b6f3c1e-7a52-4d8e-9f1a-3c5e7b9d1f20',
+      key: 'VX',
+      name: 'Vectora',
+      description: '',
+      version: 1,
+      updatedAt: '2026-12-04T09:00:00.000Z',
+      department: null,
+      role: 'member',
+    };
+    const withProject = (role: string) =>
+      TestBed.overrideProvider(ProjectsApi, {
+        useValue: {
+          list: async () => [{ ...PROJECT, role }],
+          get: async () => PROJECT,
+          people: async () => [],
+        },
+      });
+    const press = (code: string, target: EventTarget = document.body) =>
+      target.dispatchEvent(
+        new KeyboardEvent('keydown', { code, bubbles: true, cancelable: true }),
+      );
+    const items = () =>
+      [...document.querySelectorAll('tui-dropdown [role="menuitem"]')].map(
+        (i) => i.textContent?.replace(/\s+/g, ' ').trim(),
+      );
+    const openMenu = async (
+      root: HTMLElement,
+      fixture: { whenStable(): Promise<unknown> },
+    ) => {
+      root
+        .querySelector<HTMLButtonElement>('.sidebar button[aria-label="New…"]')
+        ?.click();
+      await fixture.whenStable();
+    };
+
+    it('the "+" menu offers what the user may create, with the keys', async () => {
+      withProject('member');
+      const { fixture, root } = await render('/decisions');
+      await openMenu(root, fixture);
+      expect(items()).toEqual([
+        'New issueNI',
+        'New documentND',
+        'New projectNP',
+        'New departmentNT',
+      ]);
+    });
+
+    it('offers no projects and departments to a plain user', async () => {
+      auth.current.set({ ...ADMIN, instanceAdmin: false });
+      withProject('member');
+      const { fixture, root } = await render('/decisions');
+      await openMenu(root, fixture);
+      expect(items()).toEqual(['New issueNI', 'New documentND']);
+    });
+
+    it('shows no "+" to someone who only reads', async () => {
+      auth.current.set({ ...ADMIN, instanceAdmin: false });
+      withProject('viewer');
+      const { root } = await render('/decisions');
+      expect(root.querySelector('vec-new-menu button')).toBeNull();
+    });
+
+    it('N and a letter create, but neither while typing nor too late', async () => {
+      withProject('member');
+      const { fixture, root } = await render('/decisions');
+      const navigate = vi
+        .spyOn(TestBed.inject(Router), 'navigate')
+        .mockResolvedValue(true);
+      const field = document.createElement('input');
+      root.append(field);
+      press('KeyN', field);
+      press('KeyD', field);
+      press('KeyD');
+      expect(navigate).not.toHaveBeenCalled();
+
+      const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+      press('KeyN');
+      now.mockReturnValue(1_000_000 + 1500);
+      press('KeyD');
+      expect(navigate).not.toHaveBeenCalled();
+      press('KeyN');
+      press('KeyD');
+      now.mockRestore();
+      expect(navigate).toHaveBeenCalledExactlyOnceWith(['/documents/new'], {
+        queryParams: {},
+      });
+      await fixture.whenStable();
+    });
+
+    it("runs the page's own command where there is one, once in the palette", async () => {
+      withProject('member');
+      const { fixture } = await render('/decisions');
+      const own = vi.fn();
+      TestBed.inject(PageCommands).register(
+        signal([
+          { id: 'issue:new', label: 'Mine', icon: '@tui.plus', run: own },
+        ]),
+        TestBed.inject(DestroyRef),
+      );
+      press('KeyN');
+      press('KeyI');
+      expect(own).toHaveBeenCalledOnce();
+      document.dispatchEvent(
+        new KeyboardEvent('keydown', { code: 'KeyK', key: 'k', ctrlKey: true }),
+      );
+      await fixture.whenStable();
+      const options = [
+        ...document.querySelectorAll('tui-dialog [tuiOption]'),
+      ].map((o) => o.textContent?.replace(/\s+/g, ' ').trim());
+      expect(options.slice(0, 4)).toEqual([
+        'Mine',
+        'New document N D',
+        'New project N P',
+        'New department N T',
+      ]);
+    });
+  });
+
   it('offers the theme picker in the account area', async () => {
     const { root } = await render();
     expect(

@@ -21,6 +21,7 @@ export const ru: Catalog = {
   'shell.signOut': 'Выйти',
   'shell.signOutFailed':
     'Не удалось выйти: вы всё ещё в системе. Проверьте соединение и попробуйте снова.',
+  'shell.new': 'Создать…',
   'shell.search': 'Поиск или команда',
   'shell.theme': 'Тема',
   'shell.themeIs': 'Тема: {family}, {mode}',

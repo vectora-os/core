@@ -380,3 +380,86 @@ for (const family of THEME_FAMILIES) {
     });
   }
 }
+
+test('the "+" menu, the palette and N with a letter create from any page', async ({
+  page,
+}) => {
+  await page.goto('/decisions');
+  await page.getByRole('button', { name: 'New…' }).click();
+  await page.getByRole('menuitem', { name: 'New project' }).click();
+  await expect(page).toHaveURL(/\/projects\/new$/);
+  const window = page.getByRole('dialog');
+  await expect(window.getByRole('textbox', { name: 'Name' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(window).toHaveCount(0);
+
+  await page.goto('/decisions');
+  await expect(page.getByRole('button', { name: 'New…' })).toBeVisible();
+  await page.keyboard.press('n');
+  await page.keyboard.press('t');
+  await expect(page).toHaveURL(/\/departments\/new$/);
+
+  await page.goto('/decisions');
+  await expect(page.getByRole('button', { name: 'New…' })).toBeVisible();
+  await page.keyboard.press('Control+k');
+  await page.getByRole('textbox', { name: 'Type a command' }).fill('new proj');
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/projects\/new$/);
+});
+
+test('a new issue from a project page starts in that project', async ({
+  page,
+}) => {
+  await page.goto('/projects');
+  const token = (await page.context().cookies()).find(
+    (c) => c.name === 'XSRF-TOKEN',
+  )?.value;
+  const key = `N${Date.now().toString(36).toUpperCase().slice(-7)}`;
+  const reply = await page.request.post('/api/projects', {
+    data: { key, name: 'From the menu', description: '' },
+    headers: {
+      'Idempotency-Key': crypto.randomUUID(),
+      'X-XSRF-TOKEN': token ?? '',
+    },
+  });
+  expect(reply.status()).toBe(201);
+  await page.goto(`/projects/${key}`);
+  await expect(page.getByRole('button', { name: 'New…' })).toBeVisible();
+  await page.keyboard.press('n');
+  await page.keyboard.press('i');
+  await expect(page).toHaveURL(new RegExp(`/issues\\?project=${key}$`));
+  const dialog = page.getByRole('dialog', { name: 'New issue' });
+  await expect(
+    dialog.getByRole('button', { name: new RegExp(`^Project: ${key}`) }),
+  ).toBeVisible();
+  await dialog.getByRole('textbox', { name: 'Title' }).fill('Written here');
+  await page.keyboard.press('Control+Enter');
+  await expect(
+    page.locator(`[data-issue="${key}-1"]`).getByRole('link'),
+  ).toBeFocused();
+});
+
+test('at 320 px the "+" menu fits, in the longest language too', async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem('vecLocale', 'ru'));
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/decisions');
+  const button = page.getByRole('button', { name: 'Создать…' });
+  // One line with the mark and the account.
+  const account = page.getByRole('button', { name: 'Выйти' });
+  const [a, b] = await Promise.all([
+    button.boundingBox(),
+    account.boundingBox(),
+  ]);
+  if (!a || !b) throw new Error('not on screen');
+  expect(Math.abs(a.y + a.height / 2 - b.y - b.height / 2)).toBeLessThan(8);
+  await button.click();
+  const items = page.getByRole('menuitem');
+  await expect(items).toHaveCount(4);
+  for (const item of await items.all()) {
+    await expect(item).toBeInViewport({ ratio: 1 });
+    // One line each.
+    expect((await item.boundingBox())?.height ?? 99).toBeLessThan(56);
+  }
+});

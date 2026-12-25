@@ -7,12 +7,15 @@
   </a>
   <div class="layout">
     <aside class="sidebar">
-      <a class="brand" routerLink="/">
-        <!-- The mark (docs/assets/vectora-mark.svg, copied by the build) as a mask, painted in the
+      <div class="sidebar-head">
+        <a class="brand" routerLink="/">
+          <!-- The mark (docs/assets/vectora-mark.svg, copied by the build) as a mask, painted in the
              sidebar's foreground colour so it suits every theme. -->
-        <span class="brand-logo" role="img" aria-label="Vectora OS"></span>
-        <span class="brand-name" aria-hidden="true">Vectora</span>
-      </a>
+          <span class="brand-logo" role="img" aria-label="Vectora OS"></span>
+          <span class="brand-name" aria-hidden="true">Vectora</span>
+        </a>
+        <vec-new-menu />
+      </div>
 
       <!-- Only this scrolls: the logo above and the account below stay where they are. -->
       <div class="sidebar-scroll">

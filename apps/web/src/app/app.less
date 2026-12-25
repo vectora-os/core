@@ -69,6 +69,14 @@
   scrollbar-width: thin;
 }
 
+.sidebar-head {
+  display: flex;
+  flex: none;
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
 .brand {
   display: flex;
   flex: none;
@@ -385,6 +393,13 @@
 
   .user {
     display: none;
+  }
+
+  // Beside the mark, the "+" and the account buttons there is no room for the word at 320 px.
+  .brand-name {
+    @media (max-width: 24em) {
+      display: none;
+    }
   }
 
   // WCAG 1.4.10 Reflow: at 320 px the top bar must fit without horizontal scrolling.
