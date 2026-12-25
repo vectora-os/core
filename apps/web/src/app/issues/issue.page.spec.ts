@@ -233,7 +233,12 @@ describe('IssuePage', () => {
     expect(text(root)).not.toContain('Edit');
     expect(text(root.querySelector('.properties'))).toContain('Todo');
     expect(text(root.querySelector('.properties'))).toContain('High');
-    expect(TestBed.inject(PageCommands).commands()).toEqual([]);
+    // Someone who only reads can copy the key, and no more.
+    expect(
+      TestBed.inject(PageCommands)
+        .subjectFor(null)
+        ?.commands.map((c) => c.label),
+    ).toEqual(['Copy key']);
   });
 
   it('opens an old key, a UUID or another case under the current key, loading once', async () => {
@@ -631,17 +636,16 @@ describe('IssuePage', () => {
     }
     expect(opened).toHaveBeenCalledTimes(3);
     opened.mockRestore();
-    expect(
-      TestBed.inject(PageCommands)
-        .commands()
-        .map((c) => [c.label, c.shortcut]),
-    ).toEqual([
+    const subject = TestBed.inject(PageCommands).subjectFor(null);
+    expect([subject?.key, subject?.commands.length]).toEqual(['VX-12', 7]);
+    expect(subject?.commands.map((c) => [c.label, c.shortcut])).toEqual([
+      ['Change status…', 'S'],
+      ['Set priority…', 'P'],
+      ['Assign to…', 'A'],
       ['Edit VX-12', 'E'],
-      ['Change status of VX-12', 'S'],
-      ['Change priority of VX-12', 'P'],
       ['Add a relation to VX-12', 'R'],
       ['Link a document to VX-12', 'L'],
-      ['Assign VX-12', 'A'],
+      ['Copy key', undefined],
     ]);
   });
 });

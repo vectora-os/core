@@ -25,6 +25,7 @@ import { HARD_NAVIGATE } from './auth/hard-navigate';
 import { ProjectTree } from './departments/project-tree';
 import { TuiButton, TuiIcon, TuiRoot } from '@taiga-ui/core';
 import { CommandPalette } from './command-palette/command-palette';
+import { PageCommands } from './command-palette/page-commands';
 import { isPaletteShortcut } from './command-palette/shortcut';
 import { isTypingTarget } from '@vectora-os/ui';
 import { NAV_GROUPS, type NavItem, sectionOf } from './navigation';
@@ -84,6 +85,7 @@ export class App {
   protected readonly signOutFailed = signal(false);
   private readonly hardNavigate = inject(HARD_NAVIGATE);
   private readonly newCommands = inject(NewCommands);
+  private readonly pageCommands = inject(PageCommands);
   protected readonly navGroups = NAV_GROUPS;
   private readonly url = toSignal(
     this.router.events.pipe(
@@ -135,6 +137,7 @@ export class App {
     ) {
       this.returnFocus = active;
     }
+    this.pageCommands.opened(active);
     this.paletteLoaded.set(true);
     this.paletteOpen.set(true);
   }

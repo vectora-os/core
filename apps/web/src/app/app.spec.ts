@@ -176,6 +176,67 @@ describe('App shell', () => {
     expect(first?.getAttribute('aria-keyshortcuts')).toBe('c');
   });
 
+  it('says what the palette is about, until Backspace in the empty field', async () => {
+    const { fixture } = await render();
+    const change = vi.fn();
+    const pages = TestBed.inject(PageCommands);
+    pages.registerSubject(
+      (focused) =>
+        focused?.id === 'row'
+          ? {
+              key: 'VX-1',
+              title: 'Fix login',
+              commands: [
+                { id: 'x', label: 'Change it', icon: '@tui.x', run: change },
+              ],
+            }
+          : null,
+      TestBed.inject(DestroyRef),
+    );
+    const openPalette = async () => {
+      document.dispatchEvent(
+        new KeyboardEvent('keydown', { code: 'KeyK', key: 'k', ctrlKey: true }),
+      );
+      await fixture.whenStable();
+    };
+    const dialog = () => document.querySelector('tui-dialog');
+    const field = () =>
+      dialog()?.querySelector<HTMLInputElement>('.query-field');
+    const press = async (key: string) => {
+      field()?.dispatchEvent(new KeyboardEvent('keydown', { key }));
+      await fixture.whenStable();
+    };
+    const first = () =>
+      dialog()?.querySelector('[tuiOption]')?.textContent?.trim();
+
+    const row = document.createElement('button');
+    row.id = 'row';
+    document.body.append(row);
+    row.focus();
+    await openPalette();
+    expect(dialog()?.querySelector('.subject')?.textContent).toContain(
+      'Fix login',
+    );
+    expect(first()).toBe('Change it');
+    // Typing narrows; Backspace while there is text only edits it.
+    const input = field();
+    if (input) {
+      input.value = 'zzz';
+      input.dispatchEvent(new Event('input'));
+    }
+    await press('Backspace');
+    expect(dialog()?.querySelector('.subject')).not.toBeNull();
+    expect(dialog()?.textContent).toContain('clear the field');
+    if (input) {
+      input.value = '';
+      input.dispatchEvent(new Event('input'));
+    }
+    await press('Backspace');
+    expect(dialog()?.querySelector('.subject')).toBeNull();
+    expect(first()).not.toBe('Change it');
+    row.remove();
+  });
+
   describe('creating from any page', () => {
     const PROJECT = {
       id: '0b6f3c1e-7a52-4d8e-9f1a-3c5e7b9d1f20',
@@ -310,7 +371,7 @@ describe('App shell', () => {
     );
     await fixture.whenStable();
     expect(document.querySelector('tui-dialog')).not.toBeNull();
-    expect(document.querySelector('tui-dialog input[tuiInput]')).not.toBeNull();
+    expect(document.querySelector('tui-dialog input')).not.toBeNull();
   });
 
   it('shows who is signed in and reloads into sign-in after signing out', async () => {

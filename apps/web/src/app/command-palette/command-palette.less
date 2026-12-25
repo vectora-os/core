@@ -1,14 +1,133 @@
+// The palette (VX-159). The window itself (width, place, no padding) is the `palette` appearance in
+// styles.less. Tokens only (docs/ux.md).
+
+// What it was opened on.
+.subject {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  inline-size: fit-content;
+  max-inline-size: calc(100% - 2 * var(--space-4));
+  box-sizing: border-box;
+  margin: var(--space-3) var(--space-4) 0;
+  padding-inline: var(--space-2) var(--space-1);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-sm);
+  line-height: 1.75rem;
+  color: var(--color-text);
+  background: var(--color-surface-muted);
+}
+
+.subject-key {
+  flex: none;
+  font-family: var(--font-mono);
+}
+
+.subject-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.subject-forget {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--color-text-muted);
+  background: none;
+  cursor: pointer;
+
+  tui-icon {
+    font-size: 0.875rem;
+  }
+
+  &:hover {
+    color: var(--color-text);
+  }
+
+  &:focus-visible {
+    outline: var(--focus-outline);
+    outline-offset: -2px;
+  }
+}
+
 .query {
-  margin-block-end: 0.5rem;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  border-block-end: 1px solid var(--color-border);
+}
+
+.query-icon {
+  flex: none;
+  font-size: 1rem;
+  color: var(--color-text-muted);
+}
+
+.query-field {
+  flex: 1;
+  min-inline-size: 0;
+  block-size: 2.25rem;
+  padding: 0;
+  border: 0;
+  font: inherit;
+  font-size: var(--font-size-lg);
+  color: var(--color-text);
+  background: none;
+  outline: none;
+
+  &::placeholder {
+    color: var(--color-text-muted);
+  }
+}
+
+.commands {
+  max-block-size: min(24rem, 55vh);
+  overflow-y: auto;
+}
+
+// 36 px rows, 14 px text. The list scrolls; its rows do not shrink to fit it.
+.commands .command[tuiOption] {
+  display: flex;
+  flex: none;
+  gap: var(--space-3);
+  min-block-size: 2.25rem;
+  font-size: var(--font-size-md);
+}
+
+.command-icon {
+  flex: none;
+  font-size: 1rem;
+  color: var(--color-text-muted);
+}
+
+.command-label {
+  flex: 1;
+  min-inline-size: 0;
 }
 
 .empty {
-  color: var(--tui-text-secondary);
+  margin: 0;
+  padding: var(--space-4);
+  font-size: var(--font-size-md);
+  line-height: var(--line-height-normal);
+  color: var(--color-text);
+}
+
+.empty-hint {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
 }
 
 // The page's own key for the same action (docs/ux.md §1), at the end of the row.
 .shortcut {
-  margin-inline-start: auto;
+  flex: none;
   padding: 0 var(--space-1);
   border: 1px solid var(--color-border);
   border-block-end-width: 2px;

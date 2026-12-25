@@ -433,6 +433,48 @@ test('S, P and A change all the selected issues; one changed meanwhile stays sel
   await expect(link('One')).toBeFocused();
 });
 
+test('the palette is about the issue in focus, on the list and on its page', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const key = await createProject(page, 'Palette');
+  await createIssue(page, key, { title: 'Other' });
+  await createIssue(page, key, { title: 'Mine' });
+  await page.goto(`/projects/${key}/issues`);
+  await rows(page).getByRole('link', { name: 'Mine' }).focus();
+  await page.keyboard.press('Control+k');
+  const palette = page.getByRole('dialog', { name: 'Command palette' });
+  await expect(palette.locator('.subject')).toHaveText(
+    new RegExp(`${key}-2\\s*Mine`),
+  );
+  await expect(palette.getByLabel('Type a command')).toBeFocused();
+  await page.keyboard.type('prio');
+  await page.keyboard.press('Enter');
+  await page.getByRole('option', { name: 'Urgent' }).click();
+  await expect(
+    rows(page).filter({ hasText: 'Mine' }).getByText('Urgent'),
+  ).toBeVisible();
+
+  await page.goto(`/issues/${key}-1`);
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Other');
+  await page.keyboard.press('Control+k');
+  await expect(palette.locator('.subject')).toContainText(`${key}-1`);
+  await palette.getByRole('option', { name: 'Copy key' }).click();
+  await expect(palette).toBeHidden();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    `${key}-1`,
+  );
+  // Backspace lets the issue go: what is left is not about it.
+  await page.keyboard.press('Control+k');
+  await expect(palette.getByLabel('Type a command')).toBeFocused();
+  await page.keyboard.press('Backspace');
+  await expect(palette.locator('.subject')).toHaveCount(0);
+  await expect(palette.getByRole('option', { name: 'Copy key' })).toHaveCount(
+    0,
+  );
+});
+
 test('the issues screen switches between projects without leaving it', async ({
   page,
 }) => {
