@@ -127,7 +127,7 @@ async function main(): Promise<void> {
   console.log(`golden set: ${chunks.length} chunks, ${queries.length} queries`);
 
   const container = await new PostgreSqlContainer(
-    'pgvector/pgvector:0.8.7-pg19-bookworm',
+    'pgvector/pgvector:1.0.0-pg19-bookworm',
   ).start();
   const db = new pg.Client({ connectionString: container.getConnectionUri() });
   await db.connect();

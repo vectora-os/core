@@ -18,7 +18,7 @@ export class TestQueueService extends QueueService {
 }
 
 /** The image from deploy/docker-compose.yml: tests run on the Postgres that ships. */
-export const POSTGRES_IMAGE = 'pgvector/pgvector:0.8.7-pg19-bookworm';
+export const POSTGRES_IMAGE = 'pgvector/pgvector:1.0.0-pg19-bookworm';
 
 /** One Postgres container per test file, plus the queue services the tests start. */
 export class QueueTestbed {

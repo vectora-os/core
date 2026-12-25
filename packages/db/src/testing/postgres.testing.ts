@@ -12,7 +12,7 @@ import { PgDumpBackup, type PgDumpBackupOptions } from '../lib/pg-dump.js';
 import type { MigrationLogger } from '../lib/steps.js';
 
 /** The image from deploy/docker-compose.yml: tests run on the Postgres that ships. */
-export const POSTGRES_IMAGE = 'pgvector/pgvector:0.8.7-pg19-bookworm';
+export const POSTGRES_IMAGE = 'pgvector/pgvector:1.0.0-pg19-bookworm';
 
 export const PG_DUMP_SHIM = fileURLToPath(
   new URL('./pg-dump-shim.mjs', import.meta.url),

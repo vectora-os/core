@@ -15,7 +15,7 @@ import {
 } from './storage.js';
 
 /** The Postgres that ships (deploy/docker-compose.yml). */
-const POSTGRES_IMAGE = 'pgvector/pgvector:0.8.7-pg19-bookworm';
+const POSTGRES_IMAGE = 'pgvector/pgvector:1.0.0-pg19-bookworm';
 
 let container: StartedPostgreSqlContainer;
 let db: pg.Client;
