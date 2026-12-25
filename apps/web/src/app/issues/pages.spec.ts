@@ -677,6 +677,33 @@ describe('AllIssuesPage', () => {
     expect(text(root)).toContain('VX-1 created');
   });
 
+  it('focuses the new issue also when the list answers after the dialog has closed', async () => {
+    const { harness, root, issues } = await openAll('/issues');
+    button(root, 'New issue').click();
+    harness.detectChanges();
+    let answer: (page: AllIssuesResponse) => void = () => undefined;
+    issues.listAll.mockReturnValueOnce(
+      new Promise((resolve) => (answer = resolve)),
+    );
+    stub(harness).created.emit(issue(9));
+    stub(harness).open.set(false);
+    harness.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    answer({
+      issues: [issue(9), issue(1)],
+      nextBefore: null,
+      nextOffset: null,
+      people: [],
+    });
+    await vi.waitFor(() =>
+      expect(
+        document.activeElement
+          ?.closest('[data-issue]')
+          ?.getAttribute('data-issue'),
+      ).toBe('VX-9'),
+    );
+  });
+
   it('offers no creation to someone who only reads', async () => {
     const { root, harness } = await openAll('/issues', [
       { ...PROJECT, role: 'viewer' },

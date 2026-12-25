@@ -4,7 +4,9 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  Injector,
   PendingTasks,
+  afterNextRender,
   computed,
   effect,
   inject,
@@ -134,6 +136,7 @@ export class AllIssuesPage {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly document = inject(DOCUMENT);
+  private readonly injector = inject(Injector);
   private readonly list = viewChild(IssueList);
 
   private readonly params = toSignal(this.route.queryParamMap, {
@@ -393,21 +396,31 @@ export class AllIssuesPage {
     this.created = null;
     void Promise.all([created, dialogsClosed(this.document)]).then(([key]) => {
       if (this.destroyed) return;
-      const row =
-        key &&
-        this.document.querySelector<HTMLElement>(
-          `[data-issue="${CSS.escape(key)}"] [vecListPrimary]`,
-        );
-      if (row) {
-        row.focus();
-        return;
-      }
-      const active = this.document.activeElement;
-      if (!active || active === this.document.body) {
-        if (target?.isConnected) target.focus();
-        else this.list()?.focusActive();
-      }
+      // The list may have answered just now: its rows are there after the next render.
+      afterNextRender(() => this.focusAfterCreate(key, target), {
+        injector: this.injector,
+      });
     });
+  }
+
+  private focusAfterCreate(
+    key: string | null,
+    target: HTMLElement | null,
+  ): void {
+    const row =
+      key &&
+      this.document.querySelector<HTMLElement>(
+        `[data-issue="${CSS.escape(key)}"] [vecListPrimary]`,
+      );
+    if (row) {
+      row.focus();
+      return;
+    }
+    const active = this.document.activeElement;
+    if (!active || active === this.document.body) {
+      if (target?.isConnected) target.focus();
+      else this.list()?.focusActive();
+    }
   }
 
   /** Whether the filters let a new issue through is the server's to say: the list loads again. */
