@@ -37,7 +37,7 @@ import { dialogsClosed } from './dialog-focus';
 import { STATUS_ICON } from './issue-display';
 import { IssuesApi } from './issues.api';
 import { IssueBoard } from './issue-board';
-import { IssueList } from './issue-list';
+import { type IssueGroup, IssueList } from './issue-list';
 import { NewIssueDialog } from './new-issue-dialog';
 import { ProjectSwitch } from './project-switch';
 
@@ -57,8 +57,8 @@ export function parseStatusFilter(
 }
 
 /**
- * `/projects/:projectId/issues` (VX-123): a project's issues as a dense keyboard list (VX-99) with a
- * filter by the project's statuses (VX-130) in the URL and the "New issue" dialog (button, `C`, or the command palette).
+ * `/projects/:projectId/issues` (VX-123): a project's issues as a dense keyboard list (VX-99), grouped
+ * by status (VX-164), each group with its own "Show more", with a filter by the project's statuses (VX-130) in the URL and the "New issue" dialog (button, `C`, or the command palette).
  */
 @Component({
   selector: 'vec-project-issues-page',
@@ -127,7 +127,25 @@ export class ProjectIssuesPage {
   protected readonly project = signal<ProjectSummary | null>(null);
   protected readonly members = signal<ProjectPerson[]>([]);
   protected readonly issues = signal<Issue[]>([]);
+  /** Where the board's next page starts; the list has one per group. */
   protected readonly nextBefore = signal<number | null>(null);
+  /** By status id: where the next page of a group starts, if there is one. */
+  private readonly groupNext = signal<ReadonlyMap<string, number>>(new Map());
+  private readonly groupLoading = signal<string | null>(null);
+  private readonly groupError = signal<{ id: string; message: string } | null>(
+    null,
+  );
+  /** The list by status: those of the filter, or all, in the project's order; empty ones too. */
+  protected readonly groups = computed<IssueGroup[]>(() => {
+    const error = this.groupError();
+    return this.shownStatuses().map((status) => ({
+      status,
+      issues: this.issues().filter((i) => i.status.id === status.id),
+      more: this.groupNext().has(status.id),
+      loading: this.groupLoading() === status.id,
+      error: error?.id === status.id ? error.message : null,
+    }));
+  });
   /** The list is being refetched for a new filter: rows stay, the list is marked busy. */
   protected readonly refreshing = signal(false);
   protected readonly loadingMore = signal(false);
@@ -203,6 +221,10 @@ export class ProjectIssuesPage {
     );
   }
 
+  private readonly shownStatuses = computed(() =>
+    this.statuses().length ? this.statuses() : this.projectStatuses(),
+  );
+
   protected isFiltered(status: IssueStatus): boolean {
     return this.statuses().some((s) => s.id === status.id);
   }
@@ -234,12 +256,84 @@ export class ProjectIssuesPage {
       .catch(() => undefined);
   }
 
-  /** The board shows up to the largest page at once; the list pages by the default size. */
-  private pageOptions(statuses: readonly IssueStatus[]) {
-    const ids = statuses.map((s) => s.id);
-    return this.view() === 'board'
-      ? { statuses: ids, limit: ISSUE_PAGE_SIZE_MAX }
-      : { statuses: ids };
+  /** The board shows up to the largest page at once. */
+  private boardOptions(filter: readonly IssueStatus[]) {
+    return { statuses: filter.map((s) => s.id), limit: ISSUE_PAGE_SIZE_MAX };
+  }
+
+  /** The board's page, or the first page of every group of the list. */
+  private async fetch(
+    project: string,
+    filter: readonly IssueStatus[],
+    all: readonly IssueStatus[],
+  ) {
+    if (this.view() === 'board') {
+      const page = await this.issuesApi.list(
+        project,
+        this.boardOptions(filter),
+      );
+      return { ...page, groupNext: new Map<string, number>() };
+    }
+    const shown = filter.length ? filter : all;
+    const pages = await Promise.all(
+      shown.map((s) => this.issuesApi.list(project, { statuses: [s.id] })),
+    );
+    // An issue moved between two of the requests comes twice: once is enough.
+    const issues = new Map(
+      pages.flatMap((page) => page.issues).map((i) => [i.id, i]),
+    );
+    const groupNext = new Map<string, number>();
+    pages.forEach(({ nextBefore }, i) => {
+      const status = shown[i];
+      if (status && nextBefore !== null) groupNext.set(status.id, nextBefore);
+    });
+    return { issues: [...issues.values()], nextBefore: null, groupNext };
+  }
+
+  private showPage(page: Awaited<ReturnType<typeof this.fetch>>): void {
+    this.issues.set(page.issues);
+    this.nextBefore.set(page.nextBefore);
+    this.groupNext.set(page.groupNext);
+    this.groupError.set(null);
+  }
+
+  /** "Show more" of one group. */
+  protected loadGroup(statusId: string): void {
+    this.pending.run(() => this.runLoadGroup(statusId));
+  }
+
+  private async runLoadGroup(statusId: string): Promise<void> {
+    const before = this.groupNext().get(statusId);
+    if (before === undefined || this.groupLoading()) return;
+    const seq = this.sequence;
+    this.groupLoading.set(statusId);
+    this.groupError.set(null);
+    try {
+      const page = await this.issuesApi.list(this.projectId(), {
+        statuses: [statusId],
+        before,
+      });
+      if (seq !== this.sequence) return;
+      const known = new Set(this.issues().map((i) => i.id));
+      this.issues.update((all) => [
+        ...all,
+        ...page.issues.filter((i) => !known.has(i.id)),
+      ]);
+      this.groupNext.update((all) => {
+        const next = new Map(all);
+        if (page.nextBefore === null) next.delete(statusId);
+        else next.set(statusId, page.nextBefore);
+        return next;
+      });
+    } catch (error) {
+      if (seq !== this.sequence) return;
+      this.groupError.set({
+        id: statusId,
+        message: errorMessage(this.t, error, this.t('issues.loadMoreFailed')),
+      });
+    } finally {
+      this.groupLoading.set(null);
+    }
   }
 
   /** A card moved on the board, or its latest state after a conflict. */
@@ -251,8 +345,8 @@ export class ProjectIssuesPage {
     );
   }
 
-  /** Created in a column: the card is there, and focus stays in the line for the next one. */
-  protected onBoardCreated(issue: Issue): void {
+  /** Created in a column or a group: it is there, and focus stays in the line for the next one. */
+  protected onCreatedInPlace(issue: Issue): void {
     this.issues.update((all) => [
       issue,
       ...all.filter((i) => i.id !== issue.id),
@@ -294,13 +388,12 @@ export class ProjectIssuesPage {
       ]);
       // The filter names statuses by id: it is known once the project's statuses are.
       const filter = parseStatusFilter(this.statusParam(), statuses);
-      const page = await this.issuesApi.list(id, this.pageOptions(filter));
+      const page = await this.fetch(id, filter, statuses);
       if (seq !== this.sequence) return;
       this.projectStatuses.set(statuses);
       this.project.set(project);
       this.members.set(members);
-      this.issues.set(page.issues);
-      this.nextBefore.set(page.nextBefore);
+      this.showPage(page);
       this.loadedProject = id;
       this.state.set('ready');
       this.title.setTitle(
@@ -338,13 +431,13 @@ export class ProjectIssuesPage {
     this.refreshing.set(true);
     this.moreError.set(null);
     try {
-      const page = await this.issuesApi.list(
+      const page = await this.fetch(
         this.projectId(),
-        this.pageOptions(statuses),
+        statuses,
+        this.projectStatuses(),
       );
       if (seq !== this.sequence) return;
-      this.issues.set(page.issues);
-      this.nextBefore.set(page.nextBefore);
+      this.showPage(page);
     } catch (error) {
       if (seq !== this.sequence) return;
       this.loadError.set(
@@ -368,7 +461,7 @@ export class ProjectIssuesPage {
     this.moreError.set(null);
     try {
       const page = await this.issuesApi.list(this.projectId(), {
-        ...this.pageOptions(this.statuses()),
+        ...this.boardOptions(this.statuses()),
         before,
       });
       if (seq !== this.sequence) return;
@@ -438,6 +531,7 @@ export class ProjectIssuesPage {
       issue,
       ...all.filter((i) => i.id !== issue.id),
     ]);
+    this.list()?.expand(issue.status.id);
     this.announcement.set(this.t('issues.created', { key: issue.key }));
     // The dialog closes right after this; its close handler moves focus to the new row.
     this.createdKey = issue.key;

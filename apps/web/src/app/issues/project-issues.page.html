@@ -168,7 +168,7 @@
   [allStatuses]="projectStatuses()"
   [statuses]="statuses().length ? statuses() : projectStatuses()"
   (changed)="onBoardChanged($event)"
-  (created)="onBoardCreated($event)"
+  (created)="onCreatedInPlace($event)"
 />
 @if (nextBefore() !== null) {
 <div class="more">
@@ -191,27 +191,13 @@
   [busy]="refreshing()"
   [canCreate]="canCreate()"
   [emails]="emails()"
+  [groups]="groups()"
   [issues]="issues()"
+  [projectKey]="p.key"
   (announced)="announcement.set($event)"
->
-  @if (nextBefore() !== null) {
-  <div class="more">
-    @if (moreError(); as message) {
-    <p class="more-error" role="alert">{{ message }}</p>
-    }
-    <button
-      appearance="secondary"
-      size="s"
-      tuiButton
-      type="button"
-      [disabled]="loadingMore()"
-      (click)="loadMore()"
-    >
-      {{ loadingMore() ? t('common.loading') : t('common.showMore') }}
-    </button>
-  </div>
-  }
-</vec-issue-list>
+  (created)="onCreatedInPlace($event)"
+  (more)="loadGroup($event)"
+/>
 }
 <span class="visually-hidden" aria-live="polite">{{ announcement() }}</span>
 <vec-new-issue-dialog

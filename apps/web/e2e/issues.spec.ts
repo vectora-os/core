@@ -83,8 +83,9 @@ async function xsrf(page: Page): Promise<string> {
   return cookie.value;
 }
 
+/** The rows of the list, whichever group they are in. */
 const rows = (page: Page) =>
-  page.getByRole('list', { name: 'Issues' }).getByRole('listitem');
+  page.locator('vec-issue-list').getByRole('listitem');
 
 test('a member creates issues from the keyboard, the button and the palette', async ({
   page,
@@ -129,7 +130,7 @@ test('a member creates issues from the keyboard, the button and the palette', as
   ).toBeFocused();
 
   // An empty title is refused in place, with the message tied to the field.
-  const button = page.getByRole('button', { name: /^New issue/ });
+  const button = page.getByRole('button', { name: /^New issue( C)?$/ });
   await button.click();
   await dialog.getByRole('button', { name: 'Create issue' }).click();
   await expect(title).toBeFocused();
@@ -167,7 +168,7 @@ test('a draft outlives the page, and "Create more" makes a run of issues', async
       page.getByRole('heading', { name: /^Issues$/ }).first(),
     ).toBeVisible();
     await expect(
-      page.getByRole('button', { name: /^New issue/ }).first(),
+      page.getByRole('button', { name: /^New issue( C)?$/ }).first(),
     ).toBeEnabled();
     await page.getByRole('main').click({ position: { x: 5, y: 5 } });
     await page.keyboard.press('c');
@@ -246,7 +247,8 @@ test('the status filter lives in the URL and survives a reload', async ({
 
   await page.reload();
   await expect(rows(page)).toHaveCount(2);
-  await expect(rows(page)).toContainText(['Shipped', 'Planned']);
+  // In the project's order of statuses.
+  await expect(rows(page)).toContainText(['Planned', 'Shipped']);
 
   await page.goBack();
   await expect(rows(page)).toHaveCount(1);
@@ -269,7 +271,7 @@ test('the issues list works from the keyboard', async ({ page, context }) => {
   }
   await page.goto(`/projects/${key}/issues`);
 
-  const links = page.getByRole('list', { name: 'Issues' }).getByRole('link');
+  const links = rows(page).getByRole('link');
   await links.first().focus();
   await page.keyboard.press('j');
   await expect(links.nth(1)).toBeFocused();
@@ -283,6 +285,48 @@ test('the issues list works from the keyboard', async ({ page, context }) => {
   );
   await page.keyboard.press('Escape');
   await expect(bar).toBeHidden();
+});
+
+test('the list is grouped by status; groups fold, and new issues are written in them', async ({
+  page,
+}) => {
+  const key = await createProject(page, 'Groups');
+  await createIssue(page, key, { title: 'Later' });
+  await createIssue(page, key, { title: 'Now', status: 'In progress' });
+  await page.goto(`/projects/${key}/issues`);
+  const list = page.locator('vec-issue-list');
+  await expect(list.getByRole('heading', { level: 2 })).toHaveText([
+    /Backlog\s*1/,
+    /Todo\s*0/,
+    /In progress\s*1/,
+    /In review\s*0/,
+    /Done\s*0/,
+    /Canceled\s*0/,
+  ]);
+
+  // j goes from the last row of a group to the first of the next.
+  await rows(page).getByRole('link', { name: 'Later' }).focus();
+  await page.keyboard.press('j');
+  await expect(rows(page).getByRole('link', { name: 'Now' })).toBeFocused();
+
+  await list.getByRole('button', { name: 'New issue in Todo' }).click();
+  const line = list.getByRole('textbox', { name: 'New issue in Todo' });
+  await expect(line).toBeFocused();
+  await line.fill('Next');
+  await line.press('Enter');
+  const todo = page.getByRole('list', { name: 'Todo' });
+  await expect(todo).toContainText('Next');
+  await expect(line).toBeFocused();
+  await page.keyboard.press('Escape');
+
+  // Folds from the keyboard, and says so.
+  const heading = list.getByRole('button', { name: /^Todo/ });
+  await heading.focus();
+  await page.keyboard.press('Enter');
+  await expect(heading).toHaveAttribute('aria-expanded', 'false');
+  await expect(todo).toHaveCount(0);
+  await page.keyboard.press('Space');
+  await expect(todo).toContainText('Next');
 });
 
 test('the issues screen switches between projects without leaving it', async ({
@@ -425,7 +469,7 @@ test('a long filter and the project picker are searched by words', async ({
 
   // A new issue asks for its project: the list is long, so it has a search too.
   await page.goto('/issues');
-  await page.getByRole('button', { name: /^New issue/ }).click();
+  await page.getByRole('button', { name: /^New issue( C)?$/ }).click();
   const dialog = page.getByRole('dialog', { name: 'New issue' });
   await chip(dialog, 'Project').click();
   await page
@@ -443,7 +487,9 @@ test('a new issue from Issues asks which project it goes to', async ({
 }) => {
   const key = await createProject(page, 'Chosen');
   await page.goto('/issues');
-  await expect(page.getByRole('button', { name: /^New issue/ })).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: /^New issue( C)?$/ }),
+  ).toBeVisible();
   await page.keyboard.press('c');
   const dialog = page.getByRole('dialog', { name: 'New issue' });
   const title = dialog.getByRole('textbox', { name: 'Title' });
@@ -495,7 +541,7 @@ test('on a wide screen the list uses the whole width, the issue text a readable 
   });
   await page.setViewportSize({ width: 1800, height: 900 });
   await page.goto(`/projects/${key}/issues`);
-  const list = page.getByRole('list', { name: 'Issues' });
+  const list = page.getByRole('list', { name: 'Backlog' });
   await expect(list).toBeVisible();
   // Wider than the old 64rem (1024 px) cap.
   expect((await list.boundingBox())?.width ?? 0).toBeGreaterThan(1100);
@@ -633,7 +679,7 @@ test('the quick create window: near the top, chips with S and P, readable in bot
     await page.goto(`/projects/${key}/issues`);
     await pickTheme(page, { mode });
     await page
-      .getByRole('button', { name: /^New issue/ })
+      .getByRole('button', { name: /^New issue( C)?$/ })
       .first()
       .click();
     const dialog = page.getByRole('dialog', { name: 'New issue' });
