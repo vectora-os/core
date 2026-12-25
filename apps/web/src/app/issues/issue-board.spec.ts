@@ -6,6 +6,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { TuiRoot, provideTaiga } from '@taiga-ui/core';
 import type {
+  CreateIssueRequest,
   Issue,
   IssueStatus,
   UpdateIssueRequest,
@@ -45,7 +46,9 @@ const issue = (n: number, status: StatusCode): Issue => ({
       [canEdit]="canEdit()"
       [issues]="issues()"
       [statuses]="statuses()"
+      projectKey="VX"
       (changed)="onChanged($event)"
+      (created)="onCreated($event)"
   /></tui-root>`,
 })
 class Host {
@@ -58,6 +61,10 @@ class Host {
   readonly canEdit = signal(true);
   readonly changed: Issue[] = [];
   readonly board = viewChild.required(IssueBoard);
+
+  onCreated(created: Issue): void {
+    this.issues.update((all) => [created, ...all]);
+  }
 
   /** As the page does: the changed issue replaces the one on screen. */
   onChanged(changed: Issue): void {
@@ -81,6 +88,16 @@ function setup() {
       version: request.expectedVersion + 1,
     })),
     get: vi.fn(async (): Promise<Issue> => issue(1, 'done')),
+    create: vi.fn<
+      (
+        project: string,
+        request: CreateIssueRequest,
+        key: string,
+      ) => Promise<Issue>
+    >(async (_, request) => ({
+      ...issue(9, codeOf(request.statusId ?? '') ?? 'todo'),
+      title: request.title,
+    })),
   };
   TestBed.configureTestingModule({
     providers: [
@@ -245,5 +262,83 @@ describe('IssueBoard', () => {
     );
     expect(picker?.getAttribute('aria-label')).toBe('Status of VX-3');
     expect(picker?.value).toBe('In progress');
+  });
+
+  describe('new issues in a column', () => {
+    async function openLine() {
+      const { api } = setup();
+      const board = await render();
+      const add = () =>
+        board
+          .column('In progress')
+          ?.querySelector<HTMLButtonElement>('[data-add]');
+      add()?.click();
+      await board.fixture.whenStable();
+      const field = () =>
+        board
+          .column('In progress')
+          ?.querySelector<HTMLInputElement>('vec-issue-inline-create input');
+      const enter = async (title: string) => {
+        const input = field();
+        if (!input) throw new Error('no line');
+        input.value = title;
+        input.dispatchEvent(new Event('input'));
+        input.form?.requestSubmit();
+        await board.fixture.whenStable();
+      };
+      return { api, ...board, add, field, enter };
+    }
+
+    it('Enter creates one with only a title, in the status of the column, and stays', async () => {
+      const { api, add, field, enter, card, column } = await openLine();
+      expect(add()?.getAttribute('aria-expanded')).toBe('true');
+      expect(field()?.getAttribute('aria-label')).toBe(
+        'New issue in In progress',
+      );
+      expect(document.activeElement).toBe(field());
+      await enter('  Ship it ');
+      expect(api.create).toHaveBeenCalledExactlyOnceWith(
+        'VX',
+        {
+          title: 'Ship it',
+          description: '',
+          statusId: S.in_progress.id,
+          priority: 'none',
+        },
+        expect.any(String),
+      );
+      expect(column('In progress')?.contains(card('VX-9'))).toBe(true);
+      expect(field()?.value).toBe('');
+      expect(document.activeElement).toBe(field());
+      await enter('   ');
+      expect(api.create).toHaveBeenCalledOnce();
+    });
+
+    it('keeps the title when it fails, and tries again with the same key', async () => {
+      const { api, field, enter, root } = await openLine();
+      api.create.mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }));
+      await enter('Ship it');
+      expect(field()?.value).toBe('Ship it');
+      expect(text(root.querySelector('[role="alert"]'))).toContain(
+        'Cannot reach the server',
+      );
+      await enter('Ship it');
+      expect(api.create.mock.calls[1]?.[2]).toBe(api.create.mock.calls[0]?.[2]);
+      expect(root.querySelector('[role="alert"]')).toBeNull();
+    });
+
+    it('Escape closes it and gives focus back to the "+"', async () => {
+      const { fixture, add, field } = await openLine();
+      press(field() ?? null, 'Escape');
+      await fixture.whenStable();
+      expect(field()).toBeNull();
+      expect(document.activeElement).toBe(add());
+    });
+
+    it('is not offered to someone who only reads', async () => {
+      setup();
+      const { root } = await render(false);
+      expect(root.querySelector('[data-add]')).toBeNull();
+    });
   });
 });

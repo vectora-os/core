@@ -184,6 +184,34 @@ test('a move after someone else changed the issue overwrites nothing', async ({
   await expect(column(page, 'In progress')).not.toContainText('Shared');
 });
 
+test('new issues are written one after another in the column they belong to', async ({
+  page,
+}) => {
+  const key = await projectWith(page, [{ title: 'First', status: 'Todo' }]);
+  await page.goto(`/projects/${key}/issues?view=board`);
+  const add = page.getByRole('button', { name: 'New issue in In progress' });
+  await add.click();
+  const line = page.getByRole('textbox', { name: 'New issue in In progress' });
+  await expect(line).toBeFocused();
+  for (const [title, issue] of [
+    ['Second', `${key}-2`],
+    ['Third', `${key}-3`],
+  ] as const) {
+    await line.fill(title);
+    await line.press('Enter');
+    await expect(card(page, issue)).toContainText(title);
+    await expect(line).toHaveValue('');
+    await expect(line).toBeFocused();
+  }
+  await page.keyboard.press('Escape');
+  await expect(line).toHaveCount(0);
+  await expect(add).toBeFocused();
+
+  await page.reload();
+  await expect(column(page, 'In progress')).toContainText('Second');
+  await expect(column(page, 'In progress')).toContainText('Third');
+});
+
 test('the board reflows at 320 px: the page does not scroll sideways', async ({
   page,
 }) => {

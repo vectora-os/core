@@ -251,6 +251,15 @@ export class ProjectIssuesPage {
     );
   }
 
+  /** Created in a column: the card is there, and focus stays in the line for the next one. */
+  protected onBoardCreated(issue: Issue): void {
+    this.issues.update((all) => [
+      issue,
+      ...all.filter((i) => i.id !== issue.id),
+    ]);
+    this.announcement.set(this.t('issues.created', { key: issue.key }));
+  }
+
   protected setFilter(statuses: readonly IssueStatus[]): void {
     this.hiddenCreated.set(null);
     void this.router

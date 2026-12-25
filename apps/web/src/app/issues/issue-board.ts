@@ -23,7 +23,7 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { TuiDropdown, TuiIcon, TuiTextfield } from '@taiga-ui/core';
+import { TuiButton, TuiDropdown, TuiIcon, TuiTextfield } from '@taiga-ui/core';
 import { TuiChevron, TuiDataListWrapper, TuiSelect } from '@taiga-ui/kit';
 import {
   type Issue,
@@ -33,6 +33,7 @@ import {
 import { errorCode, errorMessage } from '../auth/error-message';
 import { newIdempotencyKey } from '../projects/projects.api';
 import { PRIORITY_LABEL, STATUS_ICON } from './issue-display';
+import { IssueInlineCreate } from './issue-inline-create';
 import { PriorityIcon } from './priority-icon';
 import { IssuesApi } from './issues.api';
 import { StatusLabel } from './status-label';
@@ -45,7 +46,7 @@ type Direction = 'up' | 'down' | 'left' | 'right';
  * dragging its card, with `Shift` + `←` / `→` on a focused card, or with the status picker on the
  * card (a single-pointer alternative to dragging, WCAG 2.5.7). Every move is a change at the
  * version on screen; if someone changed the issue meanwhile, the card shows its latest state and
- * nothing is overwritten.
+ * nothing is overwritten. The "+" of a column opens a line for new issues in its status.
  */
 @Component({
   selector: 'vec-issue-board',
@@ -56,8 +57,10 @@ type Direction = 'up' | 'down' | 'left' | 'right';
     CdkDropListGroup,
     CdkScrollable,
     FormsModule,
+    IssueInlineCreate,
     RouterLink,
     StatusLabel,
+    TuiButton,
     TuiChevron,
     TuiDataListWrapper,
     TuiDropdown,
@@ -73,15 +76,46 @@ type Direction = 'up' | 'down' | 'left' | 'right';
           class="column"
           [attr.aria-labelledby]="'column-' + column.status.id"
         >
-          <h2 class="column-title" [id]="'column-' + column.status.id">
-            <tui-icon
-              class="status-icon"
-              [class]="'status_' + column.status.color"
-              [icon]="statusIcon[column.status.type]"
+          <div class="column-head">
+            <h2 class="column-title" [id]="'column-' + column.status.id">
+              <tui-icon
+                class="status-icon"
+                [class]="'status_' + column.status.color"
+                [icon]="statusIcon[column.status.type]"
+              />
+              {{ column.status.name }}
+              <span class="column-count">{{ column.issues.length }}</span>
+            </h2>
+            @if (canEdit() && projectKey()) {
+              <button
+                appearance="flat-grayscale"
+                class="column-add"
+                iconStart="@tui.plus"
+                size="xs"
+                tuiIconButton
+                type="button"
+                [attr.aria-expanded]="creatingIn() === column.status.id"
+                [attr.aria-label]="
+                  t('issues.newWithStatus', { status: column.status.name })
+                "
+                [attr.data-add]="column.status.id"
+                [attr.title]="
+                  t('issues.newWithStatus', { status: column.status.name })
+                "
+                (click)="toggleCreate(column.status.id)"
+              ></button>
+            }
+          </div>
+          <!-- Over the cards: the newest is first, so the new one appears right below. -->
+          @if (creatingIn() === column.status.id && projectKey(); as key) {
+            <vec-issue-inline-create
+              class="column-create"
+              [projectKey]="key"
+              [status]="column.status"
+              (closed)="closeCreate()"
+              (created)="created.emit($event)"
             />
-            {{ column.status.name }}
-            <span class="column-count">{{ column.issues.length }}</span>
-          </h2>
+          }
           <ul
             class="cards"
             cdkDropList
@@ -203,6 +237,12 @@ export class IssueBoard {
   readonly canEdit = input(false);
   /** An issue after a move, or its latest state after a conflict. */
   readonly changed = output<Issue>();
+  /** The project new issues go into; without it the columns have no "+". */
+  readonly projectKey = input<string | null>(null);
+  readonly created = output<Issue>();
+
+  /** The column whose line for new issues is open. */
+  protected readonly creatingIn = signal<string | null>(null);
 
   protected readonly choices = computed(
     () => this.allStatuses() ?? this.statuses(),
@@ -226,6 +266,20 @@ export class IssueBoard {
       ),
     }));
   });
+
+  protected toggleCreate(statusId: string): void {
+    if (this.creatingIn() === statusId) this.closeCreate();
+    else this.creatingIn.set(statusId);
+  }
+
+  /** Focus goes back to the "+" the line was opened with. */
+  protected closeCreate(): void {
+    const id = this.creatingIn();
+    this.creatingIn.set(null);
+    this.host.nativeElement
+      .querySelector<HTMLElement>(`[data-add="${id}"]`)
+      ?.focus();
+  }
 
   protected assignee(issue: Issue): string {
     if (issue.assigneeId === null) return this.t('issue.unassigned');
