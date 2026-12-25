@@ -1,4 +1,4 @@
-// Writing a document (VX-16). Tokens only (docs/ux.md).
+// Writing a document where it is read (VX-16): no card, no labels over the fields. Tokens only.
 :host {
   display: block;
 }
@@ -9,11 +9,36 @@
   gap: var(--space-1);
 }
 
-.text-label {
-  margin-block: var(--space-3) var(--space-1);
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-medium);
+// The title as large as the heading it replaces, without a frame; focus is a 2 px underline.
+.title-field {
+  inline-size: 100%;
+  padding: 0;
+  border: 0;
+  border-block-end: 2px solid transparent;
+  border-radius: 0;
+  font-size: var(--font-size-2xl);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-tight);
+  letter-spacing: -0.015em;
   color: var(--color-text);
+  background: none;
+  outline: none;
+
+  &:focus {
+    border-block-end-color: var(--color-focus-ring);
+  }
+
+  &[aria-invalid='true'] {
+    border-block-end-color: var(--color-danger);
+  }
+
+  &::placeholder {
+    color: var(--color-text-muted);
+  }
+}
+
+vec-markdown-editor {
+  margin-block-start: var(--space-3);
 }
 
 vec-markdown-editor ::ng-deep .ProseMirror {
@@ -30,6 +55,7 @@ vec-markdown-editor ::ng-deep .ProseMirror {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--space-3);
   margin-block-start: var(--space-4);
 }

@@ -40,7 +40,12 @@ import {
   DocumentConflictDialog,
   DocumentDeleteDialog,
 } from './document-dialogs';
-import { DocumentForm } from './document-form';
+import { readDraft, writeDraft } from '../drafts';
+import {
+  type DocumentDraft,
+  DocumentForm,
+  asDocumentDraft,
+} from './document-form';
 import type { DocumentText } from './documents.api';
 import { DocumentLinks } from './document-links';
 import { DocumentsApi } from './documents.api';
@@ -51,9 +56,12 @@ type State = 'loading' | 'not-found' | 'error' | 'ready';
 
 /**
  * `/documents/:documentRef` (VX-16): a document by key, any case, UUID or old key; `?version=2` shows
- * an earlier version. It is edited in place (`E`). A change carries the version it was made at; if
- * someone saved another meanwhile, a dialog offers to save on top of it, and closing the dialog goes
- * back to writing.
+ * an earlier version. It is written where it is read (the create-and-edit plan, step 6): a click on
+ * the title, `E` or `F2` makes it a field of the same size, a click on the text makes it the editor.
+ * A new version is saved with Ctrl/Cmd+Enter, or on leaving the page; until then what is written is a
+ * draft in this tab, brought back when the page opens again. A change carries the version it was
+ * made at; if someone saved another meanwhile, a dialog offers to save on top of it, and closing the
+ * dialog goes back to writing.
  */
 @Component({
   selector: 'vec-document-page',
@@ -69,7 +77,10 @@ type State = 'loading' | 'not-found' | 'error' | 'ready';
     TuiNotification,
     VecMarkdown,
   ],
-  host: { '(document:keydown)': 'onDocumentKeydown($event)' },
+  host: {
+    '(document:keydown)': 'onDocumentKeydown($event)',
+    '(click)': 'onTextClick($event)',
+  },
   templateUrl: './document.page.html',
   styleUrls: [
     '../projects/projects.less',
@@ -95,7 +106,8 @@ export class DocumentPage implements MayLeave {
   private readonly injector = inject(Injector);
   private readonly attempt = new IdempotentAttempt();
   // By its name in the template: the class itself would put the editor in this page's bundle.
-  private readonly form = viewChild<MayLeave>('form');
+  private readonly form = viewChild<DocumentForm>('form');
+  private readonly view = inject(DOCUMENT).defaultView;
 
   private readonly links = viewChild(DocumentLinks);
 
@@ -127,6 +139,14 @@ export class DocumentPage implements MayLeave {
     () => new Map(this.people().map((p) => [p.userId, p.email])),
   );
   protected readonly editing = signal(false);
+  /** What takes focus when writing starts. */
+  protected readonly focusOn = signal<'title' | 'text'>('title');
+  /** A draft from before, brought back into the form; saved at the version it was written on. */
+  protected readonly restored = signal<DocumentDraft | null>(null);
+  protected readonly base = computed(
+    () => this.restored()?.version ?? this.document()?.version ?? 0,
+  );
+  protected readonly draftName = (d: Document) => `document.${d.id}`;
   protected readonly saving = signal(false);
   protected readonly deleting = signal(false);
   protected readonly conflict = signal(false);
@@ -159,7 +179,10 @@ export class DocumentPage implements MayLeave {
       const document = this.document();
       untracked(() => {
         if (!document || version === null || version === document.version) {
+          const wasOld = this.old() !== null;
           this.old.set(null);
+          // Back from an earlier version: what was being written goes on.
+          if (document && wasOld) this.bringBackDraft(document);
         } else if (this.old()?.version !== version) {
           this.pending.run(() => this.loadVersion(document, version));
         }
@@ -198,8 +221,13 @@ export class DocumentPage implements MayLeave {
     );
   }
 
-  mayLeave(): boolean {
-    return this.done || (this.form()?.mayLeave() ?? true);
+  /** Leaving with something written saves it as a new version first; if that fails, the page stays. */
+  mayLeave(): boolean | Promise<boolean> {
+    const form = this.form();
+    if (this.done || !form?.dirty()) return true;
+    if (!form.valid()) return false;
+    const done = this.pending.add();
+    return this.runSave(form.value()).finally(done);
   }
 
   protected person(userId: string | null): string {
@@ -228,6 +256,7 @@ export class DocumentPage implements MayLeave {
       this.versions.set(versions.versions);
       this.nextVersion.set(versions.nextBefore);
       this.show(document);
+      this.bringBackDraft(document);
       this.state.set('ready');
       // An old key, a UUID or another case: the address shows the current key (VX-ADR-34).
       if (ref !== document.key) {
@@ -265,6 +294,9 @@ export class DocumentPage implements MayLeave {
         this.versionParam() === version &&
         this.document()?.id === document.id
       ) {
+        // The form gives way to the version; what is written stays a draft.
+        this.editing.set(false);
+        this.restored.set(null);
         this.old.set(found);
       }
     } catch (error) {
@@ -307,29 +339,78 @@ export class DocumentPage implements MayLeave {
     this.nextVersion.set(page.nextBefore);
   }
 
-  protected edit(): void {
-    if (!this.document() || !this.canEdit() || this.old()) return;
-    this.actionError.set(null);
+  /** What was written here before a reload or on another visit, at the version it was written on. */
+  private bringBackDraft(document: Document): void {
+    const draft = asDocumentDraft(
+      readDraft(this.view, this.draftName(document)),
+    );
+    const same =
+      draft?.title === document.title && draft.body === document.body;
+    if (!draft || same || !this.canEdit()) {
+      if (draft) writeDraft(this.view, this.draftName(document), null);
+      return;
+    }
+    this.restored.set(draft);
+    this.focusOn.set('text');
     this.editing.set(true);
   }
 
+  protected discardDraft(): void {
+    this.form()?.forget();
+    this.stopEditing();
+  }
+
+  protected edit(field: 'title' | 'text' = 'title'): void {
+    if (!this.document() || !this.canEdit() || this.old()) return;
+    if (this.editing()) return;
+    this.actionError.set(null);
+    this.focusOn.set(field);
+    this.editing.set(true);
+  }
+
+  /** A click on the title or the text writes there; on a link, a box or to select text, it does not. */
+  protected onClick(event: Event, field: 'title' | 'text'): void {
+    const target = event.target as Element;
+    if (
+      (field === 'text' && target.closest('a, button, input')) ||
+      this.page.getSelection()?.toString()
+    ) {
+      return;
+    }
+    this.edit(field);
+  }
+
+  /** The text is read as Markdown, not a control: a click on it is caught here. */
+  protected onTextClick(event: Event): void {
+    if ((event.target as Element).closest('[data-edit="text"]')) {
+      this.onClick(event, 'text');
+    }
+  }
+
   protected stopEditing(): void {
+    this.restored.set(null);
     this.editing.set(false);
-    this.focusAfterRender('.edit-button');
+    this.focusAfterRender('[data-edit="title"]');
   }
 
   protected save(text: DocumentText): void {
     this.pending.run(() => this.runSave(text));
   }
 
-  private async runSave(text: DocumentText): Promise<void> {
+  /** `true` once it is saved, or when nothing changed. */
+  private async runSave(text: DocumentText): Promise<boolean> {
     const document = this.document();
-    if (!document || this.saving()) return;
-    if (text.title === document.title && text.body === document.body) {
+    if (!document || this.saving()) return false;
+    if (
+      !this.restored() &&
+      text.title === document.title &&
+      text.body === document.body
+    ) {
+      this.form()?.forget();
       this.stopEditing();
-      return;
+      return true;
     }
-    const request = { ...text, expectedVersion: document.version };
+    const request = { ...text, expectedVersion: this.base() };
     this.saving.set(true);
     this.actionError.set(null);
     try {
@@ -340,12 +421,15 @@ export class DocumentPage implements MayLeave {
       );
       this.attempt.done();
       this.unsaved = null;
+      this.form()?.forget();
       this.show(saved);
       this.announcement.set(
         this.t('document.saved', { key: saved.key, version: saved.version }),
       );
       this.stopEditing();
-      await this.refreshVersions(saved);
+      // It is saved whether or not the list of versions loads.
+      await this.refreshVersions(saved).catch(() => undefined);
+      return true;
     } catch (error) {
       if (errorCode(error) === 'VERSION_CONFLICT') {
         this.unsaved = text;
@@ -355,6 +439,7 @@ export class DocumentPage implements MayLeave {
           errorMessage(this.t, error, this.t('document.saveFailed')),
         );
       }
+      return false;
     } finally {
       this.saving.set(false);
     }
@@ -366,7 +451,10 @@ export class DocumentPage implements MayLeave {
     this.conflict.set(false);
     if (!text) return;
     this.pending.run(async () => {
-      if (await this.reload()) await this.runSave(text);
+      if (!(await this.reload())) return;
+      // On top of the latest: the draft's own version is behind it now.
+      this.restored.set(null);
+      await this.runSave(text);
     });
   }
 
@@ -375,7 +463,9 @@ export class DocumentPage implements MayLeave {
     this.unsaved = null;
     this.conflict.set(false);
     this.pending.run(async () => {
-      if (await this.reload()) this.stopEditing();
+      if (!(await this.reload())) return;
+      this.form()?.forget();
+      this.stopEditing();
     });
   }
 
@@ -417,7 +507,7 @@ export class DocumentPage implements MayLeave {
           queryParamsHandling: 'merge',
         });
         await this.refreshVersions(restored);
-        this.focusAfterRender('.edit-button');
+        this.focusAfterRender('[data-edit="title"]');
       } catch (error) {
         this.actionError.set(
           errorMessage(this.t, error, this.t('document.restoreFailed')),
@@ -468,7 +558,7 @@ export class DocumentPage implements MayLeave {
     );
   }
 
-  /** `E` edits, `L` goes to linking an issue (docs/ux.md §1). */
+  /** `E` or `F2` writes the title, `L` goes to linking an issue (docs/ux.md §1). */
   protected onDocumentKeydown(event: KeyboardEvent): void {
     if (
       event.ctrlKey ||
@@ -486,6 +576,7 @@ export class DocumentPage implements MayLeave {
     }
     const action = {
       KeyE: () => this.edit(),
+      F2: () => this.edit(),
       KeyL: () => this.links()?.focusAdd(),
     }[event.code];
     if (!action) return;
