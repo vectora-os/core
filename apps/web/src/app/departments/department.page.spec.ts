@@ -16,6 +16,7 @@ import { ProjectsApi } from '../projects/projects.api';
 import { DepartmentPage } from './department.page';
 import { DepartmentsApi } from './departments.api';
 import { departmentOwner } from './departments.routes';
+import { Workspace } from './workspace';
 
 const ENG: Department = {
   id: '1b6f3c1e-7a52-4d8e-9f1a-3c5e7b9d1f20',
@@ -43,6 +44,12 @@ function setup(role: ProjectRole) {
     members: vi.fn(async () => [
       { userId: 'u', email: 'ana@example.test', role, version: 1 },
     ]),
+    update: vi.fn(async (): Promise<Department> => ({
+      ...ENG,
+      role,
+      name: 'Platform',
+      version: 2,
+    })),
     progress: vi.fn(
       async () =>
         new Map([
@@ -58,6 +65,10 @@ function setup(role: ProjectRole) {
       provideTaiga(),
       provideRouter([]),
       { provide: DepartmentsApi, useValue: departments },
+      {
+        provide: Workspace,
+        useValue: { refresh: vi.fn(async () => undefined) },
+      },
       {
         provide: ProjectsApi,
         useValue: {
@@ -80,7 +91,11 @@ async function render(ref = 'ENG') {
   fixture.componentRef.setInput('departmentRef', ref);
   await fixture.whenStable();
   const root = fixture.nativeElement as HTMLElement;
-  return { root, text: () => root.textContent?.replace(/\s+/g, ' ') ?? '' };
+  return {
+    fixture,
+    root,
+    text: () => root.textContent?.replace(/\s+/g, ' ') ?? '',
+  };
 }
 
 const press = (code: string) =>
@@ -121,6 +136,77 @@ describe('DepartmentPage', () => {
         allowed ? [[['/departments', 'ENG', 'projects', 'new']]] : [],
       );
     }
+  });
+
+  it('lets only an owner change the name and description in place', async () => {
+    for (const role of ['viewer', 'member', 'maintainer'] as const) {
+      TestBed.resetTestingModule();
+      setup(role);
+      const { root, fixture } = await render();
+      expect(root.querySelector('[data-edit]'), role).toBeNull();
+      press('KeyE');
+      await fixture.whenStable();
+      expect(root.querySelector('input[data-name]'), role).toBeNull();
+    }
+    TestBed.resetTestingModule();
+    const { departments } = setup('owner');
+    const { root, fixture } = await render();
+    press('KeyE');
+    await fixture.whenStable();
+    const field = root.querySelector<HTMLInputElement>('input[data-name]');
+    expect(document.activeElement).toBe(field);
+    if (field) {
+      field.value = 'Platform';
+      field.dispatchEvent(new Event('input'));
+    }
+    field?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    await fixture.whenStable();
+    expect(departments.update).toHaveBeenCalledWith(
+      ENG.id,
+      { name: 'Platform', expectedVersion: 1 },
+      expect.any(String),
+    );
+    expect(root.querySelector('h1')?.textContent?.trim()).toBe('Platform');
+    expect(TestBed.inject(Title).getTitle()).toBe('ENG Platform · Vectora OS');
+  });
+
+  it('on a version conflict offers a reload instead of overwriting', async () => {
+    const { departments } = setup('owner');
+    const { root, fixture, text } = await render();
+    root.querySelector<HTMLButtonElement>('[data-edit="description"]')?.click();
+    await fixture.whenStable();
+    const field = root.querySelector<HTMLTextAreaElement>(
+      'textarea[data-description]',
+    );
+    if (field) {
+      field.value = 'Mine';
+      field.dispatchEvent(new Event('input'));
+    }
+    departments.update.mockRejectedValueOnce(
+      new HttpErrorResponse({
+        status: 409,
+        error: { statusCode: 409, code: 'VERSION_CONFLICT' },
+      }),
+    );
+    field?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true }),
+    );
+    await fixture.whenStable();
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain(
+      'Someone changed this department',
+    );
+    departments.get.mockResolvedValueOnce({
+      ...ENG,
+      description: 'Theirs',
+      version: 2,
+    });
+    [...root.querySelectorAll('button')]
+      .find((b) => b.textContent?.trim() === 'Reload')
+      ?.click();
+    await fixture.whenStable();
+    expect(root.querySelector('[role="alert"]')).toBeNull();
+    expect(root.querySelector('textarea[data-description]')).toBeNull();
+    expect(text()).toContain('Theirs');
   });
 
   it('shows its key in the address after another spelling', async () => {

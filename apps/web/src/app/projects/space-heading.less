@@ -1,0 +1,109 @@
+// The name and description of a project or department, changed in place; on top of projects.less.
+// The same look as an issue's title in place (issue.page.less). Tokens only (docs/ux.md).
+
+:host(.editable) [data-edit] {
+  cursor: text;
+}
+
+// Reads as the heading; a faint tint on hover and the focus outline say it can be changed.
+.title-text,
+.description-text {
+  padding: 0 var(--space-1);
+  margin-inline-start: calc(-1 * var(--space-1));
+  border: 0;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: start;
+  color: inherit;
+  background: none;
+  user-select: text;
+
+  &:hover {
+    background: var(--color-surface-muted);
+  }
+
+  &:focus-visible {
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-outline-offset);
+  }
+}
+
+.description-text {
+  font-size: var(--font-size-md);
+  color: var(--color-text-muted);
+}
+
+.description-text_empty:hover {
+  color: var(--color-text);
+}
+
+// The same size as the heading it replaces; focus is a 2 px underline in the focus colour.
+.title-field {
+  inline-size: 100%;
+  padding: 0 var(--space-1);
+  margin-inline-start: calc(-1 * var(--space-1));
+  border: 0;
+  border-block-end: 2px solid var(--color-focus-ring);
+  border-radius: 0;
+  // The heading's own line: the page below does not move.
+  block-size: calc(1em * var(--line-height-tight));
+  box-sizing: content-box;
+  margin-block-end: -2px;
+  font: inherit;
+  letter-spacing: inherit;
+  color: var(--color-text);
+  background: none;
+  outline: none;
+
+  &[aria-invalid='true'] {
+    border-block-end-color: var(--color-danger);
+  }
+}
+
+.description-editor {
+  display: grid;
+  gap: var(--space-1);
+  max-inline-size: var(--measure);
+}
+
+// The description's own text, grown with it; the same underline as the name in focus.
+.description-field {
+  max-inline-size: none;
+  padding: 0 var(--space-1);
+  margin-inline-start: calc(-1 * var(--space-1));
+  border: 0;
+  border-block-end: 2px solid var(--color-focus-ring);
+  border-radius: 0;
+  font: inherit;
+  font-size: var(--font-size-md);
+  color: var(--color-text);
+  background: none;
+  outline: none;
+  resize: vertical;
+  field-sizing: content;
+  min-block-size: calc(3em * var(--line-height-normal));
+
+  &[aria-invalid='true'] {
+    border-block-end-color: var(--color-danger);
+  }
+}
+
+.hint {
+  justify-self: end;
+  margin: 0;
+  font-size: var(--font-size-xs);
+}
+
+.hint kbd {
+  display: inline-block;
+  margin-inline: var(--space-1);
+  padding: 0 var(--space-1);
+  border: 1px solid var(--color-border);
+  border-block-end-width: 2px;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-xs);
+  line-height: 1.4;
+  color: var(--color-text-muted);
+}

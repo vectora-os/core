@@ -287,7 +287,7 @@ describe('ProjectPage', () => {
     );
   });
 
-  it('lets only an owner edit', async () => {
+  it('lets only an owner edit, in place', async () => {
     const { api } = setup(PLAIN);
     api.people.mockResolvedValue([
       member(ADMIN, 'owner'),
@@ -296,8 +296,17 @@ describe('ProjectPage', () => {
     const fixture = TestBed.createComponent(ProjectPage);
     fixture.componentRef.setInput('projectId', PROJECT.id);
     await fixture.whenStable();
-    expect(text(fixture.nativeElement)).not.toContain('Edit');
-    expect(text(fixture.nativeElement)).toContain('Maintainer');
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('[data-edit]')).toBeNull();
+    expect(root.querySelector('h1 button')).toBeNull();
+    expect(text(root)).not.toContain('Edit');
+    expect(text(root)).toContain('Maintainer');
+    // E does nothing for someone who cannot edit.
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', { code: 'KeyE', bubbles: true }),
+    );
+    await fixture.whenStable();
+    expect(root.querySelector('input[data-name]')).toBeNull();
   });
 
   it('shows the issue statuses to everyone and lets maintainers and owners change them', async () => {
@@ -339,42 +348,150 @@ describe('ProjectPage', () => {
     );
   });
 
-  it('saves only the changed fields with the expected version', async () => {
-    const { root, click, api } = await render();
-    await click('Edit');
-    type(root, 'input[formcontrolname="name"]', 'Renamed');
-    await click('Save');
+  it('renames in place: a click, then Enter, saves only the name at the version on screen', async () => {
+    const { root, fixture, api } = await render();
+    const name = root.querySelector<HTMLButtonElement>('h1 [data-edit="name"]');
+    expect(name?.getAttribute('aria-keyshortcuts')).toBe('e f2');
+    name?.click();
+    await fixture.whenStable();
+    const field = root.querySelector<HTMLInputElement>('input[data-name]');
+    expect(field?.value).toBe('Vectora');
+    expect(document.activeElement).toBe(field);
+    type(root, 'input[data-name]', '  Renamed ');
+    field?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    await fixture.whenStable();
     expect(api.update).toHaveBeenCalledWith(
       PROJECT.id,
       { name: 'Renamed', expectedVersion: 3 },
       expect.any(String),
     );
     expect(text(root.querySelector('h1') as HTMLElement)).toBe('Renamed');
-    expect(root.querySelector('[role="status"]')?.textContent).toContain(
-      'Changes saved',
+    expect(document.activeElement).toBe(
+      root.querySelector('h1 [data-edit="name"]'),
+    );
+    expect(root.querySelector('[aria-live="polite"]')?.textContent).toBe(
+      'Changes saved.',
+    );
+    expect(TestBed.inject(Title).getTitle()).toBe('VX Renamed · Vectora OS');
+  });
+
+  it('F2 edits the name; Escape puts it back, an emptied name is refused', async () => {
+    const { root, fixture, api } = await render();
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', { code: 'F2', bubbles: true }),
+    );
+    await fixture.whenStable();
+    const field = () =>
+      root.querySelector<HTMLInputElement>('input[data-name]');
+    type(root, 'input[data-name]', '   ');
+    field()?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    await fixture.whenStable();
+    expect(field()?.getAttribute('aria-invalid')).toBe('true');
+    expect(text(root)).toContain('Required');
+    field()?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await fixture.whenStable();
+    expect(field()).toBeNull();
+    expect(text(root.querySelector('h1') as HTMLElement)).toBe('Vectora');
+    expect(api.update).not.toHaveBeenCalled();
+  });
+
+  it('changes the description in place; leaving it saves, the same text sends nothing', async () => {
+    const { root, fixture, api } = await render();
+    const view = root.querySelector<HTMLButtonElement>(
+      '[data-edit="description"]',
+    );
+    expect(text(view as HTMLElement)).toBe('The workspace itself');
+    view?.click();
+    await fixture.whenStable();
+    const field = () =>
+      root.querySelector<HTMLTextAreaElement>('textarea[data-description]');
+    expect(field()?.value).toBe('The workspace itself');
+    field()?.dispatchEvent(new FocusEvent('blur'));
+    await fixture.whenStable();
+    expect(api.update).not.toHaveBeenCalled();
+    expect(field()).toBeNull();
+
+    root.querySelector<HTMLButtonElement>('[data-edit="description"]')?.click();
+    await fixture.whenStable();
+    api.update.mockResolvedValueOnce({
+      ...PROJECT,
+      description: 'Line one\nLine two',
+      version: 4,
+    });
+    type(root, 'textarea[data-description]', 'Line one\nLine two');
+    field()?.dispatchEvent(new FocusEvent('blur'));
+    await fixture.whenStable();
+    expect(api.update).toHaveBeenCalledWith(
+      PROJECT.id,
+      { description: 'Line one\nLine two', expectedVersion: 3 },
+      expect.any(String),
+    );
+    expect(field()).toBeNull();
+  });
+
+  it('offers "Add a description" to an owner when there is none', async () => {
+    const { api } = setup();
+    api.get.mockResolvedValue({ ...PROJECT, description: '' });
+    const fixture = TestBed.createComponent(ProjectPage);
+    fixture.componentRef.setInput('projectId', PROJECT.key);
+    await fixture.whenStable();
+    const root = fixture.nativeElement as HTMLElement;
+    const add = root.querySelector<HTMLButtonElement>(
+      '[data-edit="description"]',
+    );
+    expect(text(add as HTMLElement)).toBe('Add a description…');
+    add?.click();
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(
+      root.querySelector('textarea[data-description]'),
     );
   });
 
+  it('keeps what was typed when saving fails, and says why', async () => {
+    const { root, fixture, api } = await render();
+    root.querySelector<HTMLButtonElement>('[data-edit="name"]')?.click();
+    await fixture.whenStable();
+    api.update.mockRejectedValueOnce(httpError(0));
+    type(root, 'input[data-name]', 'Mine');
+    root
+      .querySelector('input[data-name]')
+      ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    await fixture.whenStable();
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain(
+      'Cannot reach the server',
+    );
+    expect(
+      root.querySelector<HTMLInputElement>('input[data-name]')?.value,
+    ).toBe('Mine');
+  });
+
   it('on a version conflict offers a reload instead of overwriting', async () => {
-    const { root, click, api } = await render();
-    await click('Edit');
-    type(root, 'input[formcontrolname="name"]', 'Mine');
+    const { root, fixture, click, api } = await render();
+    root.querySelector<HTMLButtonElement>('[data-edit="name"]')?.click();
+    await fixture.whenStable();
+    type(root, 'input[data-name]', 'Mine');
     api.update.mockRejectedValueOnce(
       httpError(409, { code: 'VERSION_CONFLICT', currentVersion: 4 }),
     );
-    await click('Save');
+    root
+      .querySelector('input[data-name]')
+      ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    await fixture.whenStable();
     expect(root.querySelector('[role="alert"]')?.textContent).toContain(
       'Someone changed this project',
     );
     api.get.mockResolvedValueOnce({ ...PROJECT, name: 'Theirs', version: 4 });
     await click('Reload');
-    expect(
-      root.querySelector<HTMLInputElement>('input[formcontrolname="name"]')
-        ?.value,
-    ).toBe('Theirs');
+    expect(root.querySelector('input[data-name]')).toBeNull();
+    expect(text(root.querySelector('h1') as HTMLElement)).toBe('Theirs');
     expect(root.querySelector('[role="alert"]')).toBeNull();
-    type(root, 'input[formcontrolname="name"]', 'Mine');
-    await click('Save');
+    root.querySelector<HTMLButtonElement>('[data-edit="name"]')?.click();
+    await fixture.whenStable();
+    type(root, 'input[data-name]', 'Mine');
+    root
+      .querySelector('input[data-name]')
+      ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    await fixture.whenStable();
     expect(api.update).toHaveBeenLastCalledWith(
       PROJECT.id,
       { name: 'Mine', expectedVersion: 4 },

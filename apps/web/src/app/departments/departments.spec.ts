@@ -113,6 +113,20 @@ describe('DepartmentsApi', () => {
     expect(post.request.headers.get(IDEMPOTENCY_KEY_HEADER)).toBe('key-1');
     post.flush({ department: ENG });
     expect(await created).toEqual(ENG);
+    const updated = api.update(
+      ENG.id,
+      { name: 'Platform', expectedVersion: 1 },
+      'key-2',
+    );
+    const patch = http.expectOne(`/api/departments/${ENG.id}`);
+    expect(patch.request.method).toBe('PATCH');
+    expect(patch.request.body).toEqual({
+      name: 'Platform',
+      expectedVersion: 1,
+    });
+    expect(patch.request.headers.get(IDEMPOTENCY_KEY_HEADER)).toBe('key-2');
+    patch.flush({ department: { ...ENG, name: 'Platform', version: 2 } });
+    expect((await updated).name).toBe('Platform');
   });
 
   it('reads the progress of projects by id', async () => {

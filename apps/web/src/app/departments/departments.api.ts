@@ -9,6 +9,7 @@ import {
   type Department,
   type IssueCounts,
   type ProjectMember,
+  type UpdateDepartmentRequest,
 } from '@vectora-os/contracts';
 import { firstValueFrom } from 'rxjs';
 import { list, projectMember } from '../projects/projects.api';
@@ -90,6 +91,23 @@ export class DepartmentsApi {
     return one(
       await firstValueFrom(
         this.http.post(API, request, {
+          headers: new HttpHeaders({
+            [IDEMPOTENCY_KEY_HEADER]: idempotencyKey,
+          }),
+        }),
+      ),
+    );
+  }
+
+  /** Name and description, by the department's owner, at the version on screen. */
+  async update(
+    ref: string,
+    request: UpdateDepartmentRequest,
+    idempotencyKey: string,
+  ): Promise<Department> {
+    return one(
+      await firstValueFrom(
+        this.http.patch(this.url(ref), request, {
           headers: new HttpHeaders({
             [IDEMPOTENCY_KEY_HEADER]: idempotencyKey,
           }),
