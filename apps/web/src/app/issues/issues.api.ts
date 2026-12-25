@@ -12,6 +12,7 @@ import {
   type CreateIssueRequest,
   type CreateIssueStatusRequest,
   type Issue,
+  type IssueCountsResponse,
   type IssueHistoryEntry,
   type IssueHistoryStatus,
   type IssuePriority,
@@ -180,6 +181,10 @@ export interface IssuePage {
 export interface IssueListOptions {
   /** Status ids of the project; an issue in any of them matches. */
   readonly statuses?: readonly string[];
+  /** The rest as in `AllIssuesFilters`; an issue matches all the filters. */
+  readonly priority?: readonly string[];
+  readonly assignee?: readonly string[];
+  readonly creator?: readonly string[];
   readonly before?: number;
   /** Page size; the server's default when absent. */
   readonly limit?: number;
@@ -218,10 +223,7 @@ export class IssuesApi {
     projectId: string,
     options: IssueListOptions = {},
   ): Promise<IssuePage> {
-    let params = new HttpParams();
-    if (options.statuses?.length) {
-      params = params.set('status', options.statuses.join(','));
-    }
+    let params = this.filterParams(options);
     if (options.limit !== undefined) {
       params = params.set('limit', options.limit);
     }
@@ -238,6 +240,49 @@ export class IssuesApi {
       throw new Error('Unexpected issues response');
     }
     return { issues: body.issues.map(issue), nextBefore: body.nextBefore };
+  }
+
+  private filterParams(filters: IssueListOptions): HttpParams {
+    const { statuses, priority, assignee, creator } = filters;
+    let params = new HttpParams();
+    for (const [name, values] of Object.entries({
+      status: statuses,
+      priority,
+      assignee,
+      creator,
+    })) {
+      if (values?.length) params = params.set(name, values.join(','));
+    }
+    return params;
+  }
+
+  /** How many issues each value of a filter would show, with the other filters as they are. */
+  async counts(
+    projectId: string,
+    filters: IssueListOptions = {},
+  ): Promise<IssueCountsResponse> {
+    const body = (await firstValueFrom(
+      this.http.get(
+        `/api/projects/${encodeURIComponent(projectId)}/issue-counts`,
+        { params: this.filterParams(filters) },
+      ),
+    )) as Partial<Record<keyof IssueCountsResponse, unknown>> | null;
+    const read = (values: unknown) => {
+      if (!Array.isArray(values)) throw new Error('Unexpected issue counts');
+      return values.map((value: unknown) => {
+        const v = value as { id?: unknown; count?: unknown } | null;
+        if (!isNullableString(v?.id) || !isPositive(v?.count)) {
+          throw new Error('Unexpected issue counts');
+        }
+        return { id: v?.id ?? null, count: v?.count as number };
+      });
+    };
+    return {
+      status: read(body?.status),
+      priority: read(body?.priority),
+      assignee: read(body?.assignee),
+      creator: read(body?.creator),
+    } as IssueCountsResponse;
   }
 
   /** The issues of every project the user has a role in, newest first (VX-129). */

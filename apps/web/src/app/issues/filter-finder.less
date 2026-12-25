@@ -1,0 +1,59 @@
+// The filter list (VX-164), on top of picker.css. Tokens only (docs/ux.md).
+
+// A chip like the filters beside it.
+.trigger {
+  min-block-size: 1.75rem;
+  gap: var(--space-1);
+  padding-inline: var(--space-3) var(--space-2);
+  border-color: var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+}
+
+.menu {
+  inline-size: 24rem;
+  max-inline-size: calc(100vw - 2 * var(--space-4));
+}
+
+.icon {
+  flex: none;
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+
+.group {
+  flex: none;
+  color: var(--color-text-muted);
+}
+
+.count {
+  flex: none;
+  min-inline-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  color: var(--color-text-muted);
+}
+
+.status_neutral {
+  color: var(--color-text-muted);
+}
+
+.status_info {
+  color: var(--color-info);
+}
+
+.status_warning {
+  color: var(--color-warning);
+}
+
+.status_success {
+  color: var(--color-success);
+}
+
+.status_danger {
+  color: var(--color-danger);
+}
+
+.status_accent {
+  color: var(--color-indicator);
+}

@@ -26,6 +26,8 @@ import {
   ExpectedVersion,
   IDEMPOTENCY_KEY_HEADER,
   IDEMPOTENT_REPLAYED_HEADER,
+  IssueCountsQuery,
+  type IssueCountsResponse,
   type IssueHistoryResponse,
   type IssueProgressResponse,
   type IssueRelationListResponse,
@@ -120,6 +122,17 @@ export class IssuesController {
     const parsed = parseRequest(IssueListQuery, query);
     const projectId = await this.projectId(projectRef);
     return this.issues.list(await this.principal(req), projectId, parsed);
+  }
+
+  @Get('projects/:projectId/issue-counts')
+  async counts(
+    @Req() req: SessionRequest,
+    @Param('projectId') projectRef: string,
+    @Query() query: unknown,
+  ): Promise<IssueCountsResponse> {
+    const parsed = parseRequest(IssueCountsQuery, query);
+    const projectId = await this.projectId(projectRef);
+    return this.issues.counts(await this.principal(req), projectId, parsed);
   }
 
   @Get('issues')

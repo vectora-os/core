@@ -27,6 +27,11 @@
   >
     {{ t('issues.mine') }}
   </button>
+  <vec-filter-finder
+    [groups]="menus()"
+    [selected]="$any(filters())"
+    (toggled)="toggleFilter($event)"
+  />
   @for (menu of menus(); track menu.id) {
   <vec-filter-menu
     [name]="menu.name"
@@ -136,7 +141,7 @@
     type="button"
     (click)="clearFilters()"
   >
-    {{ t('issues.showAllIssues') }}
+    {{ t('issues.clearFilters') }}
   </button>
   } @else if (projects().length === 0) {
   <h2 class="empty-title">{{ t('issues.noProjects') }}</h2>

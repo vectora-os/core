@@ -16,6 +16,8 @@ import {
   type IssueSort,
   type Issue,
   type IssueCounts,
+  type IssueCountsQuery,
+  type IssueCountsResponse,
   type IssueHistoryEntry,
   type IssueListQuery,
   type IssuePriority,
@@ -94,6 +96,35 @@ function searchQuery(text: string): string {
     .filter(Boolean)
     .map((word) => `'${word}':*`)
     .join(' & ');
+}
+
+/** One condition per filter, `undefined` for one that lets everything through. */
+function filtersOf(
+  principal: UserPrincipal,
+  query: Pick<
+    AllIssuesQuery,
+    'statusType' | 'priority' | 'assignee' | 'creator'
+  > & { status?: readonly string[] },
+) {
+  const { status = [], statusType, priority, assignee, creator } = query;
+  const person = (value: string) =>
+    value === 'me' ? principal.userId : value.toLowerCase();
+  const anyOf = (column: AnyColumn, values: readonly string[]) =>
+    values.length > 0 ? inArray(column, [...values]) : undefined;
+  return {
+    status: anyOf(
+      issue.statusId,
+      status.map((id) => id.toLowerCase()),
+    ),
+    statusType: anyOf(issueStatus.type, statusType),
+    priority: anyOf(issue.priority, priority),
+    // Neither asked for: no condition.
+    assignee: or(
+      assignee.includes('none') ? isNull(issue.assigneeId) : undefined,
+      anyOf(issue.assigneeId, assignee.filter((a) => a !== 'none').map(person)),
+    ),
+    creator: anyOf(issue.createdBy, creator.map(person)),
+  } satisfies Record<string, SQL | undefined>;
 }
 
 /** The issues with these words in the title or description; all of them without words. */
@@ -248,15 +279,7 @@ export class IssuesService {
       .where(
         and(
           eq(issue.projectId, projectId),
-          query.status.length > 0
-            ? inArray(
-                issue.statusId,
-                query.status.map((id) => id.toLowerCase()),
-              )
-            : undefined,
-          query.statusType.length > 0
-            ? inArray(issueStatus.type, query.statusType)
-            : undefined,
+          ...Object.values(filtersOf(principal, query)),
           query.before !== undefined
             ? lt(issue.number, query.before)
             : undefined,
@@ -270,6 +293,43 @@ export class IssuesService {
       nextBefore:
         rows.length > query.limit ? (page.at(-1)?.row.number ?? null) : null,
     };
+  }
+
+  /** How many issues each value of a filter would show, with the other filters as they are. */
+  async counts(
+    principal: UserPrincipal,
+    projectId: string,
+    query: IssueCountsQuery,
+  ): Promise<IssueCountsResponse> {
+    ensureAllowed(
+      authorize(principal, { action: 'issue.read', projectId }),
+      'Project',
+    );
+    const filters = filtersOf(principal, query);
+    const by = <T extends string | null>(
+      column: AnyColumn,
+      own: (keyof typeof filters)[],
+    ) =>
+      this.db
+        .select({ id: sql<T>`${column}`, count: count() })
+        .from(issue)
+        .innerJoin(issueStatus, eq(issueStatus.id, issue.statusId))
+        .where(
+          and(
+            eq(issue.projectId, projectId),
+            ...Object.entries(filters)
+              .filter(([name]) => !own.includes(name as keyof typeof filters))
+              .map(([, condition]) => condition),
+          ),
+        )
+        .groupBy(sql`${column}`);
+    const [status, priority, assignee, creator] = await Promise.all([
+      by<string>(issue.statusId, ['status', 'statusType']),
+      by<IssuePriority>(issue.priority, ['priority']),
+      by<string | null>(issue.assigneeId, ['assignee']),
+      by<string | null>(issue.createdBy, ['creator']),
+    ]);
+    return { status, priority, assignee, creator };
   }
 
   /**
@@ -303,30 +363,13 @@ export class IssuesService {
     if (projectIds.length === 0)
       return { issues: [], nextBefore: null, nextOffset: null, people };
 
-    const person = (value: string) =>
-      value === 'me' ? principal.userId : value.toLowerCase();
-    const assignees = query.assignee.filter((a) => a !== 'none').map(person);
+    const by = filtersOf(principal, query);
     const where = and(
       inArray(issue.projectId, projectIds),
-      query.statusType.length > 0
-        ? inArray(issueStatus.type, query.statusType)
-        : undefined,
-      query.priority.length > 0
-        ? inArray(issue.priority, query.priority)
-        : undefined,
-      query.assignee.length > 0
-        ? or(
-            query.assignee.includes('none')
-              ? isNull(issue.assigneeId)
-              : undefined,
-            assignees.length > 0
-              ? inArray(issue.assigneeId, assignees)
-              : undefined,
-          )
-        : undefined,
-      query.creator.length > 0
-        ? inArray(issue.createdBy, query.creator.map(person))
-        : undefined,
+      by.statusType,
+      by.priority,
+      by.assignee,
+      by.creator,
       matches(query.text),
     );
     if (query.sort !== '-created') {

@@ -26,8 +26,6 @@ import {
   ISSUE_STATUS_TYPES,
   type Issue,
   type IssueSort,
-  PROJECT_KEY_PATTERN,
-  isUuid,
 } from '@vectora-os/contracts';
 import { isTypingTarget } from '@vectora-os/ui';
 import { AuthService } from '../auth/auth.service';
@@ -43,48 +41,16 @@ import {
   STATUS_ICON,
   STATUS_TYPE_LABEL,
 } from './issue-display';
+import { FilterFinder, type FilterToggle } from './filter-finder';
+import {
+  type FilterId,
+  PARAMS,
+  isFilterId,
+  parseFilters,
+} from './issue-filters';
 import { IssueList } from './issue-list';
-import { type AllIssuesFilters, IssuesApi } from './issues.api';
+import { IssuesApi } from './issues.api';
 import { NewIssueDialog } from './new-issue-dialog';
-
-type FilterId = keyof AllIssuesFilters;
-
-/** Each filter's name in the address: `status` for what a person calls a status. */
-const PARAMS: Record<FilterId, string> = {
-  project: 'project',
-  department: 'department',
-  statusType: 'status',
-  priority: 'priority',
-  assignee: 'assignee',
-  creator: 'creator',
-};
-
-const isKey = (v: string) => PROJECT_KEY_PATTERN.test(v);
-const ALLOWED: Record<FilterId, (value: string) => boolean> = {
-  project: isKey,
-  department: isKey,
-  statusType: (v) => (ISSUE_STATUS_TYPES as readonly string[]).includes(v),
-  priority: (v) => (ISSUE_PRIORITIES as readonly string[]).includes(v),
-  assignee: (v) => v === 'me' || v === 'none' || isUuid(v),
-  creator: (v) => v === 'me' || isUuid(v),
-};
-
-/** The filters in an address; values that cannot be ones are ignored, so an old link still opens. */
-export function parseFilters(params: Pick<ParamMap, 'get'>): AllIssuesFilters {
-  const of = (id: FilterId) => [
-    ...new Set(
-      (params.get(PARAMS[id]) ?? '').split(',').filter((v) => ALLOWED[id](v)),
-    ),
-  ];
-  return {
-    project: of('project'),
-    department: of('department'),
-    statusType: of('statusType'),
-    priority: of('priority'),
-    assignee: of('assignee'),
-    creator: of('creator'),
-  };
-}
 
 const nextPage = (page: {
   nextBefore: string | null;
@@ -111,6 +77,7 @@ export function parseSort(params: Pick<ParamMap, 'get'>): IssueSort {
 @Component({
   selector: 'vec-all-issues-page',
   imports: [
+    FilterFinder,
     FilterMenu,
     IssueList,
     NewIssueDialog,
@@ -135,6 +102,7 @@ export class AllIssuesPage {
   private readonly route = inject(ActivatedRoute);
   private readonly document = inject(DOCUMENT);
   private readonly list = viewChild(IssueList);
+  private readonly finder = viewChild(FilterFinder);
 
   private readonly params = toSignal(this.route.queryParamMap, {
     initialValue: this.route.snapshot.queryParamMap,
@@ -290,6 +258,17 @@ export class AllIssuesPage {
     this.navigate({ sort: sort === '-created' ? null : sort });
   }
 
+  protected toggleFilter({ filter, value }: FilterToggle): void {
+    if (!isFilterId(filter)) return;
+    const values = this.filters()[filter];
+    this.setFilter(
+      filter,
+      values.includes(value)
+        ? values.filter((v) => v !== value)
+        : [...values, value],
+    );
+  }
+
   protected toggleMine(): void {
     this.setFilter('assignee', this.mine() ? [] : ['me']);
   }
@@ -432,10 +411,10 @@ export class AllIssuesPage {
       .finally(done);
   }
 
-  /** `C` creates an issue (docs/ux.md §1), unless focus is in a field or a dialog or menu is open. */
+  /** `C` creates an issue, `F` filters (docs/ux.md §1), unless focus is in a field or a dialog or menu is open. */
   protected onDocumentKeydown(event: KeyboardEvent): void {
     if (
-      event.code !== 'KeyC' ||
+      (event.code !== 'KeyC' && event.code !== 'KeyF') ||
       event.ctrlKey ||
       event.metaKey ||
       event.altKey ||
@@ -443,12 +422,16 @@ export class AllIssuesPage {
       event.repeat ||
       event.defaultPrevented ||
       isTypingTarget(event.target) ||
-      this.writable().length === 0 ||
       this.document.querySelector('tui-dialog, tui-dropdown')
     ) {
       return;
     }
-    event.preventDefault();
-    this.openCreate();
+    if (event.code === 'KeyF') {
+      event.preventDefault();
+      this.finder()?.openMenu();
+    } else if (this.writable().length > 0) {
+      event.preventDefault();
+      this.openCreate();
+    }
   }
 }

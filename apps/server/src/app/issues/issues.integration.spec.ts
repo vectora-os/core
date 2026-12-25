@@ -895,6 +895,104 @@ describe('relations (VX-125)', () => {
   });
 });
 
+describe('filters and counts of a project (VX-164)', () => {
+  const PATH = '/projects/FLT';
+  let status: Record<string, string>;
+
+  beforeAll(async () => {
+    await call(admin, 'POST', '/projects', {
+      key: 'FLT',
+      name: 'Filters',
+      ownerEmail: 'owner@example.test',
+    });
+    await call(owner, 'POST', `${PATH}/members`, {
+      email: 'member@example.test',
+      role: 'member',
+    });
+    const { body } = await call(owner, 'GET', `${PATH}/issue-statuses`);
+    status = Object.fromEntries(
+      (body.statuses ?? []).map((s) => [s.name, s.id]),
+    );
+    for (const [who, name, priority, assigneeId] of [
+      [owner, 'Todo', 'urgent', ownerId],
+      [owner, 'Todo', 'none', null],
+      [member, 'Todo', 'urgent', memberId],
+      [member, 'Done', 'low', memberId],
+    ] as const) {
+      const created = await call(who, 'POST', `${PATH}/issues`, {
+        title: `${name} ${priority}`,
+        statusId: status[name],
+        priority,
+        assigneeId,
+      });
+      expect(created.status).toBe(201);
+    }
+  });
+
+  const numbers = async (query: string, who = owner) =>
+    (await call(who, 'GET', `${PATH}/issues?${query}`)).body.issues?.map(
+      (i) => i.number,
+    );
+
+  it('an issue matches any value of a filter and all the filters', async () => {
+    expect(await numbers('priority=urgent')).toEqual([3, 1]);
+    expect(await numbers('priority=urgent,low')).toEqual([4, 3, 1]);
+    expect(await numbers('assignee=me')).toEqual([1]);
+    expect(await numbers('assignee=me', member)).toEqual([4, 3]);
+    expect(await numbers('assignee=none')).toEqual([2]);
+    expect(await numbers(`assignee=none,${memberId.toUpperCase()}`)).toEqual([
+      4, 3, 2,
+    ]);
+    expect(await numbers('creator=me')).toEqual([2, 1]);
+    expect(
+      await numbers(
+        `priority=urgent&creator=${memberId}&status=${status['Todo']}`,
+      ),
+    ).toEqual([3]);
+    expect(await numbers(`assignee=${randomUUID()}`)).toEqual([]);
+    expect(
+      (await call(owner, 'GET', `${PATH}/issues?assignee=you`)).status,
+    ).toBe(400);
+  });
+
+  it('counts each value with the other filters, not with its own', async () => {
+    type Counts = Record<string, { id: string | null; count: number }[]>;
+    const counts = async (query = '', who = owner) => {
+      const reply = await call(who, 'GET', `${PATH}/issue-counts?${query}`);
+      expect(reply.status).toBe(200);
+      return Object.fromEntries(
+        Object.entries(reply.body as unknown as Counts).map(
+          ([name, values]) => [
+            name,
+            Object.fromEntries(values.map((v) => [String(v.id), v.count])),
+          ],
+        ),
+      );
+    };
+    expect(await counts()).toEqual({
+      status: { [status['Todo'] ?? '']: 3, [status['Done'] ?? '']: 1 },
+      priority: { urgent: 2, none: 1, low: 1 },
+      assignee: { [ownerId]: 1, [memberId]: 2, null: 1 },
+      creator: { [ownerId]: 2, [memberId]: 2 },
+    });
+    expect(await counts(`priority=urgent&status=${status['Done']}`)).toEqual({
+      status: { [status['Todo'] ?? '']: 2 },
+      priority: { low: 1 },
+      assignee: {},
+      creator: {},
+    });
+  });
+
+  it('says nothing about a project without a role in it', async () => {
+    for (const who of [outsider, admin, viewer]) {
+      expect((await call(who, 'GET', `${PATH}/issue-counts`)).status).toBe(404);
+    }
+    expect(
+      (await call(owner, 'GET', `${PATH}/issue-counts?priority=p0`)).status,
+    ).toBe(400);
+  });
+});
+
 describe('issues of all projects (VX-129)', () => {
   /** Two projects of Ana's, one of them through a department, and one that is not hers. */
   let ana: Browser;

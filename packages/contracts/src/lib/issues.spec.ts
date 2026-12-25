@@ -52,24 +52,36 @@ describe('issue contracts', () => {
       IssueListQuery.parse({
         status: `${STATUS},${OTHER}`,
         statusType: 'started,unstarted',
+        priority: 'urgent,none',
+        assignee: `me,none,${OTHER}`,
+        creator: 'me',
         limit: '20',
         before: '9',
       }),
     ).toEqual({
       status: [STATUS, OTHER],
       statusType: ['started', 'unstarted'],
+      priority: ['urgent', 'none'],
+      assignee: ['me', 'none', OTHER],
+      creator: ['me'],
       limit: 20,
       before: 9,
     });
     expect(IssueListQuery.parse({})).toEqual({
       status: [],
       statusType: [],
+      priority: [],
+      assignee: [],
+      creator: [],
       limit: 50,
     });
     for (const query of [
       { status: 'todo' },
       { statusType: 'started,nope' },
       { statusType: 'in_progress' },
+      { priority: 'p0' },
+      { assignee: 'you' },
+      { creator: 'none' },
       { limit: '500' },
     ]) {
       expect(

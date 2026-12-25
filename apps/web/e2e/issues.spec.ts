@@ -256,9 +256,9 @@ test('the status filter lives in the URL and survives a reload', async ({
   await filters.getByRole('button', { name: 'Canceled' }).click();
   await filters.getByRole('button', { name: 'Todo' }).click();
   await expect(
-    page.getByRole('heading', { name: 'No issues with this status' }),
+    page.getByRole('heading', { name: 'No issues match the filters' }),
   ).toBeVisible();
-  await page.getByRole('button', { name: 'Show all issues' }).click();
+  await page.getByRole('button', { name: 'Clear filters' }).first().click();
   await expect(page).toHaveURL(new RegExp(`/projects/${key}/issues$`));
   await expect(rows(page)).toHaveCount(3);
 });
@@ -327,6 +327,50 @@ test('the list is grouped by status; groups fold, and new issues are written in 
   await expect(todo).toHaveCount(0);
   await page.keyboard.press('Space');
   await expect(todo).toContainText('Next');
+});
+
+test('F filters by any value, with counts; the filters live in the URL and on the board', async ({
+  page,
+}) => {
+  const key = await createProject(page, 'Finder');
+  await createIssue(page, key, { title: 'Fire', priority: 'urgent' });
+  await createIssue(page, key, {
+    title: 'Smoke',
+    priority: 'urgent',
+    status: 'Todo',
+  });
+  await createIssue(page, key, { title: 'Later', priority: 'low' });
+  await page.goto(`/projects/${key}/issues`);
+  await expect(rows(page)).toHaveCount(3);
+
+  await page.keyboard.press('f');
+  const field = page.getByRole('combobox', { name: 'Filter by…' });
+  await expect(field).toBeFocused();
+  await page.keyboard.type('urg');
+  const options = page.getByRole('option');
+  await expect(options).toHaveCount(1);
+  await expect(options).toHaveText(/Priority\s*›\s*Urgent\s*2/);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/issues\?priority=urgent$/);
+  await expect(rows(page)).toHaveCount(2);
+  await expect(options).toHaveAttribute('aria-selected', 'true');
+
+  // It stays open: another filter narrows further, and the counts follow.
+  await field.fill('todo');
+  await expect(options).toHaveText(/Status\s*›\s*Todo\s*1/);
+  await page.keyboard.press('Enter');
+  await expect(rows(page)).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(field).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Filter/ })).toBeFocused();
+
+  await page.reload();
+  await expect(rows(page)).toHaveText([/Smoke/]);
+  await page.getByRole('button', { name: 'Board' }).click();
+  await expect(page).toHaveURL(/view=board/);
+  await expect(page.locator('.card')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(page.locator('.card')).toHaveCount(3);
 });
 
 test('the issues screen switches between projects without leaving it', async ({

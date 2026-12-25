@@ -63,14 +63,23 @@ export const CreateIssueRequest = z.object({
 });
 export type CreateIssueRequest = z.infer<typeof CreateIssueRequest>;
 
+/** A person in a filter: a user id, or `me`, the caller. */
+const PersonRef = z.union([z.literal('me'), z.uuid()]);
+/** As `PersonRef`, or `none`: an issue nobody has. */
+const AssigneeRef = z.union([z.literal(['me', 'none']), z.uuid()]);
+
 /**
  * `GET /api/projects/:projectId/issues`: newest first. `status` is one status id of the project or
  * several separated by commas, `statusType` one type or several; an issue matches any of the listed
- * statuses and any of the listed types. `before` is the number to continue below, from `nextBefore` of the previous page.
+ * statuses and any of the listed types. `priority`, `assignee` and `creator` are as in
+ * `AllIssuesQuery`; an issue matches all the filters given. `before` is the number to continue below, from `nextBefore` of the previous page.
  */
 export const IssueListQuery = z.object({
   status: commaList(z.uuid()),
   statusType: commaList(IssueStatusType),
+  priority: commaList(IssuePriority),
+  assignee: commaList(AssigneeRef),
+  creator: commaList(PersonRef),
   limit: z.coerce
     .number()
     .int()
@@ -94,8 +103,8 @@ export const AllIssuesQuery = z.object({
   department: commaList(KeyOrId),
   statusType: commaList(IssueStatusType),
   priority: commaList(IssuePriority),
-  assignee: commaList(z.union([z.literal(['me', 'none']), z.uuid()])),
-  creator: commaList(z.union([z.literal('me'), z.uuid()])),
+  assignee: commaList(AssigneeRef),
+  creator: commaList(PersonRef),
   text: SearchText,
   sort: z.enum(ISSUE_SORTS).default('-created'),
   limit: IssueListQuery.shape.limit,
@@ -126,6 +135,29 @@ export const IssueListResponse = z.object({
   nextBefore: z.number().int().positive().nullable(),
 });
 export type IssueListResponse = z.infer<typeof IssueListResponse>;
+
+/** `GET /api/projects/:projectId/issue-counts`: the filters of the list, without its pages. */
+export const IssueCountsQuery = IssueListQuery.omit({
+  limit: true,
+  before: true,
+});
+export type IssueCountsQuery = z.infer<typeof IssueCountsQuery>;
+
+const Count = z.number().int().positive();
+
+/**
+ * How many issues each value of a filter would show, with the other filters as they are (VX-164): the
+ * counts of `priority` do not narrow by the priorities asked for, and so on. A value without issues is
+ * not listed. An `assignee` of `null` is an issue nobody has; a `creator` of `null`, one whose author
+ * has no account any more.
+ */
+export const IssueCountsResponse = z.object({
+  status: z.array(z.object({ id: z.uuid(), count: Count })),
+  priority: z.array(z.object({ id: IssuePriority, count: Count })),
+  assignee: z.array(z.object({ id: z.uuid().nullable(), count: Count })),
+  creator: z.array(z.object({ id: z.uuid().nullable(), count: Count })),
+});
+export type IssueCountsResponse = z.infer<typeof IssueCountsResponse>;
 
 /**
  * `PATCH /api/issues/:issueRef` (member and above): the fields to change and the version the client

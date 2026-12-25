@@ -15,6 +15,7 @@ import type {
   AllIssuesResponse,
   CurrentUser,
   Issue,
+  IssueCountsResponse,
   ProjectPerson,
   Project,
 } from '@vectora-os/contracts';
@@ -23,7 +24,9 @@ import { PageCommands } from '../command-palette/page-commands';
 import { DepartmentsApi } from '../departments/departments.api';
 import { Workspace } from '../departments/workspace';
 import { ProjectsApi } from '../projects/projects.api';
-import { AllIssuesPage, parseFilters } from './all-issues.page';
+import { AllIssuesPage } from './all-issues.page';
+import { FilterFinder } from './filter-finder';
+import { parseFilters } from './issue-filters';
 import { IssuesApi, type IssueListOptions, type IssuePage } from './issues.api';
 import { NewIssueDialog } from './new-issue-dialog';
 import { ProjectIssuesPage, parseStatusFilter } from './project-issues.page';
@@ -117,6 +120,26 @@ function setup(role: ProjectPerson['role'] = 'member') {
       nextBefore: null as number | null,
     })),
     create: vi.fn(),
+    counts: vi.fn<
+      (
+        project: string,
+        filters?: IssueListOptions,
+      ) => Promise<IssueCountsResponse>
+    >(async () => ({
+      status: [
+        { id: S.todo.id, count: 70 },
+        { id: S.in_progress.id, count: 1 },
+      ],
+      priority: [
+        { id: 'urgent', count: 1 },
+        { id: 'none', count: 70 },
+      ],
+      assignee: [
+        { id: OTHER.id, count: 1 },
+        { id: null, count: 70 },
+      ],
+      creator: [{ id: ME.id, count: 71 }],
+    })),
     listAll: vi.fn(async (): Promise<AllIssuesResponse> => ({
       issues: [
         issue(2, { projectKey: 'CORE', key: 'CORE-2', assigneeId: OTHER.id }),
@@ -166,6 +189,14 @@ async function open(url: string) {
   harness.detectChanges();
   return { harness, root: harness.routeNativeElement as HTMLElement };
 }
+
+const finderOf = (harness: RouterTestingHarness) =>
+  harness.fixture.debugElement.query(By.directive(FilterFinder))
+    .componentInstance as FilterFinder;
+const pressF = () =>
+  document.body.dispatchEvent(
+    new KeyboardEvent('keydown', { code: 'KeyF', bubbles: true }),
+  );
 
 const NEWEST = { sort: '-created' };
 
@@ -308,8 +339,8 @@ describe('ProjectIssuesPage', () => {
     const { issues } = setup();
     issues.list.mockResolvedValue({ issues: [], nextBefore: null });
     const { root } = await open(`/projects/VX/issues?status=${S.canceled.id}`);
-    expect(text(root)).toContain('No issues with this status');
-    expect(text(root)).toContain('Show all issues');
+    expect(text(root)).toContain('No issues match the filters');
+    expect(text(root)).toContain('Clear filters');
   });
 
   it('offers a member the first issue, and tells a viewer who creates them', async () => {
@@ -395,13 +426,13 @@ describe('ProjectIssuesPage', () => {
         r.getAttribute('data-issue'),
       ),
     ).not.toContain('VX-4');
-    expect(text(filtered.root)).toContain(
-      'VX-4 created. The status filter hides it.',
-    );
+    expect(text(filtered.root)).toContain('VX-4 created. The filters hide it.');
   });
 
   it('groups by status with counts; a group folds and loads its own next page', async () => {
     const { issues } = setup();
+    // Without the counts the list still works: it says what it has loaded.
+    issues.counts.mockRejectedValue(new HttpErrorResponse({ status: 0 }));
     issues.list.mockImplementation(async (_, options) => {
       if (options?.statuses?.[0] !== S.todo.id)
         return { issues: [], nextBefore: null };
@@ -451,6 +482,101 @@ describe('ProjectIssuesPage', () => {
     expect(todo?.getAttribute('aria-expanded')).toBe('false');
     expect(root.querySelectorAll('li.issue')).toHaveLength(0);
     expect(heads()[1]).toBe('Todo 2');
+  });
+
+  describe('filters by F', () => {
+    async function openPage(url = '/projects/VX/issues') {
+      const mocks = setup();
+      const page = await open(url);
+      const settle = async () => {
+        await page.harness.fixture.whenStable();
+        page.harness.detectChanges();
+      };
+      const finder = finderOf(page.harness);
+      const toggle = async (filter: string, value: string) => {
+        finder.toggled.emit({ filter, value });
+        await settle();
+      };
+      return { ...mocks, ...page, settle, finder, toggle };
+    }
+
+    it('opens the list with every value and how many issues it would show', async () => {
+      const { finder } = await openPage();
+      const opened = vi
+        .spyOn(finder, 'openMenu')
+        .mockImplementation(() => undefined);
+      pressF();
+      expect(opened).toHaveBeenCalledOnce();
+      expect(
+        finder
+          .groups()
+          .map(({ name, options }) => [
+            name,
+            options
+              .filter((o) => o.count !== 0)
+              .map((o) => `${o.label} ${o.count}`),
+          ]),
+      ).toEqual([
+        ['Status', ['Todo 70', 'In progress 1']],
+        ['Priority', ['Urgent 1', 'No priority 70']],
+        ['Assignee', [`${OTHER.email} 1`, 'Unassigned 70']],
+        ['Created by', ['Me 71']],
+      ]);
+    });
+
+    it('puts the values into the address and asks for issues that match all of them', async () => {
+      const { issues, toggle, root, settle } = await openPage();
+      await toggle('priority', 'urgent');
+      await toggle('assignee', 'me');
+      expect(TestBed.inject(Router).url).toBe(
+        '/projects/VX/issues?priority=urgent&assignee=me',
+      );
+      const filters = { priority: ['urgent'], assignee: ['me'] };
+      expect(issues.list).toHaveBeenLastCalledWith('VX', {
+        statuses: [S.canceled.id],
+        ...filters,
+      });
+      expect(issues.counts).toHaveBeenLastCalledWith('VX', {
+        statuses: [],
+        ...filters,
+      });
+      const chips = () =>
+        [...root.querySelectorAll('vec-filter-menu button')].map((b) =>
+          text(b),
+        );
+      expect(chips()).toEqual(['Priority: Urgent', 'Assignee: Me']);
+      // The same value again gives it up.
+      await toggle('priority', 'urgent');
+      expect(chips()).toEqual(['Assignee: Me']);
+      [...root.querySelectorAll('button')]
+        .find((b) => text(b) === 'Clear filters')
+        ?.click();
+      await settle();
+      expect(TestBed.inject(Router).url).toBe('/projects/VX/issues');
+    });
+
+    it('says when a new issue does not pass the filters', async () => {
+      const { harness, root } = await openPage(
+        '/projects/VX/issues?assignee=me&priority=urgent,low',
+      );
+      const dialog = harness.fixture.debugElement.query(
+        By.directive(StubDialog),
+      ).componentInstance as StubDialog;
+      dialog.created.emit(issue(8, { priority: 'low', assigneeId: ME.id }));
+      harness.detectChanges();
+      expect(root.querySelector('[data-issue="VX-8"]')).not.toBeNull();
+      dialog.created.emit(issue(9, { priority: 'low' }));
+      harness.detectChanges();
+      expect(root.querySelector('[data-issue="VX-9"]')).toBeNull();
+      expect(text(root)).toContain('VX-9 created. The filters hide it.');
+    });
+
+    it('gives the groups their exact numbers', async () => {
+      const { root } = await openPage();
+      expect(
+        [...root.querySelectorAll('.group-count')].map((c) => text(c)),
+      ).toEqual(['0', '70', '1', '0', '0', '0']);
+    });
   });
 
   it('goes through the groups with one set of keys', async () => {
@@ -609,6 +735,20 @@ describe('AllIssuesPage', () => {
     column('Key')?.click();
     await settle(harness);
     expect(TestBed.inject(Router).url).toBe('/issues');
+  });
+
+  it('F finds a value of any filter here too', async () => {
+    const { root, harness } = await openAll();
+    const finder = finderOf(harness);
+    const opened = vi
+      .spyOn(finder, 'openMenu')
+      .mockImplementation(() => undefined);
+    pressF();
+    expect(opened).toHaveBeenCalledOnce();
+    finder.toggled.emit({ filter: 'project', value: 'VX' });
+    await settle(harness);
+    expect(TestBed.inject(Router).url).toBe('/issues?project=VX');
+    expect(text(button(root, 'Project'))).toBe('Project: VX · Vectora');
   });
 
   it('a long filter has a search field; a short one does not', async () => {
