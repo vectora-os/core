@@ -25,7 +25,11 @@ minimumReleaseAgeExclude:
 # schematics (ng update), pins minimatch 10.2.6; its ts-morph 27 (@ts-morph/common 0.28) and
 # multimatch 8 bring the same version. minimatch 11 keeps the API (it only drops Node 18).
 # Remove these overrides when ng-morph depends on minimatch >= 11.0.8.
+# Security (GHSA-wp8c-jm64-5g84): @taiga-ui/cdk 5.36–5.38 declares parse5 ^7.3.0 as an optional
+# dependency, used only by its schematics (ng update) to read templates; the app does not load it.
+# parse5 8 keeps the parse and serialize API. Remove when @taiga-ui/cdk allows parse5 >= 8.1.1.
 overrides:
   'ng-morph>minimatch': 11.0.12
   '@ts-morph/common>minimatch': 11.0.12
   'multimatch>minimatch': 11.0.12
+  '@taiga-ui/cdk>parse5': 8.1.1
