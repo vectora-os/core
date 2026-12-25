@@ -106,7 +106,7 @@ export function parseSort(params: Pick<ParamMap, 'get'>): IssueSort {
 
 /**
  * `/issues` (VX-129): the issues of every project the user has a role in, newest first, with filters
- * in the address, and "New issue", which asks for the project.
+ * in the address, and "New issue", which asks for the project; `?new=1` opens it (the "+" menu).
  */
 @Component({
   selector: 'vec-all-issues-page',
@@ -257,6 +257,14 @@ export class AllIssuesPage {
         this.load();
       });
     });
+    // Once the projects to create in are known; the address then forgets it, so a reload does not repeat it.
+    effect(() => {
+      if (!this.params().has('new') || this.writable().length === 0) return;
+      untracked(() => {
+        this.openCreate();
+        this.navigate({ new: null }, true);
+      });
+    });
     inject(PageCommands).register(
       computed(() =>
         this.writable().length === 0
@@ -293,12 +301,16 @@ export class AllIssuesPage {
     );
   }
 
-  private navigate(queryParams: Record<string, string | null>): void {
+  private navigate(
+    queryParams: Record<string, string | null>,
+    replaceUrl = false,
+  ): void {
     void this.router
       .navigate([], {
         relativeTo: this.route,
         queryParams,
         queryParamsHandling: 'merge',
+        replaceUrl,
       })
       .catch(() => undefined);
   }

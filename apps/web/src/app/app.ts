@@ -26,7 +26,10 @@ import { ProjectTree } from './departments/project-tree';
 import { TuiButton, TuiIcon, TuiRoot } from '@taiga-ui/core';
 import { CommandPalette } from './command-palette/command-palette';
 import { isPaletteShortcut } from './command-palette/shortcut';
+import { isTypingTarget } from '@vectora-os/ui';
 import { NAV_GROUPS, type NavItem, sectionOf } from './navigation';
+import { NewCommands } from './new-menu/new-commands';
+import { NewMenu } from './new-menu/new-menu';
 import { ThemeService } from './theme';
 import { ThemeMenu } from './theme-menu/theme-menu';
 
@@ -44,6 +47,7 @@ const CLOSE_TIMEOUT_MS = 2000;
   imports: [
     CommandPalette,
     LanguageMenu,
+    NewMenu,
     ProjectTree,
     RouterLink,
     RouterOutlet,
@@ -79,6 +83,7 @@ export class App {
   /** Sign-out failed on the server: the session may still be valid, so the user is told. */
   protected readonly signOutFailed = signal(false);
   private readonly hardNavigate = inject(HARD_NAVIGATE);
+  private readonly newCommands = inject(NewCommands);
   protected readonly navGroups = NAV_GROUPS;
   private readonly url = toSignal(
     this.router.events.pipe(
@@ -153,7 +158,9 @@ export class App {
   }
 
   protected onDocumentKeydown(event: KeyboardEvent): void {
-    if (this.bare() !== false || !isPaletteShortcut(event)) {
+    if (this.bare() !== false) return;
+    if (!isPaletteShortcut(event)) {
+      this.onNewKey(event);
       return;
     }
     event.preventDefault();
@@ -162,6 +169,26 @@ export class App {
     } else {
       this.openPalette();
     }
+  }
+
+  /**
+   * `N` and a letter create something from any page (docs/ux.md §1). The shell listens before the
+   * page does, so the letter after `N` is not the page's own shortcut too.
+   */
+  private onNewKey(event: KeyboardEvent): void {
+    if (
+      event.ctrlKey ||
+      event.metaKey ||
+      event.altKey ||
+      event.shiftKey ||
+      event.repeat ||
+      event.defaultPrevented ||
+      isTypingTarget(event.target) ||
+      this.document.querySelector('tui-dialog, tui-dropdown')
+    ) {
+      return;
+    }
+    if (this.newCommands.onKey(event.code)) event.preventDefault();
   }
 
   /**

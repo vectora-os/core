@@ -22,6 +22,7 @@ export const en = {
   'shell.signOut': 'Sign out',
   'shell.signOutFailed':
     'Sign-out failed: you are still signed in. Check the connection and try again.',
+  'shell.new': 'New…',
   'shell.search': 'Search or run a command',
   'shell.theme': 'Theme',
   'shell.themeIs': 'Theme: {family}, {mode}',

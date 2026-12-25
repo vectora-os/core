@@ -26,6 +26,7 @@ import {
 } from '@taiga-ui/core';
 import { THEME_FAMILIES } from '@vectora-os/ui';
 import { NAV_ITEMS } from '../navigation';
+import { NewCommands } from '../new-menu/new-commands';
 import {
   FAMILY_LABELS,
   MODE_LABELS,
@@ -62,9 +63,16 @@ export class CommandPalette {
   protected readonly query = signal('');
 
   private readonly pageCommands = inject(PageCommands);
+  private readonly newCommands = inject(NewCommands);
 
   private readonly commands = computed<readonly PaletteCommand[]>(() => [
     ...this.pageCommands.commands(),
+    // The page's own "New …" is above already, with its own key.
+    ...this.newCommands
+      .commands()
+      .filter(
+        ({ id }) => !this.pageCommands.commands().some((c) => c.id === id),
+      ),
     ...NAV_ITEMS.map((item) => ({
       id: `go:${item.path}`,
       label: this.t('palette.goTo', { section: this.t(item.labelKey) }),
@@ -142,6 +150,12 @@ export class CommandPalette {
         }),
       { injector: this.injector },
     );
+  }
+
+  /** One key only: the attribute has no way to say "N, then I". */
+  protected ariaKey(command: PaletteCommand): string | null {
+    const key = command.shortcut;
+    return key && !key.includes(' ') ? key.toLowerCase() : null;
   }
 
   protected onQuery(event: Event): void {

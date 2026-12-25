@@ -656,6 +656,14 @@ describe('AllIssuesPage', () => {
     expect(dialog.projectKey()).toBe('VX');
   });
 
+  it('?new=1 opens "New issue" once: the address forgets it and keeps the filters', async () => {
+    const { harness } = await openAll('/issues?project=VX&new=1');
+    await settle(harness);
+    expect(stub(harness).open()).toBe(true);
+    expect(stub(harness).projectKey()).toBe('VX');
+    expect(TestBed.inject(Router).url).toBe('/issues?project=VX');
+  });
+
   it('loads again after a creation, and says when the filters hide the new issue', async () => {
     const { harness, root, issues } = await openAll('/issues?priority=high');
     stub(harness).created.emit(issue(9));

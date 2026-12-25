@@ -21,6 +21,7 @@ export const uk: Catalog = {
   'shell.signOut': 'Вийти',
   'shell.signOutFailed':
     'Не вдалося вийти: ви досі в системі. Перевірте з’єднання та спробуйте ще раз.',
+  'shell.new': 'Створити…',
   'shell.search': 'Пошук або команда',
   'shell.theme': 'Тема',
   'shell.themeIs': 'Тема: {family}, {mode}',

@@ -11,7 +11,7 @@ Order of precedence when rules disagree: [accessibility](#accessibility) → thi
 - Every action a page offers can be done without a pointer: through a shortcut, or through the [command palette](glossary.md) (`Ctrl K` / `⌘ K`).
 - Shortcuts are matched by physical key (`KeyboardEvent.code`), so they work on any layout, including Cyrillic. They never fire while focus is in a text field, except `Esc` and the palette shortcut.
 - A shortcut is discoverable: shown in the tooltip of its button and next to its command in the palette. `?` opens the list of all shortcuts on the current page.
-- Sequences follow one pattern: `g` + letter to go somewhere (`g p` — projects, `g i` — issues), a single letter to act on the focused item (`c` — create, `e` — edit, `a` — assign).
+- Sequences follow one pattern: `g` + letter to go somewhere (`g p` — projects, `g i` — issues), a single letter to act on the focused item (`c` — create, `e` — edit, `a` — assign), `n` + letter to create from any page (`n i` — issue, `n d` — document, `n p` — project, `n t` — department; the "+" menu of the sidebar shows them).
 - Focus is always visible and never lost: closing a dialog or panel returns focus to the element that opened it.
 
 ## 2. Instant response

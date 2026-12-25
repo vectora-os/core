@@ -25,7 +25,7 @@
     <button
       tuiOption
       type="button"
-      [attr.aria-keyshortcuts]="command.shortcut?.toLowerCase() ?? null"
+      [attr.aria-keyshortcuts]="ariaKey(command)"
       (click)="run(command)"
     >
       <tui-icon [icon]="command.icon" />

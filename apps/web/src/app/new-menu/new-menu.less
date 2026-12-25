@@ -1,0 +1,50 @@
+// The "+" menu in the sidebar's head. Tokens only (docs/ux.md).
+
+:host {
+  display: contents;
+}
+
+.trigger {
+  flex: none;
+
+  &:focus-visible {
+    outline: 2px solid var(--color-sidebar-foreground);
+    outline-offset: -2px;
+  }
+}
+
+.icon {
+  flex: none;
+  inline-size: 1rem;
+  block-size: 1rem;
+  margin-inline-end: var(--space-2);
+}
+
+.label {
+  flex: 1;
+  white-space: nowrap;
+}
+
+.keys {
+  display: inline-flex;
+  gap: var(--space-1);
+  margin-inline-start: var(--space-6);
+
+  // A narrow screen has no room for them beside the longest name, and seldom a keyboard.
+  @media (max-width: 47.9625em) {
+    display: none;
+  }
+}
+
+kbd {
+  min-inline-size: 1.25rem;
+  padding: 0 var(--space-1);
+  border: 1px solid var(--color-border);
+  border-block-end-width: 2px;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-xs);
+  line-height: 1.4;
+  text-align: center;
+  color: var(--color-text-muted);
+}
