@@ -6,13 +6,14 @@ import {
   signal,
 } from '@angular/core';
 import { TuiButton, TuiDataList, TuiDropdown, TuiIcon } from '@taiga-ui/core';
+import { VecTooltip } from '@vectora-os/ui';
 import { I18n } from '../i18n/i18n';
 import { type NewCommand, NewCommands } from './new-commands';
 
 /** The "+" of the sidebar: everything the user may create, each with its keys. */
 @Component({
   selector: 'vec-new-menu',
-  imports: [TuiButton, TuiDataList, TuiDropdown, TuiIcon],
+  imports: [TuiButton, TuiDataList, TuiDropdown, TuiIcon, VecTooltip],
   template: `
     @if (commands().length > 0) {
       <button
@@ -24,7 +25,8 @@ import { type NewCommand, NewCommands } from './new-commands';
         tuiIconButton
         type="button"
         [attr.aria-label]="t('shell.new')"
-        [attr.title]="t('shell.new') + ' (N)'"
+        [vecTooltip]="t('shell.new')"
+        vecTooltipKey="N"
         [tuiDropdown]="list"
         [tuiDropdownOpen]="open()"
         (tuiDropdownOpenChange)="open.set($event)"

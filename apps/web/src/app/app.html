@@ -76,6 +76,7 @@
           iconStart="@tui.log-out"
           [attr.aria-label]="t('shell.signOut')"
           [disabled]="signingOut()"
+          [vecTooltip]="t('shell.signOut')"
           (click)="signOut()"
         >
           {{ t('shell.signOut') }}
@@ -96,7 +97,8 @@
           type="button"
           [attr.aria-expanded]="!shell.sidebarCollapsed()"
           [attr.aria-label]="t('shell.sidebar')"
-          [attr.title]="t('shell.sidebarHint')"
+          [vecTooltip]="t('shortcuts.sidebar')"
+          vecTooltipKey="["
           (click)="shell.toggleSidebar()"
         ></button>
         <nav class="breadcrumbs" [attr.aria-label]="t('nav.breadcrumb')">
@@ -124,6 +126,8 @@
           type="button"
           [attr.aria-label]="t('shell.search')"
           aria-keyshortcuts="Control+K Meta+K"
+          [vecTooltip]="t('shell.search')"
+          vecTooltipKey="Ctrl K"
           (click)="openPalette()"
         >
           <span class="palette-label">{{ t('shell.search') }}</span>

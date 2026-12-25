@@ -37,7 +37,6 @@ export const en = {
   'theme.mode.dark': 'Dark',
   'theme.mode.system': 'System',
   'shell.sidebar': 'Sidebar',
-  'shell.sidebarHint': 'Show or hide the sidebar ([)',
   'shortcuts.title': 'Keyboard shortcuts',
   'shortcuts.search': 'Search shortcuts',
   'shortcuts.close': 'Close shortcuts',

@@ -7,7 +7,7 @@
   tuiIconButton
   type="button"
   [attr.aria-label]="t('shell.language')"
-  [attr.title]="t('shell.language') + ': ' + names[i18n.locale()]"
+  [vecTooltip]="t('shell.language') + ': ' + names[i18n.locale()]"
   [tuiDropdown]="list"
   [tuiDropdownOpen]="open()"
   (tuiDropdownOpenChange)="open.set($event)"

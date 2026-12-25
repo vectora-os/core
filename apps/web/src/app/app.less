@@ -181,7 +181,8 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  min-block-size: 2rem;
+  box-sizing: border-box;
+  min-block-size: var(--size-nav-item);
   padding: var(--space-1) var(--space-3);
   border-radius: var(--radius-md);
   font-size: var(--font-size-md);
@@ -279,7 +280,8 @@
   display: flex;
   align-items: center;
   gap: var(--space-4);
-  min-block-size: 3rem;
+  box-sizing: border-box;
+  min-block-size: var(--size-topbar);
   padding: var(--space-2) var(--space-8);
   border-block-end: 1px solid var(--color-border);
   background: color-mix(in srgb, var(--color-background) 88%, transparent);
@@ -314,6 +316,10 @@
 }
 
 .crumb-link {
+  // A target of 24 px (WCAG 2.5.8).
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 1.5rem;
   border-radius: var(--radius-sm);
   font-weight: var(--font-weight-medium);
   color: var(--color-text);

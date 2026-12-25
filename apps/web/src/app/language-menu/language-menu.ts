@@ -8,6 +8,7 @@ import {
 } from '@angular/core';
 import { TuiButton, TuiDataList, TuiDropdown } from '@taiga-ui/core';
 import { LOCALES, LOCALE_NAMES, type Locale } from '@vectora-os/i18n';
+import { VecTooltip } from '@vectora-os/ui';
 import { I18n } from '../i18n/i18n';
 
 /**
@@ -16,7 +17,7 @@ import { I18n } from '../i18n/i18n';
  */
 @Component({
   selector: 'vec-language-menu',
-  imports: [TuiButton, TuiDataList, TuiDropdown],
+  imports: [TuiButton, TuiDataList, TuiDropdown, VecTooltip],
   templateUrl: './language-menu.html',
   styleUrl: './language-menu.less',
   changeDetection: ChangeDetectionStrategy.OnPush,

@@ -36,7 +36,6 @@ export const ru: Catalog = {
   'theme.mode.dark': 'Тёмная',
   'theme.mode.system': 'Системная',
   'shell.sidebar': 'Боковая панель',
-  'shell.sidebarHint': 'Показать или скрыть боковую панель ([)',
   'shortcuts.title': 'Сочетания клавиш',
   'shortcuts.search': 'Поиск сочетаний',
   'shortcuts.close': 'Закрыть сочетания',
