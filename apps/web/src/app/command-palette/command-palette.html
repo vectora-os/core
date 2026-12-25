@@ -39,34 +39,43 @@
       (keydown.enter.prevent)="onEnter($event)"
     />
   </div>
-  @if (matches().length > 0) {
+  @if (sections().length > 0) {
   <tui-data-list
     #list
     class="commands"
     [attr.aria-label]="t('palette.commands')"
     size="s"
   >
-    @for (command of matches(); track command.id) {
-    <button
-      class="command"
-      tuiOption
-      type="button"
-      [attr.aria-keyshortcuts]="ariaKey(command)"
-      (click)="run(command)"
+    @for (section of sections(); track section.title) {
+    <tui-opt-group
+      class="section"
+      [attr.aria-label]="section.title || null"
+      [label]="section.title"
     >
-      <tui-icon class="command-icon" [icon]="command.icon" />
-      <span class="command-label">{{ command.label }}</span>&ngsp; @if
-      (command.shortcut) {
-      <kbd class="shortcut" aria-hidden="true">{{ command.shortcut }}</kbd>
+      @for (command of section.entries; track command.id) {
+      <button
+        class="command"
+        tuiOption
+        type="button"
+        [attr.aria-keyshortcuts]="ariaKey(command)"
+        (click)="run(command)"
+      >
+        <tui-icon class="command-icon" [icon]="command.icon" />
+        @if (command.key; as key) {
+        <span class="command-key">{{ key }}</span>&ngsp; }
+        <span class="command-label">{{ command.label }}</span>&ngsp; @if
+        (command.shortcut) {
+        <kbd class="shortcut" aria-hidden="true">{{ command.shortcut }}</kbd>
+        }
+      </button>
       }
-    </button>
+    </tui-opt-group>
     }
   </tui-data-list>
-  } @else {
-  <p class="empty" role="status">
-    {{ t('palette.empty') }}<br /><span class="empty-hint"
-      >{{ t('palette.emptyHint') }}</span
-    >
-  </p>
   }
+  <!-- One place for what the search has to say, so a screen reader hears it change. -->
+  <p class="note" role="status" [class.note_shown]="note()">
+    {{ note() }} @if (hint()) {<br /><span class="note-hint">{{ hint() }}</span
+    >}
+  </p>
 </ng-template>

@@ -8,7 +8,15 @@ export interface PaletteCommand {
   readonly icon: string;
   /** The page's own shortcut for the same action, shown next to the label (`C`). */
   readonly shortcut?: string;
+  /** The key of the issue or document it opens, before the label. */
+  readonly key?: string;
   readonly run: () => void;
+}
+
+/** Entries under one heading; the commands themselves have none. */
+export interface PaletteSection {
+  readonly title: string;
+  readonly entries: readonly PaletteCommand[];
 }
 
 /**

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { type Observable, Subject, of, throwError } from 'rxjs';
 import { DestroyRef, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import {
@@ -15,6 +16,7 @@ import { AuthService } from './auth/auth.service';
 import { HARD_NAVIGATE } from './auth/hard-navigate';
 import { DepartmentsApi } from './departments/departments.api';
 import { PageCommands } from './command-palette/page-commands';
+import { type Found, PaletteSearch } from './command-palette/palette-search';
 import { IssuesApi } from './issues/issues.api';
 import { NAV_ITEMS } from './navigation';
 import { ProjectsApi } from './projects/projects.api';
@@ -38,11 +40,13 @@ class FakeAuth {
 describe('App shell', () => {
   let auth: FakeAuth;
   let hardNavigate: ReturnType<typeof vi.fn>;
+  let find: ReturnType<typeof vi.fn<(text: string) => Observable<Found>>>;
 
   beforeEach(async () => {
     localStorage.clear();
     auth = new FakeAuth();
     hardNavigate = vi.fn();
+    find = vi.fn(() => of({ issues: [], documents: [] }));
     await TestBed.configureTestingModule({
       imports: [App],
       providers: [
@@ -56,6 +60,7 @@ describe('App shell', () => {
         { provide: ProjectsApi, useValue: { list: async () => [] } },
         { provide: DepartmentsApi, useValue: { list: async () => [] } },
         { provide: HARD_NAVIGATE, useValue: hardNavigate },
+        { provide: PaletteSearch, useValue: { find } },
       ],
     }).compileComponents();
   });
@@ -226,7 +231,9 @@ describe('App shell', () => {
     }
     await press('Backspace');
     expect(dialog()?.querySelector('.subject')).not.toBeNull();
-    expect(dialog()?.textContent).toContain('clear the field');
+    await vi.waitFor(() =>
+      expect(dialog()?.textContent).toContain('Nothing found for “zzz”'),
+    );
     if (input) {
       input.value = '';
       input.dispatchEvent(new Event('input'));
@@ -253,6 +260,118 @@ describe('App shell', () => {
     const focused = document.activeElement;
     expect(focused?.getAttribute('role')).toBe('option');
     expect(focused?.textContent).toContain('Go to Knowledge');
+  });
+
+  describe('finding issues and documents from the palette', () => {
+    const FOUND = {
+      issues: [
+        { key: 'VX-7', title: 'Fix login', status: { type: 'started' } },
+      ],
+      documents: [{ key: 'VX-D3', title: 'Login guide' }],
+    } as unknown as Found;
+
+    async function palette() {
+      const { fixture } = await render();
+      const navigate = vi
+        .spyOn(TestBed.inject(Router), 'navigate')
+        .mockResolvedValue(true);
+      document.dispatchEvent(
+        new KeyboardEvent('keydown', { code: 'KeyK', key: 'k', ctrlKey: true }),
+      );
+      await fixture.whenStable();
+      const dialog = () => document.querySelector('tui-dialog');
+      const field = () =>
+        dialog()?.querySelector<HTMLInputElement>('.query-field');
+      return {
+        fixture,
+        navigate,
+        dialog,
+        type: async (text: string) => {
+          const input = field();
+          if (!input) throw new Error('No field');
+          input.value = text;
+          input.dispatchEvent(new Event('input'));
+          await fixture.whenStable();
+        },
+        enter: async () => {
+          field()?.dispatchEvent(
+            new KeyboardEvent('keydown', { key: 'Enter' }),
+          );
+          await fixture.whenStable();
+        },
+        options: () =>
+          [...(dialog()?.querySelectorAll('[tuiOption]') ?? [])].map((o) =>
+            o.textContent?.replace(/\s+/g, ' ').trim(),
+          ),
+      };
+    }
+
+    it('lists what was found below the commands, once typing pauses', async () => {
+      find.mockReturnValue(of(FOUND));
+      const { type, options, dialog, navigate, fixture } = await palette();
+      await type('l');
+      await type('lo');
+      await type('login');
+      await vi.waitFor(() =>
+        expect(options()).toEqual(['VX-7 Fix login', 'VX-D3 Login guide']),
+      );
+      expect(find.mock.calls).toEqual([['login']]);
+      expect(
+        [...(dialog()?.querySelectorAll('tui-opt-group') ?? [])].map((g) =>
+          g.getAttribute('data-label'),
+        ),
+      ).toEqual(['Issues', 'Documents']);
+      dialog()?.querySelectorAll<HTMLElement>('[tuiOption]')[1]?.click();
+      await fixture.whenStable();
+      expect(navigate).toHaveBeenCalledWith(['/documents', 'VX-D3']);
+    });
+
+    it('does not let what is found take the place of a command', async () => {
+      find.mockReturnValue(of(FOUND));
+      const { type, options } = await palette();
+      await type('go to issues');
+      await vi.waitFor(() => expect(options()).toHaveLength(3));
+      expect(options()[0]).toBe('Go to Issues');
+    });
+
+    it('drops the search on its way when typing goes on', async () => {
+      const first = new Subject<Found>();
+      find.mockReturnValueOnce(first).mockReturnValue(of(FOUND));
+      const { type, options } = await palette();
+      await type('zzz');
+      await vi.waitFor(() => expect(first.observed).toBe(true));
+      await type('login');
+      expect(first.observed).toBe(false);
+      await vi.waitFor(() => expect(options()).toHaveLength(2));
+    });
+
+    it('opens the first thing found when Enter came before the answer', async () => {
+      const answer = new Subject<Found>();
+      find.mockReturnValue(answer);
+      const { type, enter, navigate, dialog } = await palette();
+      await type('VX-7');
+      await enter();
+      expect(navigate).not.toHaveBeenCalled();
+      expect(dialog()?.textContent).toContain('Searching');
+      await vi.waitFor(() => expect(answer.observed).toBe(true));
+      answer.next(FOUND);
+      expect(navigate).toHaveBeenCalledWith(['/issues', 'VX-7']);
+    });
+
+    it('says when the search failed, keeps the commands and searches again', async () => {
+      find.mockReturnValueOnce(throwError(() => new Error('offline')));
+      const { type, dialog, options } = await palette();
+      await type('theme');
+      await vi.waitFor(() =>
+        expect(
+          dialog()?.querySelector('[role="status"]')?.textContent,
+        ).toContain('Could not search'),
+      );
+      expect(options().length).toBeGreaterThan(0);
+      find.mockReturnValue(of(FOUND));
+      await type('login');
+      await vi.waitFor(() => expect(options()).toHaveLength(2));
+    });
   });
 
   describe('creating from any page', () => {
