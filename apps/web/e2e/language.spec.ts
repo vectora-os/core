@@ -151,8 +151,17 @@ test('the project screens speak the language and fit 320 px', async ({
   });
   expect(await overflow(page)).toBeLessThanOrEqual(0);
 
-  // Taiga's own words too: the close button of its dialog.
+  // The line for a new status fits as well.
   await page.getByRole('button', { name: 'Добавить статус' }).click();
+  await expect(
+    page.getByRole('form', { name: 'Добавить статус' }),
+  ).toBeVisible();
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+  await page.keyboard.press('Escape');
+
+  // Taiga's own words too: the close button of its dialog.
+  await page.getByRole('button', { name: 'Действия со статусом Todo' }).click();
+  await page.getByRole('menuitem', { name: 'Удалить статус' }).click();
   await expect(
     page.getByRole('dialog').getByRole('button', { name: 'Закрыть' }),
   ).toBeVisible();
