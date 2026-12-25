@@ -359,9 +359,18 @@ export const uk: Catalog = {
   'statuses.loading': 'Завантаження статусів',
   'statuses.loadFailed': 'Не вдалося завантажити статуси.',
   'statuses.default': 'Типовий',
-  'statuses.moveUp': 'Перемістити {status} вгору',
-  'statuses.moveDown': 'Перемістити {status} вниз',
-  'statuses.editOne': 'Редагувати {status}',
+  'statuses.moveUp': 'Перемістити вгору',
+  'statuses.moveDown': 'Перемістити вниз',
+  'statuses.actions': 'Дії зі статусом {status}',
+  'statuses.makeDefault': 'Зробити типовим',
+  'statuses.nameHint':
+    'Натисніть, щоб перейменувати; Alt + ↑ або ↓ переміщує статус',
+  'statuses.typeOf': 'Тип статусу {status}',
+  'statuses.colourOf': 'Колір статусу {status}',
+  'statuses.changeType': 'Змінити тип…',
+  'statuses.changeColour': 'Змінити колір…',
+  'statuses.namePlaceholder': 'Назва статусу',
+  'statuses.addOne': 'Додати',
   'statuses.deleteOne': 'Видалити {status}',
   'statuses.hint':
     'Нові задачі починаються з типового статусу. Спільні подання проєктів і прогрес рахують статуси за типом.',
@@ -371,20 +380,9 @@ export const uk: Catalog = {
     many: 'У проєкті може бути щонайбільше {count} статусів.',
     other: 'У проєкті може бути щонайбільше {count} статусу.',
   },
-  'statuses.editTitle': 'Редагування статусу',
-  'statuses.newTitle': 'Новий статус',
   'statuses.name': 'Назва',
   'statuses.type': 'Тип',
-  'statuses.typeHint':
-    'Тип визначає значок і те, як статус рахують у спільних поданнях проєктів.',
   'statuses.colour': 'Колір',
-  'statuses.defaultField': 'Типовий статус',
-  'statuses.isDefaultHint':
-    'Нові задачі починаються тут. Щоб це змінити, зробіть типовим інший статус.',
-  'statuses.willBeDefaultHint':
-    'Нові задачі починатимуться тут, а не в поточному типовому статусі.',
-  'statuses.cannotBeDefaultHint':
-    'Типовим може бути лише статус типу «Беклог» або «Не розпочато».',
   'statuses.deleteDefault':
     'Нові задачі починаються з {status}. Спершу зробіть типовим інший статус, а потім видаліть цей.',
   'statuses.deleteLastDone':

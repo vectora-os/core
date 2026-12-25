@@ -69,6 +69,27 @@ async function choose(field: Locator, label: string): Promise<void> {
   await field.page().getByRole('option', { name: label, exact: true }).click();
 }
 
+/** Opens a property's menu and clicks the option with this label. */
+async function pick(button: Locator, label: string): Promise<void> {
+  await button.click();
+  await button.page().getByRole('option', { name: label, exact: true }).click();
+}
+
+const row = (page: Page, name: string) =>
+  panel(page).locator(`[data-status="${name}"]`);
+
+/** Drags a status by its handle onto another one. */
+async function drag(page: Page, name: string, onto: string): Promise<void> {
+  const from = await row(page, name).locator('.handle').boundingBox();
+  const to = await row(page, onto).boundingBox();
+  if (!from || !to) throw new Error('not on screen');
+  const x = from.x + from.width / 2;
+  await page.mouse.move(x, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(x, to.y + to.height / 2, { steps: 12 });
+  await page.mouse.up();
+}
+
 const panel = (page: Page) =>
   page.getByRole('region', { name: 'Issue statuses' });
 const order = (page: Page) =>
@@ -87,29 +108,23 @@ test('an owner adds, reorders from the keyboard, renames and deletes statuses; t
   await page.goto(`/projects/${key}`);
   await expect(panel(page).locator('.status-row')).toHaveCount(6);
 
-  // Add "QA", a started status in the accent colour; it goes last.
+  // Add "QA", a started status in the accent colour, in a line that stays for the next one; it goes
+  // after the last started status.
+  const live = panel(page).locator('p[aria-live]');
   await panel(page).getByRole('button', { name: 'Add status' }).click();
-  const dialog = page.getByRole('dialog', { name: 'New status' });
-  await dialog.getByRole('textbox', { name: 'Name' }).fill('QA');
-  await choose(dialog.getByRole('combobox', { name: 'Type' }), 'Started');
-  await choose(dialog.getByRole('combobox', { name: 'Colour' }), 'Accent');
-  await dialog.getByRole('button', { name: 'Add status' }).click();
-  await expect(dialog).toBeHidden();
-  expect((await order(page)).at(-1)).toBe('QA');
-
-  // Two presses of Enter on "Move QA up" put it before Canceled and Done; focus stays on the button.
-  const up = panel(page).getByRole('button', { name: 'Move QA up' });
-  await up.focus();
-  await page.keyboard.press('Enter');
-  await expect(panel(page).locator('[aria-live]')).toHaveText(
-    'QA moved to 6 of 7',
-  );
-  await expect(up).toBeFocused();
-  await page.keyboard.press('Enter');
-  await expect(panel(page).locator('[aria-live]')).toHaveText(
-    'QA moved to 5 of 7',
-  );
-  expect(await order(page)).toEqual([
+  const line = panel(page).getByRole('form', { name: 'Add status' });
+  const name = line.getByRole('textbox', { name: 'Name' });
+  await expect(name).toBeFocused();
+  await pick(line.getByRole('button', { name: /^Type: / }), 'Started');
+  await pick(line.getByRole('button', { name: /^Colour: / }), 'Accent');
+  await name.fill('QA');
+  await name.press('Enter');
+  await expect(live).toHaveText('QA added');
+  await expect(name).toBeFocused();
+  await expect(name).toHaveValue('');
+  await page.keyboard.press('Escape');
+  await expect(line).toBeHidden();
+  const withQa = [
     'Backlog',
     'Todo',
     'In progress',
@@ -117,17 +132,46 @@ test('an owner adds, reorders from the keyboard, renames and deletes statuses; t
     'QA',
     'Done',
     'Canceled',
-  ]);
+  ];
+  expect(await order(page)).toEqual(withQa);
 
-  // Rename Todo.
-  await panel(page).getByRole('button', { name: 'Edit Todo' }).click();
-  const edit = page.getByRole('dialog', { name: 'Edit status' });
-  await edit.getByRole('textbox', { name: 'Name' }).fill('Ready');
-  await edit.getByRole('button', { name: 'Save' }).click();
-  await expect(edit).toBeHidden();
+  // Alt+arrows move the row that has focus, and focus stays on it.
+  const qa = row(page, 'QA').getByRole('button', { name: 'QA', exact: true });
+  await qa.focus();
+  await page.keyboard.press('Alt+ArrowDown');
+  await expect(live).toHaveText('QA moved to 6 of 7');
+  await expect(qa).toBeFocused();
+  // One press in the menu does the same, without dragging.
+  await row(page, 'QA').getByRole('button', { name: 'Actions for QA' }).click();
+  await page.getByRole('menuitem', { name: 'Move up' }).click();
+  await expect(live).toHaveText('QA moved to 5 of 7');
+  expect(await order(page)).toEqual(withQa);
+
+  // Dragged by its handle over "Todo", and back in place with the keyboard.
+  await drag(page, 'QA', 'Todo');
+  await expect(live).toHaveText('QA moved to 2 of 7');
+  expect((await order(page))[1]).toBe('QA');
+  await page.reload();
+  await expect(panel(page).locator('.status-row')).toHaveCount(7);
+  expect((await order(page))[1]).toBe('QA');
+  await drag(page, 'QA', 'In review');
+  await expect(live).toHaveText('QA moved to 5 of 7');
+
+  // Rename Todo where it stands.
+  await row(page, 'Todo')
+    .getByRole('button', { name: 'Todo', exact: true })
+    .click();
+  const field = panel(page).getByRole('textbox', { name: 'Name' });
+  await expect(field).toBeFocused();
+  await field.fill('Ready');
+  await field.press('Enter');
+  await expect(live).toHaveText('Ready saved');
 
   // Delete In review: its issue moves to QA.
-  await panel(page).getByRole('button', { name: 'Delete In review' }).click();
+  await row(page, 'In review')
+    .getByRole('button', { name: 'Actions for In review' })
+    .click();
+  await page.getByRole('menuitem', { name: 'Delete status' }).click();
   const remove = page.getByRole('dialog', { name: 'Delete In review' });
   await choose(
     remove.getByRole('combobox', { name: 'Move its issues to' }),
@@ -239,15 +283,17 @@ test.describe('status colours', () => {
         await settle(page);
         for (const colour of COLORS) {
           const row = panel(page).locator(`[data-status="Colour ${colour}"]`);
-          const icon = await row.locator('tui-icon').evaluate(measureContrast);
+          const icon = await row
+            .locator('.status-name tui-icon')
+            .evaluate(measureContrast);
           expect(icon, `${colour} icon`).toBeGreaterThanOrEqual(3);
           const name = await row
-            .locator('.status-label-name')
+            .locator('.status-name .status-label-name')
             .evaluate(measureContrast);
           expect(name, `${colour} name`).toBeGreaterThanOrEqual(4.5);
         }
         const type = await panel(page)
-          .locator('.status-type')
+          .locator('.status-type .status-label-name')
           .first()
           .evaluate(measureContrast);
         expect(type, 'type').toBeGreaterThanOrEqual(4.5);

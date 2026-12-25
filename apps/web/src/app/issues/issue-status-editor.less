@@ -19,19 +19,113 @@
   }
 }
 
-.status-row {
+.status-row,
+.add-row {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
   min-block-size: 2.5rem;
   padding: var(--space-1) var(--space-4);
   border-block-start: 1px solid var(--color-border);
   font-size: var(--font-size-md);
+  background: var(--color-surface);
 }
 
 .status-name {
   flex: 0 1 16rem;
+  min-inline-size: 0;
   font-weight: var(--font-weight-medium);
+}
+
+// One set of columns for every row, so types and colours line up: grip, name, type, colour, badge, menu.
+.status-row_editable,
+.add-row {
+  display: grid;
+  grid-template-columns: 1rem minmax(0, 1fr) 8.5rem 7rem 6.5rem 1.5rem;
+}
+
+.add-row {
+  .status-name {
+    grid-column: span 2;
+  }
+
+  .row-actions {
+    grid-column: span 2;
+    justify-content: end;
+  }
+}
+
+// A grip for the pointer, 24 px wide (WCAG 2.5.8).
+.handle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  margin-inline-start: calc(-1 * var(--space-2));
+  color: var(--color-text-muted);
+  cursor: grab;
+  touch-action: none;
+
+  tui-icon {
+    inline-size: 1rem;
+    block-size: 1rem;
+  }
+}
+
+// ── The name in place ────────────────────────────────────────────────────────
+
+// Reads as text; a faint tint on hover and the focus outline say it can be changed.
+.name-button {
+  display: inline-flex;
+  max-inline-size: 100%;
+  min-block-size: 2rem;
+  align-items: center;
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  text-align: start;
+  color: inherit;
+  background: none;
+  cursor: text;
+
+  &:hover {
+    background: var(--color-surface-muted);
+  }
+
+  &:focus-visible {
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-outline-offset);
+  }
+}
+
+// Focus is a 2 px underline in the focus colour, as on other fields in place.
+.name-field {
+  box-sizing: border-box;
+  inline-size: 100%;
+  block-size: 2rem;
+  padding: 0 var(--space-1);
+  border: 0;
+  border-block-end: 2px solid var(--color-border-strong);
+  border-radius: 0;
+  font: inherit;
+  color: var(--color-text);
+  background: none;
+  outline: none;
+
+  &:focus {
+    border-block-end-color: var(--color-focus-ring);
+  }
+
+  &[aria-invalid='true'] {
+    border-block-end-color: var(--color-danger);
+  }
+
+  &::placeholder {
+    color: var(--color-text-muted);
+  }
 }
 
 .status-type {
@@ -67,6 +161,29 @@
   color: var(--color-text-muted);
 }
 
+// ── Dragging (CDK): the row under the pointer, the gap it leaves, the drop ───
+
+.cdk-drag-preview {
+  box-shadow: var(--shadow-md);
+  cursor: grabbing;
+}
+
+.cdk-drag-placeholder {
+  opacity: 0.4;
+}
+
+.cdk-drag-animating,
+.statuses.cdk-drop-list-dragging .status-row:not(.cdk-drag-placeholder) {
+  transition: transform var(--duration-fast);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cdk-drag-animating,
+  .statuses.cdk-drop-list-dragging .status-row {
+    transition: none;
+  }
+}
+
 // ── Dialogs ──────────────────────────────────────────────────────────────────
 
 .text {
@@ -75,25 +192,59 @@
   line-height: var(--line-height-normal);
 }
 
-.check {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin-block-start: var(--space-4);
-  font-size: var(--font-size-md);
-}
-
 .actions {
   margin-block-start: var(--space-5);
 }
 
 @media (max-width: 40rem) {
-  .status-row {
+  .status-row:not(.status-row_editable) {
     flex-wrap: wrap;
   }
 
-  .status-type {
-    flex-basis: 100%;
-    order: 1;
+  // Two lines: the name and the menu, then the type and the colour, and the badge below.
+  .status-row_editable,
+  .add-row {
+    grid-template-columns: 1rem auto auto minmax(0, 1fr) 1.5rem;
+  }
+
+  .status-row_editable {
+    .status-name {
+      grid-column: 2 / 5;
+    }
+
+    .status-type {
+      grid-area: 2 / 2;
+    }
+
+    .status-color {
+      grid-area: 2 / 3;
+    }
+
+    // A line of its own: "По умолчанию" does not fit beside the colour.
+    .status-default {
+      grid-area: 3 / 2 / auto / -1;
+
+      &:empty {
+        display: none;
+      }
+    }
+
+    [data-action='menu'] {
+      grid-area: 1 / 5;
+    }
+  }
+
+  .add-row {
+    .status-name {
+      grid-column: 1 / -1;
+    }
+
+    .status-type {
+      grid-column: 1 / 3;
+    }
+
+    .row-actions {
+      grid-column: 1 / -1;
+    }
   }
 }
