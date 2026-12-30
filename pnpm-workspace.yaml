@@ -31,5 +31,5 @@ minimumReleaseAgeExclude:
 overrides:
   'ng-morph>minimatch': 11.0.21
   '@ts-morph/common>minimatch': 11.0.21
-  'multimatch>minimatch': 11.0.21
+  'multimatch>minimatch': 11.0.25
   '@taiga-ui/cdk>parse5': 8.1.1
