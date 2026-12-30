@@ -30,6 +30,6 @@ minimumReleaseAgeExclude:
 # parse5 8 keeps the parse and serialize API. Remove when @taiga-ui/cdk allows parse5 >= 8.1.1.
 overrides:
   'ng-morph>minimatch': 11.0.21
-  '@ts-morph/common>minimatch': 11.0.21
+  '@ts-morph/common>minimatch': 11.0.25
   'multimatch>minimatch': 11.0.21
   '@taiga-ui/cdk>parse5': 8.1.1
